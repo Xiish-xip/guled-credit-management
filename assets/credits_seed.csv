@@ -1,0 +1,455 @@
+Invoice,Customer,Salesman,Delivery Man,Amount,Paid,Balance,Date,Due Date,Source Date,Reference,Notes,Opening Balance
+OPEN-0001,STOCK,Eliwaa,Abdul,420209.0,174800.0,245409.0,2026-11-23,,,Google Sheet Abdul row 5,"Opening entry from linked Google Sheet tab Abdul, row 5.",true
+OPEN-0002,PIECES,Eliwaa,Abdul,1508686.0,742900.0,765786.0,2026-11-23,,,Google Sheet Abdul row 6,"Opening entry from linked Google Sheet tab Abdul, row 6.",true
+OPEN-0003,ZUHULA PHARMACY,Eliwaa,Abdul,503574.0,503574.0,0.0,2026-11-23,,,Google Sheet Abdul row 7,"Opening entry from linked Google Sheet tab Abdul, row 7.",true
+OPEN-0004,MANEL PHARMACY,Eliwaa,Abdul,254996.0,160000.0,94996.0,2026-11-23,,,Google Sheet Abdul row 8,"Opening entry from linked Google Sheet tab Abdul, row 8.",true
+OPEN-0005,Abdul,Eliwaa,Abdul,20000.0,10000.0,10000.0,2026-11-23,,,Google Sheet Abdul row 9,"Opening entry from linked Google Sheet tab Abdul, row 9.",true
+OPEN-0006,seifee pharmacy,Eliwaa,Abdul,557000.0,447000.0,110000.0,2026-11-23,,,Google Sheet Abdul row 10,"Opening entry from linked Google Sheet tab Abdul, row 10.",true
+OPEN-0007,GUANZOU PHARMACY GOBA,Eliwaa,Abdul,563496.0,0.0,563496.0,2026-11-23,,,Google Sheet Abdul row 11,"Opening entry from linked Google Sheet tab Abdul, row 11.",true
+OPEN-0008,IRIYA PHARMACY,Eliwaa,Abdul,202000.0,202000.0,0.0,2026-11-23,,,Google Sheet Abdul row 12,"Opening entry from linked Google Sheet tab Abdul, row 12.",true
+OPEN-0009,M9 PHARMACY,Eliwaa,Abdul,715000.0,0.0,715000.0,2026-11-23,,,Google Sheet Abdul row 13,"Opening entry from linked Google Sheet tab Abdul, row 13.",true
+OPEN-0010,MWENGI PHARMACY,Eliwaa,Abdul,827350.0,823000.0,4350.0,2026-11-23,,,Google Sheet Abdul row 14,"Opening entry from linked Google Sheet tab Abdul, row 14.",true
+OPEN-0011,UKWAMANI PHARMACY,Eliwaa,Abdul,284000.0,0.0,284000.0,2026-11-23,,,Google Sheet Abdul row 15,"Opening entry from linked Google Sheet tab Abdul, row 15.",true
+OPEN-0012,MARK J FERY,Eliwaa,Abdul,313998.0,313998.0,0.0,2026-11-23,,,Google Sheet Abdul row 16,"Opening entry from linked Google Sheet tab Abdul, row 16.",true
+OPEN-0013,ZELUM PHARMACY,Eliwaa,Abdul,106000.0,106000.0,0.0,2026-11-23,,,Google Sheet Abdul row 17,"Opening entry from linked Google Sheet tab Abdul, row 17.",true
+OPEN-0014,MARK J MNADANI,Eliwaa,Abdul,259999.0,259999.0,0.0,2026-11-23,,,Google Sheet Abdul row 18,"Opening entry from linked Google Sheet tab Abdul, row 18.",true
+OPEN-0015,MAGENGENI PHARMACY,Eliwaa,Abdul,684000.0,0.0,684000.0,2026-11-23,,,Google Sheet Abdul row 19,"Opening entry from linked Google Sheet tab Abdul, row 19.",true
+OPEN-0016,SERENITY PHARMACY,Eliwaa,Abdul,148000.0,148000.0,0.0,2026-11-23,,,Google Sheet Abdul row 20,"Opening entry from linked Google Sheet tab Abdul, row 20.",true
+OPEN-0017,CANAAN PHARMACY,Eliwaa,Abdul,135000.0,132000.0,3000.0,2026-11-23,,,Google Sheet Abdul row 21,"Opening entry from linked Google Sheet tab Abdul, row 21.",true
+OPEN-0018,KWIMA PHARMACY,Eliwaa,Abdul,296000.0,296000.0,0.0,2026-11-23,,,Google Sheet Abdul row 22,"Opening entry from linked Google Sheet tab Abdul, row 22.",true
+OPEN-0019,MSHANA PHARMACY,Eliwaa,Abdul,245180.0,245180.0,0.0,2026-11-23,,,Google Sheet Abdul row 23,"Opening entry from linked Google Sheet tab Abdul, row 23.",true
+OPEN-0020,HESO PHARMACY,Eliwaa,Abdul,955000.0,955000.0,0.0,2026-11-23,,,Google Sheet Abdul row 24,"Opening entry from linked Google Sheet tab Abdul, row 24.",true
+OPEN-0021,MEDWIN PHARMACY,Eliwaa,Abdul,137500.0,137500.0,0.0,2026-11-23,,,Google Sheet Abdul row 25,"Opening entry from linked Google Sheet tab Abdul, row 25.",true
+OPEN-0022,SADRICK PHARMACY,Eliwaa,Abdul,387259.0,0.0,387259.0,2026-11-23,,,Google Sheet Abdul row 26,"Opening entry from linked Google Sheet tab Abdul, row 26.",true
+OPEN-0023,UNITY PHARMACY,Eliwaa,Abdul,356000.0,356000.0,0.0,2026-11-23,,,Google Sheet Abdul row 27,"Opening entry from linked Google Sheet tab Abdul, row 27.",true
+OPEN-0024,MY CHOICE PHARMACY,Eliwaa,Abdul,305000.0,0.0,305000.0,2026-11-23,,,Google Sheet Abdul row 28,"Opening entry from linked Google Sheet tab Abdul, row 28.",true
+OPEN-0025,ZEBRA PHARMACY,Eliwaa,Abdul,406250.0,406250.0,0.0,2026-11-23,,,Google Sheet Abdul row 29,"Opening entry from linked Google Sheet tab Abdul, row 29.",true
+OPEN-0026,SANGA PHARMACY,Eliwaa,Abdul,261000.0,261000.0,0.0,2026-11-23,,,Google Sheet Abdul row 30,"Opening entry from linked Google Sheet tab Abdul, row 30.",true
+OPEN-0027,M9 PHARMACY GOBA,Eliwaa,Abdul,387610.0,0.0,387610.0,2026-11-23,,,Google Sheet Abdul row 31,"Opening entry from linked Google Sheet tab Abdul, row 31.",true
+OPEN-0028,SAEFEE PHARMACY,Eliwaa,Abdul,125000.0,125000.0,0.0,2026-11-23,,,Google Sheet Abdul row 32,"Opening entry from linked Google Sheet tab Abdul, row 32.",true
+OPEN-0029,QUALITAS KIVUKONI,Eliwaa,Abdul,214000.0,214000.0,0.0,2026-11-23,,,Google Sheet Abdul row 33,"Opening entry from linked Google Sheet tab Abdul, row 33.",true
+OPEN-0030,JNM PHARMACY,Eliwaa,Abdul,337998.0,337998.0,0.0,2026-11-23,,,Google Sheet Abdul row 34,"Opening entry from linked Google Sheet tab Abdul, row 34.",true
+OPEN-0031,ANDASON PHARMACY,Eliwaa,Abdul,159831.0,159831.0,0.0,2026-11-23,,,Google Sheet Abdul row 35,"Opening entry from linked Google Sheet tab Abdul, row 35.",true
+OPEN-0032,PILL PARK PHARMACY,Eliwaa,Abdul,364000.0,364000.0,0.0,2026-11-23,,,Google Sheet Abdul row 36,"Opening entry from linked Google Sheet tab Abdul, row 36.",true
+OPEN-0033,QUALITAS PHARMACY,Eliwaa,Abdul,423000.0,423000.0,0.0,2026-11-23,,,Google Sheet Abdul row 37,"Opening entry from linked Google Sheet tab Abdul, row 37.",true
+OPEN-0034,BURI PHARMACY,Eliwaa,Abdul,106000.0,106000.0,0.0,2026-11-23,,,Google Sheet Abdul row 38,"Opening entry from linked Google Sheet tab Abdul, row 38.",true
+OPEN-0035,NAKIETE PHARMACY,Eliwaa,Abdul,225000.0,225000.0,0.0,2026-11-23,,,Google Sheet Abdul row 39,"Opening entry from linked Google Sheet tab Abdul, row 39.",true
+OPEN-0036,MSHANA PHARMACY,Eliwaa,Abdul,227000.0,227000.0,0.0,2026-11-23,,,Google Sheet Abdul row 40,"Opening entry from linked Google Sheet tab Abdul, row 40.",true
+OPEN-0037,TUKAZ 360 PHARMACY,Eliwaa,Abdul,88520.0,24520.0,64000.0,2026-11-23,,,Google Sheet Abdul row 41,"Opening entry from linked Google Sheet tab Abdul, row 41.",true
+OPEN-0038,JOER PHARMACY,Eliwaa,Abdul,61000.0,61000.0,0.0,2026-11-23,,,Google Sheet Abdul row 42,"Opening entry from linked Google Sheet tab Abdul, row 42.",true
+OPEN-0039,ROMBO PHARMACY,Eliwaa,Abdul,1254500.0,1254500.0,0.0,2026-11-23,,,Google Sheet Abdul row 43,"Opening entry from linked Google Sheet tab Abdul, row 43.",true
+OPEN-0451,SERENITY PHARMACY,Eliwaa,Abdul,136500.0,0.0,136500.0,2026-11-23,,,Google Sheet Abdul row 44,"Opening entry from linked Google Sheet tab Abdul, row 44.",true
+OPEN-0040,foten sta,Enock,Rama & Alan,771666.0,0.0,771666.0,2026-11-23,,,Google Sheet Rama & Alan row 5,"Opening entry from linked Google Sheet tab Rama & Alan, row 5.",true
+OPEN-0041,shot rama,Enock,Rama & Alan,99029.0,0.0,99029.0,2026-11-23,,,Google Sheet Rama & Alan row 6,"Opening entry from linked Google Sheet tab Rama & Alan, row 6.",true
+OPEN-0042,cdc 70g,Enock,Rama & Alan,81220.0,0.0,81220.0,2026-11-23,,,Google Sheet Rama & Alan row 7,"Opening entry from linked Google Sheet tab Rama & Alan, row 7.",true
+OPEN-0043,Short Benson & Rama,Enock,Rama & Alan,516334.0,0.0,516334.0,2026-11-23,,,Google Sheet Rama & Alan row 8,"Opening entry from linked Google Sheet tab Rama & Alan, row 8.",true
+OPEN-0044,zora,Enock,Rama & Alan,120000.0,0.0,120000.0,2026-11-23,,,Google Sheet Rama & Alan row 9,"Opening entry from linked Google Sheet tab Rama & Alan, row 9.",true
+OPEN-0045,Khalidi shop,Enock,Rama & Alan,1052280.0,0.0,1052280.0,2026-11-23,,,Google Sheet Rama & Alan row 10,"Opening entry from linked Google Sheet tab Rama & Alan, row 10.",true
+OPEN-0046,mkwabi,Enock,Rama & Alan,3534714.0,0.0,3534714.0,2026-11-23,,,Google Sheet Rama & Alan row 11,"Opening entry from linked Google Sheet tab Rama & Alan, row 11.",true
+OPEN-0047,mwita,Enock,Rama & Alan,13260.0,0.0,13260.0,2026-11-23,,,Google Sheet Rama & Alan row 12,"Opening entry from linked Google Sheet tab Rama & Alan, row 12.",true
+OPEN-0048,eliweli,Enock,Rama & Alan,130180.0,0.0,130180.0,2026-11-23,,,Google Sheet Rama & Alan row 13,"Opening entry from linked Google Sheet tab Rama & Alan, row 13.",true
+OPEN-0049,chilamb,Enock,Rama & Alan,500429.0,300000.0,200429.0,2026-11-23,,,Google Sheet Rama & Alan row 14,"Opening entry from linked Google Sheet tab Rama & Alan, row 14.",true
+OPEN-0050,anja,Enock,Rama & Alan,107000.0,0.0,107000.0,2026-11-23,,,Google Sheet Rama & Alan row 15,"Opening entry from linked Google Sheet tab Rama & Alan, row 15.",true
+OPEN-0052,RASHID PH,Rashid,Rama & Alan,477600.0,0.0,477600.0,2026-11-23,,,Google Sheet Rama & Alan row 33,"Opening entry from linked Google Sheet tab Rama & Alan, row 33.",true
+OPEN-0053,kibada min market,Rashid,Rama & Alan,1449999.0,0.0,1449999.0,2026-11-23,,,Google Sheet Rama & Alan row 34,"Opening entry from linked Google Sheet tab Rama & Alan, row 34.",true
+OPEN-0054,Rama PH,Rashid,Rama & Alan,780000.0,0.0,780000.0,2026-11-23,,,Google Sheet Rama & Alan row 36,"Opening entry from linked Google Sheet tab Rama & Alan, row 36.",true
+OPEN-0055,Namanga,Rashid,Rama & Alan,915719.0,0.0,915719.0,2026-11-23,,,Google Sheet Rama & Alan row 37,"Opening entry from linked Google Sheet tab Rama & Alan, row 37.",true
+OPEN-0056,Hamis shop,Rashid,Rama & Alan,594360.0,0.0,594360.0,2026-11-23,,,Google Sheet Rama & Alan row 38,"Opening entry from linked Google Sheet tab Rama & Alan, row 38.",true
+OPEN-0057,Zerah min market,Rashid,Rama & Alan,1091680.0,0.0,1091680.0,2026-11-23,,,Google Sheet Rama & Alan row 39,"Opening entry from linked Google Sheet tab Rama & Alan, row 39.",true
+OPEN-0059,ajuso,Rashid,Rama & Alan,536120.0,0.0,536120.0,2026-11-23,,,Google Sheet Rama & Alan row 42,"Opening entry from linked Google Sheet tab Rama & Alan, row 42.",true
+OPEN-0060,Nyamongo Shop,Rashid,Rama & Alan,518380.0,0.0,518380.0,2026-11-23,,,Google Sheet Rama & Alan row 43,"Opening entry from linked Google Sheet tab Rama & Alan, row 43.",true
+OPEN-0061,Osama,Rashid,Rama & Alan,55000.0,0.0,55000.0,2026-11-23,,,Google Sheet Rama & Alan row 44,"Opening entry from linked Google Sheet tab Rama & Alan, row 44.",true
+OPEN-0062,Dukani kwa mangi,Rashid,Rama & Alan,124000.0,0.0,124000.0,2026-11-23,,,Google Sheet Rama & Alan row 46,"Opening entry from linked Google Sheet tab Rama & Alan, row 46.",true
+OPEN-0063,Moore,Rashid,Rama & Alan,1488413.0,0.0,1488413.0,2026-11-23,,,Google Sheet Rama & Alan row 47,"Opening entry from linked Google Sheet tab Rama & Alan, row 47.",true
+OPEN-0452,Lampard Cosmetis,Rashid,Rama & Alan,2160080.0,0.0,2160080.0,2026-11-23,,,Google Sheet Rama & Alan row 48,"Opening entry from linked Google Sheet tab Rama & Alan, row 48.",true
+OPEN-0064,Wanda,Mmari,Abubakar,587880.0,564966.0,22914.0,2026-11-23,,,Google Sheet Abubakar row 5,"Opening entry from linked Google Sheet tab Abubakar, row 5.",true
+OPEN-0453,JUMLA,Mmari,Abubakar,587880.0,564966.0,22914.0,2026-11-23,,,Google Sheet Abubakar row 21,"Opening entry from linked Google Sheet tab Abubakar, row 21.",true
+OPEN-0065,Mabibo Min Market,Ezekiel,Abubakar,279980.0,180000.0,99980.0,2026-11-23,,,Google Sheet Abubakar row 25,"Opening entry from linked Google Sheet tab Abubakar, row 25.",true
+OPEN-0066,Dangilo,Ezekiel,Abubakar,1163333.0,0.0,1163333.0,2026-11-23,,,Google Sheet Abubakar row 27,"Opening entry from linked Google Sheet tab Abubakar, row 27.",true
+OPEN-0067,Nakshi,Ezekiel,Abubakar,1185000.0,0.0,1185000.0,2026-11-23,,,Google Sheet Abubakar row 28,"Opening entry from linked Google Sheet tab Abubakar, row 28.",true
+OPEN-0068,yusuph,Lyimo,Iddy Kiegezo,18260.0,0.0,18260.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 5,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 5.",true
+OPEN-0069,mtwara,Lyimo,Iddy Kiegezo,4058880.0,0.0,4058880.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 6,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 6.",true
+OPEN-0070,tarimo,Lyimo,Iddy Kiegezo,268620.0,381599.0,-112979.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 7,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 7.",true
+OPEN-0071,cholo wl,Lyimo,Iddy Kiegezo,2070201.0,0.0,2070201.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 8,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 8.",true
+OPEN-0072,kimoso,Lyimo,Iddy Kiegezo,228800.0,0.0,228800.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 9,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 9.",true
+OPEN-0073,itumbi,Lyimo,Iddy Kiegezo,567520.0,202000.0,365520.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 10,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 10.",true
+OPEN-0074,magoma,Lyimo,Iddy Kiegezo,44560.0,1187120.0,-1142560.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 11,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 11.",true
+OPEN-0075,kadali,Lyimo,Iddy Kiegezo,54400.0,56800.0,-2400.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 12,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 12.",true
+OPEN-0076,herbal mzamiru,Lyimo,Iddy Kiegezo,20324660.0,4180041.0,16144619.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 13,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 13.",true
+OPEN-0077,regan,Lyimo,Iddy Kiegezo,68400.0,3412202.0,-3343802.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 14,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 14.",true
+OPEN-0078,mama gasper,Lyimo,Iddy Kiegezo,389479.0,3000000.0,-2610521.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 15,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 15.",true
+OPEN-0079,msele,Lyimo,Iddy Kiegezo,341440.0,100000.0,241440.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 16,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 16.",true
+OPEN-0080,Azizi,Lyimo,Iddy Kiegezo,2000000.0,100000.0,1900000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 17,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 17.",true
+OPEN-0081,Aj shirima,Lyimo,Iddy Kiegezo,201600.0,119408.0,82192.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 18,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 18.",true
+OPEN-0082,fredy,Lyimo,Iddy Kiegezo,1325280.0,302478.0,1022802.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 19,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 19.",true
+OPEN-0083,Ndakidem,Lyimo,Iddy Kiegezo,8175840.0,6000000.0,2175840.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 20,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 20.",true
+OPEN-0084,Nasoro,Lyimo,Iddy Kiegezo,355200.0,0.0,355200.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 21,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 21.",true
+OPEN-0085,Salimu ws,Lyimo,Iddy Kiegezo,576000.0,0.0,576000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 22,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 22.",true
+OPEN-0086,magoma,Lyimo,Iddy Kiegezo,637440.0,0.0,637440.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 23,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 23.",true
+OPEN-0087,maguta,Lyimo,Iddy Kiegezo,883080.0,0.0,883080.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 24,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 24.",true
+OPEN-0088,Salimu ws,Lyimo,Iddy Kiegezo,602880.0,0.0,602880.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 25,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 25.",true
+OPEN-0089,jackobo,Lyimo,Iddy Kiegezo,1011599.0,0.0,1011599.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 26,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 26.",true
+OPEN-0090,mnganya,Lyimo,Iddy Kiegezo,268800.0,0.0,268800.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 27,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 27.",true
+OPEN-0091,kasimu,Lyimo,Iddy Kiegezo,391680.0,0.0,391680.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 28,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 28.",true
+OPEN-0092,Nawal,Lyimo,Iddy Kiegezo,484740.0,0.0,484740.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 29,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 29.",true
+OPEN-0093,Kigoma ws,Lyimo,Iddy Kiegezo,386880.0,0.0,386880.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 30,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 30.",true
+OPEN-0094,Msofe ws,Lyimo,Iddy Kiegezo,1743359.0,0.0,1743359.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 31,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 31.",true
+OPEN-0095,Salimu fely,Lyimo,Iddy Kiegezo,2507759.0,0.0,2507759.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 32,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 32.",true
+OPEN-0096,Abubakary,Benson,Iddy Kiegezo,146217.0,105944.0,40273.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 83,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 83.",true
+OPEN-0097,Frank,Benson,Iddy Kiegezo,1463850.0,1403000.0,60850.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 84,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 84.",true
+OPEN-0098,imma shop,Benson,Iddy Kiegezo,115400.0,0.0,115400.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 85,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 85.",true
+OPEN-0099,short on summary,Benson,Iddy Kiegezo,3331640.0,0.0,3331640.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 86,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 86.",true
+OPEN-0100,simba spmkt,Benson,Iddy Kiegezo,3093667.0,0.0,3093667.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 87,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 87.",true
+OPEN-0101,said shop,Benson,Iddy Kiegezo,113644.0,0.0,113644.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 88,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 88.",true
+OPEN-0102,city sokoni,Benson,Iddy Kiegezo,176000.0,0.0,176000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 89,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 89.",true
+OPEN-0103,frenk cosmetcs,Benson,Iddy Kiegezo,1144000.0,150000.0,994000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 90,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 90.",true
+OPEN-0106,fourteen star spmkt,Benson,Iddy Kiegezo,559200.0,82261.0,476939.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 93,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 93.",true
+OPEN-0107,salehe shop,Benson,Iddy Kiegezo,110000.0,0.0,110000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 94,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 94.",true
+OPEN-0108,Aishan,Benson,Iddy Kiegezo,99999.0,0.0,99999.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 95,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 95.",true
+OPEN-0109,Rizwani grocery,Benson,Iddy Kiegezo,217399.0,186400.0,30999.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 96,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 96.",true
+OPEN-0110,laurence,Benson,Iddy Kiegezo,61200.0,61200.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 97,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 97.",true
+OPEN-0111,saidy skuu,Benson,Iddy Kiegezo,110000.0,0.0,110000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 98,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 98.",true
+OPEN-0112,alex shop,Benson,Iddy Kiegezo,53000.0,0.0,53000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 99,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 99.",true
+OPEN-0113,qwik shop kitumbini,Benson,Iddy Kiegezo,55000.0,55000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 100,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 100.",true
+OPEN-0114,maxfrsh 130,Benson,Iddy Kiegezo,53200.0,53200.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 101,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 101.",true
+OPEN-0115,Justine jangwan,Benson,Iddy Kiegezo,209200.0,0.0,209200.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 102,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 102.",true
+OPEN-0116,emmanuel jangwan,Benson,Iddy Kiegezo,326500.0,280000.0,46500.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 103,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 103.",true
+OPEN-0117,fouteen star spmkt,Benson,Iddy Kiegezo,507000.0,507000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 104,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 104.",true
+OPEN-0118,temba shop,Benson,Iddy Kiegezo,134700.0,134700.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 105,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 105.",true
+OPEN-0119,mama g,Benson,Iddy Kiegezo,50000.0,50000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 106,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 106.",true
+OPEN-0120,ashnas,Benson,Iddy Kiegezo,300000.0,300000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 107,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 107.",true
+OPEN-0121,herbal 140g,Benson,Iddy Kiegezo,56000.0,56000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 108,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 108.",true
+OPEN-0122,shoppers grocery,Benson,Iddy Kiegezo,353333.0,353333.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 109,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 109.",true
+OPEN-0123,siyaan grocery,Benson,Iddy Kiegezo,2109067.0,2109067.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 110,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 110.",true
+OPEN-0124,benson,Benson,Iddy Kiegezo,670000.0,0.0,670000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 111,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 111.",true
+OPEN-0125,Gatuso,Benson,Iddy Kiegezo,60000.0,30000.0,30000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 112,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 112.",true
+OPEN-0126,Fatema,Benson,Iddy Kiegezo,140000.0,0.0,140000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 113,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 113.",true
+OPEN-0127,Santos,Benson,Iddy Kiegezo,72000.0,0.0,72000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 114,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 114.",true
+OPEN-0128,imelder,Benson,Iddy Kiegezo,193400.0,193400.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 115,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 115.",true
+OPEN-0129,Abubakar,Benson,Iddy Kiegezo,216000.0,216000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 116,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 116.",true
+OPEN-0130,GRF 70,Benson,Iddy Kiegezo,31000.0,31000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 117,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 117.",true
+OPEN-0131,herbal 140,Benson,Iddy Kiegezo,56000.0,56000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 118,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 118.",true
+OPEN-0132,alimanga,Benson,Iddy Kiegezo,142000.0,42000.0,100000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 119,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 119.",true
+OPEN-0133,mama g,Benson,Iddy Kiegezo,73200.0,73200.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 120,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 120.",true
+OPEN-0134,herbal 175,Benson,Iddy Kiegezo,60000.0,30000.0,30000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 121,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 121.",true
+OPEN-0135,GRF 175,Benson,Iddy Kiegezo,60000.0,60000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 122,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 122.",true
+OPEN-0136,salver one,Benson,Iddy Kiegezo,81700.0,81700.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 123,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 123.",true
+OPEN-0137,bony shop,Benson,Iddy Kiegezo,251200.0,251000.0,200.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 124,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 124.",true
+OPEN-0138,GRF 175,Benson,Iddy Kiegezo,60000.0,60000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 125,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 125.",true
+OPEN-0139,frenk shop,Benson,Iddy Kiegezo,302000.0,0.0,302000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 126,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 126.",true
+OPEN-0140,nasoro 2,Benson,Iddy Kiegezo,210000.0,210000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 127,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 127.",true
+OPEN-0141,city sokon,Benson,Iddy Kiegezo,110000.0,0.0,110000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 128,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 128.",true
+OPEN-0142,mama mchagaa,Benson,Iddy Kiegezo,28500.0,20000.0,8500.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 129,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 129.",true
+OPEN-0143,tarimo mdogo,Benson,Iddy Kiegezo,264000.0,0.0,264000.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 130,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 130.",true
+OPEN-0144,wille shop,Benson,Iddy Kiegezo,68000.0,68000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 131,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 131.",true
+OPEN-0145,mama g shop,Benson,Iddy Kiegezo,62000.0,62000.0,0.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 132,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 132.",true
+OPEN-0146,siyaan,Benson,Iddy Kiegezo,1381062.0,0.0,1381062.0,2026-11-23,,,Google Sheet Iddy Kiegezo row 133,"Opening entry from linked Google Sheet tab Iddy Kiegezo, row 133.",true
+OPEN-0147,empirial,Felista,Elisha,294500.0,0.0,294500.0,2026-11-23,,,Google Sheet Elisha row 5,"Opening entry from linked Google Sheet tab Elisha, row 5.",true
+OPEN-0148,add,Felista,Elisha,65000.0,0.0,65000.0,2026-11-23,,,Google Sheet Elisha row 6,"Opening entry from linked Google Sheet tab Elisha, row 6.",true
+OPEN-0149,lau,Felista,Elisha,70000.0,0.0,70000.0,2026-11-23,,,Google Sheet Elisha row 7,"Opening entry from linked Google Sheet tab Elisha, row 7.",true
+OPEN-0150,Gogam,Felista,Elisha,1143502.0,1143502.0,0.0,2026-11-23,,,Google Sheet Elisha row 8,"Opening entry from linked Google Sheet tab Elisha, row 8.",true
+OPEN-0151,Gogam,Felista,Elisha,1101000.0,1101000.0,0.0,2026-11-23,,,Google Sheet Elisha row 9,"Opening entry from linked Google Sheet tab Elisha, row 9.",true
+OPEN-0152,sky,Felista,Elisha,2374930.0,0.0,2374930.0,2026-11-23,,,Google Sheet Elisha row 10,"Opening entry from linked Google Sheet tab Elisha, row 10.",true
+OPEN-0153,puma tangi,Felista,Elisha,396000.0,0.0,396000.0,2026-11-23,,,Google Sheet Elisha row 11,"Opening entry from linked Google Sheet tab Elisha, row 11.",true
+OPEN-0154,bray,Felista,Elisha,397273.0,397273.0,0.0,2026-11-23,,,Google Sheet Elisha row 12,"Opening entry from linked Google Sheet tab Elisha, row 12.",true
+OPEN-0155,pending,Felista,Elisha,1000000.0,1000000.0,0.0,2026-11-23,,,Google Sheet Elisha row 13,"Opening entry from linked Google Sheet tab Elisha, row 13.",true
+OPEN-0156,home,Felista,Elisha,652566.0,652566.0,0.0,2026-11-23,,,Google Sheet Elisha row 14,"Opening entry from linked Google Sheet tab Elisha, row 14.",true
+OPEN-0157,mermes,Felista,Elisha,243000.0,243000.0,0.0,2026-11-23,,,Google Sheet Elisha row 15,"Opening entry from linked Google Sheet tab Elisha, row 15.",true
+OPEN-0158,rafiki,Felista,Elisha,126000.0,0.0,126000.0,2026-11-23,,,Google Sheet Elisha row 16,"Opening entry from linked Google Sheet tab Elisha, row 16.",true
+OPEN-0159,aziza min,Kayala,Elisha,460800.0,226800.0,200000.0,2026-11-23,,,Google Sheet Elisha row 29,"Opening entry from linked Google Sheet tab Elisha, row 29. Source debt, paid, and balance do not reconcile; source values retained (difference 34000).",true
+OPEN-0160,starsoft,Kayala,Elisha,118125.0,0.0,118125.0,2026-11-23,,,Google Sheet Elisha row 30,"Opening entry from linked Google Sheet tab Elisha, row 30.",true
+OPEN-0161,yasarina min,Kayala,Elisha,191000.0,0.0,191000.0,2026-11-23,,,Google Sheet Elisha row 31,"Opening entry from linked Google Sheet tab Elisha, row 31.",true
+OPEN-0162,miswak,Kayala,Elisha,37000.0,37000.0,0.0,2026-11-23,,,Google Sheet Elisha row 32,"Opening entry from linked Google Sheet tab Elisha, row 32.",true
+OPEN-0163,Mitiming,Kayala,Elisha,637000.0,630000.0,7000.0,2026-11-23,,,Google Sheet Elisha row 33,"Opening entry from linked Google Sheet tab Elisha, row 33.",true
+OPEN-0164,mzigo,Kayala,Elisha,360833.0,7962.0,352871.0,2026-11-23,,,Google Sheet Elisha row 34,"Opening entry from linked Google Sheet tab Elisha, row 34.",true
+OPEN-0165,salt,Kayala,Elisha,120000.0,11500.0,108500.0,2026-11-23,,,Google Sheet Elisha row 35,"Opening entry from linked Google Sheet tab Elisha, row 35.",true
+OPEN-0166,mashallah2,Kayala,Elisha,529083.0,50000.0,479083.0,2026-11-23,,,Google Sheet Elisha row 36,"Opening entry from linked Google Sheet tab Elisha, row 36.",true
+OPEN-0167,ptc,Kayala,Elisha,569000.0,569000.0,0.0,2026-11-23,,,Google Sheet Elisha row 37,"Opening entry from linked Google Sheet tab Elisha, row 37.",true
+OPEN-0168,Aziza,Kayala,Elisha,592333.0,0.0,592333.0,2026-11-23,,,Google Sheet Elisha row 38,"Opening entry from linked Google Sheet tab Elisha, row 38.",true
+OPEN-0169,max,Kayala,Elisha,142000.0,142000.0,0.0,2026-11-23,,,Google Sheet Elisha row 39,"Opening entry from linked Google Sheet tab Elisha, row 39.",true
+OPEN-0170,mitimingi,Kayala,Elisha,461000.0,461000.0,0.0,2026-11-23,,,Google Sheet Elisha row 40,"Opening entry from linked Google Sheet tab Elisha, row 40.",true
+OPEN-0171,bibi kavishe,Kayala,Elisha,89930.0,58200.0,31730.0,2026-11-23,,,Google Sheet Elisha row 41,"Opening entry from linked Google Sheet tab Elisha, row 41.",true
+OPEN-0172,oil com,Kayala,Elisha,56000.0,0.0,56000.0,2026-11-23,,,Google Sheet Elisha row 42,"Opening entry from linked Google Sheet tab Elisha, row 42.",true
+OPEN-0173,stock tr 31,Kayala,Elisha,90500.0,0.0,90500.0,2026-11-23,,,Google Sheet Elisha row 43,"Opening entry from linked Google Sheet tab Elisha, row 43.",true
+OPEN-0174,mgosi,Kayala,Elisha,97400.0,0.0,97400.0,2026-11-23,,,Google Sheet Elisha row 44,"Opening entry from linked Google Sheet tab Elisha, row 44.",true
+OPEN-0175,Mjema shop,Kayala,Elisha,412541.0,0.0,412541.0,2026-11-23,,,Google Sheet Elisha row 45,"Opening entry from linked Google Sheet tab Elisha, row 45.",true
+OPEN-0176,wilem,Kayala,Elisha,344000.0,0.0,344000.0,2026-11-23,,,Google Sheet Elisha row 46,"Opening entry from linked Google Sheet tab Elisha, row 46.",true
+OPEN-0177,sky,Kayala,Elisha,1609350.0,0.0,1609350.0,2026-11-23,,,Google Sheet Elisha row 47,"Opening entry from linked Google Sheet tab Elisha, row 47.",true
+OPEN-0178,cosmetics,Kayala,Elisha,311200.0,311200.0,0.0,2026-11-23,,,Google Sheet Elisha row 48,"Opening entry from linked Google Sheet tab Elisha, row 48.",true
+OPEN-0179,mali ya mungu,Kayala,Elisha,208600.0,100000.0,108600.0,2026-11-23,,,Google Sheet Elisha row 49,"Opening entry from linked Google Sheet tab Elisha, row 49.",true
+OPEN-0180,bismillah,Kayala,Elisha,101000.0,100000.0,1000.0,2026-11-23,,,Google Sheet Elisha row 50,"Opening entry from linked Google Sheet tab Elisha, row 50.",true
+OPEN-0181,Mitiming,Kayala,Elisha,668000.0,668000.0,0.0,2026-11-23,,,Google Sheet Elisha row 51,"Opening entry from linked Google Sheet tab Elisha, row 51.",true
+OPEN-0182,icon,Kayala,Elisha,79000.0,79000.0,0.0,2026-11-23,,,Google Sheet Elisha row 52,"Opening entry from linked Google Sheet tab Elisha, row 52.",true
+OPEN-0183,bba B,Kayala,Elisha,364900.0,360000.0,4900.0,2026-11-23,,,Google Sheet Elisha row 53,"Opening entry from linked Google Sheet tab Elisha, row 53.",true
+OPEN-0184,charc,Kayala,Elisha,40870.0,0.0,40870.0,2026-11-23,,,Google Sheet Elisha row 54,"Opening entry from linked Google Sheet tab Elisha, row 54.",true
+OPEN-0185,gasper,Kayala,Elisha,107440.0,0.0,107440.0,2026-11-23,,,Google Sheet Elisha row 55,"Opening entry from linked Google Sheet tab Elisha, row 55.",true
+OPEN-0186,triple,Kayala,Elisha,36000.0,0.0,36000.0,2026-11-23,,,Google Sheet Elisha row 56,"Opening entry from linked Google Sheet tab Elisha, row 56.",true
+OPEN-0187,samanga,Kayala,Elisha,386480.0,386000.0,480.0,2026-11-23,,,Google Sheet Elisha row 57,"Opening entry from linked Google Sheet tab Elisha, row 57.",true
+OPEN-0188,gari,Kayala,Elisha,465000.0,0.0,465000.0,2026-11-23,,,Google Sheet Elisha row 58,"Opening entry from linked Google Sheet tab Elisha, row 58.",true
+OPEN-0189,GP,Fransis,Hassan Tanda,608000.0,0.0,608000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 5,"Opening entry from linked Google Sheet tab Hassan Tanda, row 5.",true
+OPEN-0190,Shirima,Fransis,Hassan Tanda,303700.0,0.0,303700.0,2026-11-23,,2026-10-30,Google Sheet Hassan Tanda row 6,"Opening entry from linked Google Sheet tab Hassan Tanda, row 6.",true
+OPEN-0191,Taget,Fransis,Hassan Tanda,375000.0,0.0,375000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 7,"Opening entry from linked Google Sheet tab Hassan Tanda, row 7.",true
+OPEN-0192,Cdc 35,Fransis,Hassan Tanda,13286.0,10833.0,2453.0,2026-11-23,,,Google Sheet Hassan Tanda row 8,"Opening entry from linked Google Sheet tab Hassan Tanda, row 8.",true
+OPEN-0193,Mroso,Fransis,Hassan Tanda,389000.0,179000.0,210000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 9,"Opening entry from linked Google Sheet tab Hassan Tanda, row 9.",true
+OPEN-0194,Aggy,Fransis,Hassan Tanda,30000.0,1000.0,29000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 10,"Opening entry from linked Google Sheet tab Hassan Tanda, row 10.",true
+OPEN-0195,Mama esma,Fransis,Hassan Tanda,250000.0,0.0,250000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 11,"Opening entry from linked Google Sheet tab Hassan Tanda, row 11.",true
+OPEN-0196,Kavesu,Fransis,Hassan Tanda,350000.0,0.0,350000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 12,"Opening entry from linked Google Sheet tab Hassan Tanda, row 12.",true
+OPEN-0197,D mond,Fransis,Hassan Tanda,375000.0,0.0,375000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 13,"Opening entry from linked Google Sheet tab Hassan Tanda, row 13.",true
+OPEN-0198,Dimonfi,Fransis,Hassan Tanda,62000.0,62000.0,0.0,2026-11-23,,,Google Sheet Hassan Tanda row 14,"Opening entry from linked Google Sheet tab Hassan Tanda, row 14.",true
+OPEN-0199,Muha,Fransis,Hassan Tanda,13500.0,0.0,13500.0,2026-11-23,,,Google Sheet Hassan Tanda row 15,"Opening entry from linked Google Sheet tab Hassan Tanda, row 15.",true
+OPEN-0200,Mama said,Fransis,Hassan Tanda,70000.0,0.0,70000.0,2026-11-23,,,Google Sheet Hassan Tanda row 16,"Opening entry from linked Google Sheet tab Hassan Tanda, row 16.",true
+OPEN-0201,Mzigo,Fransis,Hassan Tanda,80960.0,0.0,80960.0,2026-11-23,,,Google Sheet Hassan Tanda row 17,"Opening entry from linked Google Sheet tab Hassan Tanda, row 17.",true
+OPEN-0202,Qualit,Fransis,Hassan Tanda,442000.0,150000.0,292000.0,2026-11-23,,,Google Sheet Hassan Tanda row 18,"Opening entry from linked Google Sheet tab Hassan Tanda, row 18.",true
+OPEN-0203,Osama,Fransis,Hassan Tanda,100000.0,100000.0,0.0,2026-11-23,,,Google Sheet Hassan Tanda row 19,"Opening entry from linked Google Sheet tab Hassan Tanda, row 19.",true
+OPEN-0204,Simon,Fransis,Hassan Tanda,50000.0,0.0,50000.0,2026-11-23,,,Google Sheet Hassan Tanda row 20,"Opening entry from linked Google Sheet tab Hassan Tanda, row 20.",true
+OPEN-0205,Ptc,Fransis,Hassan Tanda,285000.0,285000.0,0.0,2026-11-23,,,Google Sheet Hassan Tanda row 21,"Opening entry from linked Google Sheet tab Hassan Tanda, row 21.",true
+OPEN-0206,G7,Fransis,Hassan Tanda,202000.0,202000.0,0.0,2026-11-23,,,Google Sheet Hassan Tanda row 22,"Opening entry from linked Google Sheet tab Hassan Tanda, row 22.",true
+OPEN-0207,Wailala,Omary,Hassan Tanda,201300.0,0.0,201300.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 28,"Opening entry from linked Google Sheet tab Hassan Tanda, row 28.",true
+OPEN-0208,Malya,Omary,Hassan Tanda,149769.0,0.0,149769.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 29,"Opening entry from linked Google Sheet tab Hassan Tanda, row 29.",true
+OPEN-0209,Kete buza,Omary,Hassan Tanda,56000.0,56000.0,0.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 30,"Opening entry from linked Google Sheet tab Hassan Tanda, row 30.",true
+OPEN-0210,Mgos,Omary,Hassan Tanda,61000.0,60000.0,1000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 31,"Opening entry from linked Google Sheet tab Hassan Tanda, row 31.",true
+OPEN-0211,Moses,Omary,Hassan Tanda,139000.0,0.0,139000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 32,"Opening entry from linked Google Sheet tab Hassan Tanda, row 32.",true
+OPEN-0212,Dula,Omary,Hassan Tanda,56000.0,0.0,56000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 33,"Opening entry from linked Google Sheet tab Hassan Tanda, row 33.",true
+OPEN-0213,Ptc,Omary,Hassan Tanda,40000.0,40000.0,0.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 34,"Opening entry from linked Google Sheet tab Hassan Tanda, row 34.",true
+OPEN-0214,Babilon,Omary,Hassan Tanda,103000.0,26700.0,76300.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 35,"Opening entry from linked Google Sheet tab Hassan Tanda, row 35.",true
+OPEN-0215,Sara,Omary,Hassan Tanda,969000.0,294000.0,675000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 36,"Opening entry from linked Google Sheet tab Hassan Tanda, row 36.",true
+OPEN-0216,Faith,Omary,Hassan Tanda,90000.0,65000.0,25000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 37,"Opening entry from linked Google Sheet tab Hassan Tanda, row 37.",true
+OPEN-0217,Max fresh 30g,Omary,Hassan Tanda,9620.0,0.0,9620.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 38,"Opening entry from linked Google Sheet tab Hassan Tanda, row 38.",true
+OPEN-0218,Akida,Omary,Hassan Tanda,90000.0,90000.0,0.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 39,"Opening entry from linked Google Sheet tab Hassan Tanda, row 39.",true
+OPEN-0219,Festo,Omary,Hassan Tanda,88000.0,0.0,88000.0,2026-11-23,,2026-11-30,Google Sheet Hassan Tanda row 40,"Opening entry from linked Google Sheet tab Hassan Tanda, row 40.",true
+OPEN-0220,Mroso,Omary,Hassan Tanda,250000.0,250000.0,0.0,2026-11-23,,,Google Sheet Hassan Tanda row 41,"Opening entry from linked Google Sheet tab Hassan Tanda, row 41.",true
+OPEN-0221,Mzigo,Omary,Hassan Tanda,98560.0,0.0,98560.0,2026-11-23,,,Google Sheet Hassan Tanda row 42,"Opening entry from linked Google Sheet tab Hassan Tanda, row 42.",true
+OPEN-0222,Mzigo buza,Omary,Hassan Tanda,105440.0,105440.0,0.0,2026-11-23,,,Google Sheet Hassan Tanda row 43,"Opening entry from linked Google Sheet tab Hassan Tanda, row 43.",true
+OPEN-0223,Cdc 35,Omary,Hassan Tanda,13720.0,0.0,13720.0,2026-11-23,,,Google Sheet Hassan Tanda row 44,"Opening entry from linked Google Sheet tab Hassan Tanda, row 44.",true
+OPEN-0224,Ikupa,Omary,Hassan Tanda,556500.0,556500.0,0.0,2026-11-23,,,Google Sheet Hassan Tanda row 45,"Opening entry from linked Google Sheet tab Hassan Tanda, row 45.",true
+OPEN-0225,led genelo,Omary,Hassan Tanda,234000.0,234000.0,0.0,2026-11-23,,,Google Sheet Hassan Tanda row 46,"Opening entry from linked Google Sheet tab Hassan Tanda, row 46. Source balance was blank; balance set to debt less paid.",true
+OPEN-0226,Genvieve,Eutropia,Chanongo,738500.0,0.0,738500.0,2026-11-23,,,Google Sheet Chanongo row 5,"Opening entry from linked Google Sheet tab Chanongo, row 5.",true
+OPEN-0227,Osama Mafuta,Eutropia,Chanongo,28877.0,0.0,28877.0,2026-11-23,,,Google Sheet Chanongo row 7,"Opening entry from linked Google Sheet tab Chanongo, row 7.",true
+OPEN-0228,Casto,Castor,Chanongo,177500.0,0.0,177500.0,2026-11-23,,,Google Sheet Chanongo row 30,"Opening entry from linked Google Sheet tab Chanongo, row 30.",true
+OPEN-0229,Gesu,Castor,Chanongo,9000.0,0.0,9000.0,2026-11-23,,,Google Sheet Chanongo row 31,"Opening entry from linked Google Sheet tab Chanongo, row 31.",true
+OPEN-0230,Askali,Castor,Chanongo,80000.0,0.0,80000.0,2026-11-23,,,Google Sheet Chanongo row 32,"Opening entry from linked Google Sheet tab Chanongo, row 32.",true
+OPEN-0231,Mangi,Castor,Chanongo,192638.0,0.0,192638.0,2026-11-23,,,Google Sheet Chanongo row 33,"Opening entry from linked Google Sheet tab Chanongo, row 33.",true
+OPEN-0232,Wile,Castor,Chanongo,202058.0,0.0,202058.0,2026-11-23,,,Google Sheet Chanongo row 34,"Opening entry from linked Google Sheet tab Chanongo, row 34.",true
+OPEN-0233,Mariam,Castor,Chanongo,20200.0,0.0,20200.0,2026-11-23,,,Google Sheet Chanongo row 35,"Opening entry from linked Google Sheet tab Chanongo, row 35.",true
+OPEN-0234,Mrosso,Castor,Chanongo,30000.0,0.0,30000.0,2026-11-23,,,Google Sheet Chanongo row 38,"Opening entry from linked Google Sheet tab Chanongo, row 38.",true
+OPEN-0235,Simon,Castor,Chanongo,237700.0,0.0,237700.0,2026-11-23,,,Google Sheet Chanongo row 39,"Opening entry from linked Google Sheet tab Chanongo, row 39.",true
+OPEN-0236,HCM Phamacy,Castor,Chanongo,4000.0,0.0,4000.0,2026-11-23,,,Google Sheet Chanongo row 40,"Opening entry from linked Google Sheet tab Chanongo, row 40.",true
+OPEN-0237,Casto,Castor,Chanongo,180150.0,0.0,180150.0,2026-11-23,,,Google Sheet Chanongo row 42,"Opening entry from linked Google Sheet tab Chanongo, row 42.",true
+OPEN-0238,Caravan,Castor,Chanongo,71666.0,0.0,71666.0,2026-11-23,,,Google Sheet Chanongo row 43,"Opening entry from linked Google Sheet tab Chanongo, row 43.",true
+OPEN-0239,Amigo,Castor,Chanongo,1138750.0,0.0,1138750.0,2026-11-23,,,Google Sheet Chanongo row 45,"Opening entry from linked Google Sheet tab Chanongo, row 45.",true
+OPEN-0240,Furaja,Castor,Chanongo,59150.0,0.0,59150.0,2026-11-23,,,Google Sheet Chanongo row 46,"Opening entry from linked Google Sheet tab Chanongo, row 46.",true
+OPEN-0241,Uwezo,Castor,Chanongo,131650.0,0.0,131650.0,2026-11-23,,,Google Sheet Chanongo row 47,"Opening entry from linked Google Sheet tab Chanongo, row 47.",true
+OPEN-0242,Leah,Castor,Chanongo,60000.0,0.0,60000.0,2026-11-23,,,Google Sheet Chanongo row 48,"Opening entry from linked Google Sheet tab Chanongo, row 48.",true
+OPEN-0243,Charcoal 120 210,Castor,Chanongo,62000.0,0.0,62000.0,2026-11-23,,,Google Sheet Chanongo row 49,"Opening entry from linked Google Sheet tab Chanongo, row 49.",true
+OPEN-0244,M phamacy,Castor,Chanongo,405000.0,0.0,405000.0,2026-11-23,,,Google Sheet Chanongo row 50,"Opening entry from linked Google Sheet tab Chanongo, row 50.",true
+OPEN-0245,Mwangaza,Castor,Chanongo,362650.0,0.0,362650.0,2026-11-23,,,Google Sheet Chanongo row 51,"Opening entry from linked Google Sheet tab Chanongo, row 51.",true
+OPEN-0246,Mama sima,Castor,Chanongo,80000.0,0.0,80000.0,2026-11-23,,,Google Sheet Chanongo row 52,"Opening entry from linked Google Sheet tab Chanongo, row 52.",true
+OPEN-0454,Beatrice,Castor,Chanongo,46400.0,0.0,46400.0,2026-11-23,,,Google Sheet Chanongo row 53,"Opening entry from linked Google Sheet tab Chanongo, row 53.",true
+OPEN-0455,Victor,Castor,Chanongo,44500.0,0.0,44500.0,2026-11-23,,,Google Sheet Chanongo row 54,"Opening entry from linked Google Sheet tab Chanongo, row 54.",true
+OPEN-0456,Felix 2,Castor,Chanongo,118250.0,0.0,118250.0,2026-11-23,,,Google Sheet Chanongo row 55,"Opening entry from linked Google Sheet tab Chanongo, row 55.",true
+OPEN-0247,Kulwa shop,Khalfan,Alifu,374950.0,150144.0,224806.0,2026-11-23,,2026-10-28,Google Sheet Alifu row 5,"Opening entry from linked Google Sheet tab Alifu, row 5.",true
+OPEN-0248,Aman s m,Khalfan,Alifu,544500.0,406000.0,138500.0,2026-11-23,,2026-10-30,Google Sheet Alifu row 6,"Opening entry from linked Google Sheet tab Alifu, row 6.",true
+OPEN-0249,Kilambo,Khalfan,Alifu,345000.0,95044.0,249956.0,2026-11-23,,2026-05-11,Google Sheet Alifu row 7,"Opening entry from linked Google Sheet tab Alifu, row 7.",true
+OPEN-0250,Parck DLDM,Khalfan,Alifu,137000.0,137000.0,0.0,2026-11-23,,2026-04-11,Google Sheet Alifu row 8,"Opening entry from linked Google Sheet tab Alifu, row 8.",true
+OPEN-0251,Amani S M,Khalfan,Alifu,292600.0,292600.0,0.0,2026-11-23,,2026-10-11,Google Sheet Alifu row 9,"Opening entry from linked Google Sheet tab Alifu, row 9.",true
+OPEN-0252,M Adam shop,Khalfan,Alifu,92000.0,92000.0,0.0,2026-11-23,,2026-11-15,Google Sheet Alifu row 10,"Opening entry from linked Google Sheet tab Alifu, row 10.",true
+OPEN-0253,B wawili shop,Khalfan,Alifu,160000.0,0.0,160000.0,2026-11-23,,2026-11-15,Google Sheet Alifu row 11,"Opening entry from linked Google Sheet tab Alifu, row 11.",true
+OPEN-0254,Two brithers,Khalfan,Alifu,357860.0,0.0,357860.0,2026-11-23,,2026-11-25,Google Sheet Alifu row 12,"Opening entry from linked Google Sheet tab Alifu, row 12.",true
+OPEN-0255,L.S shop,Khalfan,Alifu,886000.0,0.0,886000.0,2026-11-23,,2026-11-20,Google Sheet Alifu row 13,"Opening entry from linked Google Sheet tab Alifu, row 13.",true
+OPEN-0256,Sharifu vpdz,Khalfan,Alifu,70000.0,0.0,70000.0,2026-11-23,,2026-11-15,Google Sheet Alifu row 14,"Opening entry from linked Google Sheet tab Alifu, row 14.",true
+OPEN-0257,Podo vodz,Khalfan,Alifu,325760.0,0.0,325760.0,2026-11-23,,2026-11-25,Google Sheet Alifu row 15,"Opening entry from linked Google Sheet tab Alifu, row 15.",true
+OPEN-0258,Kulwa 2 shop,Khalfan,Alifu,505600.0,0.0,505600.0,2026-11-23,,2026-11-30,Google Sheet Alifu row 16,"Opening entry from linked Google Sheet tab Alifu, row 16.",true
+OPEN-0259,Qarity,Khalfan,Alifu,407300.0,70272.0,337028.0,2026-11-23,,2026-11-11,Google Sheet Alifu row 17,"Opening entry from linked Google Sheet tab Alifu, row 17.",true
+OPEN-0260,Big vpdz,Khalfan,Alifu,160000.0,160000.0,0.0,2026-11-23,,2026-12-11,Google Sheet Alifu row 18,"Opening entry from linked Google Sheet tab Alifu, row 18.",true
+OPEN-0261,Benja shop,Khalfan,Alifu,118000.0,109000.0,9000.0,2026-11-23,,2026-11-11,Google Sheet Alifu row 19,"Opening entry from linked Google Sheet tab Alifu, row 19.",true
+OPEN-0262,Temba,Khalfan,Alifu,27000.0,0.0,27000.0,2026-11-23,,2026-11-15,Google Sheet Alifu row 20,"Opening entry from linked Google Sheet tab Alifu, row 20.",true
+OPEN-0263,Stock,Khalfan,Alifu,250140.0,0.0,250140.0,2026-11-23,,,Google Sheet Alifu row 21,"Opening entry from linked Google Sheet tab Alifu, row 21.",true
+OPEN-0264,Royo DLDM,Khalfan,Alifu,150000.0,0.0,150000.0,2026-11-23,,2026-11-30,Google Sheet Alifu row 22,"Opening entry from linked Google Sheet tab Alifu, row 22.",true
+OPEN-0265,J4 shop,Khalfan,Alifu,425000.0,425000.0,0.0,2026-11-23,,2026-11-13,Google Sheet Alifu row 23,"Opening entry from linked Google Sheet tab Alifu, row 23.",true
+OPEN-0266,Benja 2 shop,Khalfan,Alifu,31940.0,31940.0,0.0,2026-11-23,,2026-11-17,Google Sheet Alifu row 24,"Opening entry from linked Google Sheet tab Alifu, row 24. Source balance was blank; balance set to debt less paid.",true
+OPEN-0267,Kilambo 2 shop,Khalfan,Alifu,117000.0,0.0,117000.0,2026-11-23,,2026-11-20,Google Sheet Alifu row 25,"Opening entry from linked Google Sheet tab Alifu, row 25.",true
+OPEN-0268,Marco shop,Khalfan,Alifu,164000.0,164000.0,0.0,2026-11-23,,2026-11-18,Google Sheet Alifu row 26,"Opening entry from linked Google Sheet tab Alifu, row 26.",true
+OPEN-0269,Barakha s m,Khalfan,Alifu,468050.0,462795.0,5255.0,2026-11-23,,2026-11-17,Google Sheet Alifu row 27,"Opening entry from linked Google Sheet tab Alifu, row 27.",true
+OPEN-0270,Bhachu,Emmanuel,Alifu,754000.0,0.0,754000.0,2026-11-23,,2026-11-30,Google Sheet Alifu row 32,"Opening entry from linked Google Sheet tab Alifu, row 32.",true
+OPEN-0271,Masawe,Emmanuel,Alifu,217778.0,217778.0,0.0,2026-11-23,,2026-10-29,Google Sheet Alifu row 33,"Opening entry from linked Google Sheet tab Alifu, row 33.",true
+OPEN-0272,Swai,Emmanuel,Alifu,154000.0,93722.0,60278.0,2026-11-23,,2026-10-29,Google Sheet Alifu row 34,"Opening entry from linked Google Sheet tab Alifu, row 34.",true
+OPEN-0273,Stock,Emmanuel,Alifu,82500.0,0.0,82500.0,2026-11-23,,,Google Sheet Alifu row 35,"Opening entry from linked Google Sheet tab Alifu, row 35.",true
+OPEN-0274,Mapinga,Emmanuel,Alifu,40000.0,0.0,40000.0,2026-11-23,,,Google Sheet Alifu row 36,"Opening entry from linked Google Sheet tab Alifu, row 36.",true
+OPEN-0275,Eliya shp,Emmanuel,Alifu,284000.0,102000.0,182000.0,2026-11-23,,2026-05-11,Google Sheet Alifu row 37,"Opening entry from linked Google Sheet tab Alifu, row 37.",true
+OPEN-0276,Flavian,Emmanuel,Alifu,236500.0,0.0,236500.0,2026-11-23,,2026-06-11,Google Sheet Alifu row 38,"Opening entry from linked Google Sheet tab Alifu, row 38.",true
+OPEN-0277,Mangi pugu,Emmanuel,Alifu,75000.0,0.0,75000.0,2026-11-23,,2026-06-11,Google Sheet Alifu row 39,"Opening entry from linked Google Sheet tab Alifu, row 39.",true
+OPEN-0278,SKU s m,Emmanuel,Alifu,883500.0,0.0,883500.0,2026-11-23,,2026-11-25,Google Sheet Alifu row 40,"Opening entry from linked Google Sheet tab Alifu, row 40.",true
+OPEN-0279,New Stock,Emmanuel,Alifu,24500.0,24500.0,0.0,2026-11-23,,,Google Sheet Alifu row 41,"Opening entry from linked Google Sheet tab Alifu, row 41.",true
+OPEN-0280,Stock,Emmanuel,Alifu,60000.0,60000.0,0.0,2026-11-23,,,Google Sheet Alifu row 42,"Opening entry from linked Google Sheet tab Alifu, row 42.",true
+OPEN-0281,Bhachu 2 s m,Emmanuel,Alifu,520060.0,0.0,520060.0,2026-11-23,,2026-11-30,Google Sheet Alifu row 43,"Opening entry from linked Google Sheet tab Alifu, row 43.",true
+OPEN-0282,Omega,Emmanuel,Alifu,344860.0,87050.0,257810.0,2026-11-23,,2026-11-25,Google Sheet Alifu row 44,"Opening entry from linked Google Sheet tab Alifu, row 44.",true
+OPEN-0283,Pentagone,Emmanuel,Alifu,78000.0,78000.0,0.0,2026-11-23,,2026-10-11,Google Sheet Alifu row 45,"Opening entry from linked Google Sheet tab Alifu, row 45.",true
+OPEN-0284,Mtumish shop,Emmanuel,Alifu,129581.0,0.0,129581.0,2026-11-23,,2026-11-11,Google Sheet Alifu row 46,"Opening entry from linked Google Sheet tab Alifu, row 46.",true
+OPEN-0285,New Stock,Emmanuel,Alifu,37800.0,0.0,37800.0,2026-11-23,,,Google Sheet Alifu row 47,"Opening entry from linked Google Sheet tab Alifu, row 47.",true
+OPEN-0286,B Daudy ahop,Emmanuel,Alifu,342400.0,342400.0,0.0,2026-11-23,,2026-11-15,Google Sheet Alifu row 48,"Opening entry from linked Google Sheet tab Alifu, row 48.",true
+OPEN-0287,Senzia DLDM,Emmanuel,Alifu,140500.0,140500.0,0.0,2026-11-23,,2026-10-11,Google Sheet Alifu row 49,"Opening entry from linked Google Sheet tab Alifu, row 49.",true
+OPEN-0288,Stock,Emmanuel,Alifu,259550.0,235000.0,24550.0,2026-11-23,,,Google Sheet Alifu row 50,"Opening entry from linked Google Sheet tab Alifu, row 50.",true
+OPEN-0289,Merce pharmacy,Emmanuel,Alifu,251600.0,151600.0,100000.0,2026-11-23,,2026-11-25,Google Sheet Alifu row 51,"Opening entry from linked Google Sheet tab Alifu, row 51.",true
+OPEN-0290,Stock,Emmanuel,Alifu,79200.0,61000.0,18200.0,2026-11-23,,,Google Sheet Alifu row 52,"Opening entry from linked Google Sheet tab Alifu, row 52.",true
+OPEN-0291,Gaty s m,Emmanuel,Alifu,433250.0,253000.0,180250.0,2026-11-23,,2026-11-30,Google Sheet Alifu row 53,"Opening entry from linked Google Sheet tab Alifu, row 53.",true
+OPEN-0292,Ostadh sokon,Emmanuel,Alifu,204000.0,0.0,204000.0,2026-11-23,,2026-11-28,Google Sheet Alifu row 54,"Opening entry from linked Google Sheet tab Alifu, row 54.",true
+OPEN-0293,Stock new,Emmanuel,Alifu,51600.0,22500.0,29100.0,2026-11-23,,,Google Sheet Alifu row 55,"Opening entry from linked Google Sheet tab Alifu, row 55.",true
+OPEN-0294,Blesed DLDM,Emmanuel,Alifu,131639.0,0.0,131639.0,2026-11-23,,2026-11-18,Google Sheet Alifu row 56,"Opening entry from linked Google Sheet tab Alifu, row 56.",true
+OPEN-0295,Nyota vpdz,Emmanuel,Alifu,466000.0,456000.0,10000.0,2026-11-23,,2026-11-20,Google Sheet Alifu row 57,"Opening entry from linked Google Sheet tab Alifu, row 57.",true
+OPEN-0296,Penta gone,Emmanuel,Alifu,73950.0,73950.0,0.0,2026-11-23,,2026-11-21,Google Sheet Alifu row 58,"Opening entry from linked Google Sheet tab Alifu, row 58.",true
+OPEN-0297,Namanga s market,Majaliwa,Dani Mwanga,1781200.0,0.0,1781200.0,2026-11-23,,,Google Sheet Dani Mwanga row 4,"Opening entry from linked Google Sheet tab Dani Mwanga, row 4.",true
+OPEN-0298,Raha s market,Majaliwa,Dani Mwanga,657000.0,0.0,657000.0,2026-11-23,,,Google Sheet Dani Mwanga row 5,"Opening entry from linked Google Sheet tab Dani Mwanga, row 5.",true
+OPEN-0299,Hamza majaliwa,Majaliwa,Dani Mwanga,505700.0,0.0,505700.0,2026-11-23,,,Google Sheet Dani Mwanga row 6,"Opening entry from linked Google Sheet tab Dani Mwanga, row 6.",true
+OPEN-0300,Idd,Majaliwa,Dani Mwanga,468000.0,296120.0,171880.0,2026-11-23,,,Google Sheet Dani Mwanga row 7,"Opening entry from linked Google Sheet tab Dani Mwanga, row 7.",true
+OPEN-0301,TARIMO 2,Majaliwa,Dani Mwanga,385000.0,0.0,385000.0,2026-11-23,,,Google Sheet Dani Mwanga row 8,"Opening entry from linked Google Sheet tab Dani Mwanga, row 8.",true
+OPEN-0302,ATHKADO,Majaliwa,Dani Mwanga,120000.0,0.0,120000.0,2026-11-23,,,Google Sheet Dani Mwanga row 9,"Opening entry from linked Google Sheet tab Dani Mwanga, row 9.",true
+OPEN-0303,MASSAWE,Majaliwa,Dani Mwanga,300800.0,0.0,300800.0,2026-11-23,,,Google Sheet Dani Mwanga row 10,"Opening entry from linked Google Sheet tab Dani Mwanga, row 10.",true
+OPEN-0304,DROP BY,Majaliwa,Dani Mwanga,281000.0,0.0,281000.0,2026-11-23,,,Google Sheet Dani Mwanga row 11,"Opening entry from linked Google Sheet tab Dani Mwanga, row 11.",true
+OPEN-0305,BRIGHT,Majaliwa,Dani Mwanga,249900.0,400.0,249500.0,2026-11-23,,,Google Sheet Dani Mwanga row 12,"Opening entry from linked Google Sheet tab Dani Mwanga, row 12.",true
+OPEN-0306,HAMZA,Majaliwa,Dani Mwanga,234000.0,234000.0,0.0,2026-11-23,,,Google Sheet Dani Mwanga row 13,"Opening entry from linked Google Sheet tab Dani Mwanga, row 13.",true
+OPEN-0307,KISEMBE,Majaliwa,Dani Mwanga,340000.0,0.0,340000.0,2026-11-23,,,Google Sheet Dani Mwanga row 14,"Opening entry from linked Google Sheet tab Dani Mwanga, row 14.",true
+OPEN-0308,FARIDA,Majaliwa,Dani Mwanga,163000.0,0.0,163000.0,2026-11-23,,,Google Sheet Dani Mwanga row 15,"Opening entry from linked Google Sheet tab Dani Mwanga, row 15.",true
+OPEN-0309,NELY,Majaliwa,Dani Mwanga,48000.0,0.0,48000.0,2026-11-23,,,Google Sheet Dani Mwanga row 16,"Opening entry from linked Google Sheet tab Dani Mwanga, row 16.",true
+OPEN-0310,GLORY,Majaliwa,Dani Mwanga,60000.0,0.0,60000.0,2026-11-23,,,Google Sheet Dani Mwanga row 17,"Opening entry from linked Google Sheet tab Dani Mwanga, row 17.",true
+OPEN-0311,SHOT,Majaliwa,Dani Mwanga,29600.0,0.0,29600.0,2026-11-23,,,Google Sheet Dani Mwanga row 18,"Opening entry from linked Google Sheet tab Dani Mwanga, row 18.",true
+OPEN-0312,ipo lipa nmba,Majaliwa,Dani Mwanga,81765.0,81765.0,0.0,2026-11-23,,,Google Sheet Dani Mwanga row 19,"Opening entry from linked Google Sheet tab Dani Mwanga, row 19.",true
+OPEN-0313,parking,Majaliwa,Dani Mwanga,15000.0,0.0,15000.0,2026-11-23,,,Google Sheet Dani Mwanga row 20,"Opening entry from linked Google Sheet tab Dani Mwanga, row 20.",true
+OPEN-0314,Maxfresh,Majaliwa,Dani Mwanga,336000.0,0.0,336000.0,2026-11-23,,,Google Sheet Dani Mwanga row 21,"Opening entry from linked Google Sheet tab Dani Mwanga, row 21.",true
+OPEN-0315,OSAMA,Seif,Dani Mwanga,8000.0,0.0,8000.0,2026-11-23,,,Google Sheet Dani Mwanga row 44,"Opening entry from linked Google Sheet tab Dani Mwanga, row 44.",true
+OPEN-0316,OSAM 1,Seif,Dani Mwanga,10000.0,0.0,10000.0,2026-11-23,,,Google Sheet Dani Mwanga row 45,"Opening entry from linked Google Sheet tab Dani Mwanga, row 45.",true
+OPEN-0317,OSAMA,Seif,Dani Mwanga,405000.0,61700.0,343300.0,2026-11-23,,,Google Sheet Dani Mwanga row 46,"Opening entry from linked Google Sheet tab Dani Mwanga, row 46.",true
+OPEN-0318,alriyadh,Seif,Dani Mwanga,437240.0,102035.0,335205.0,2026-11-23,,,Google Sheet Dani Mwanga row 47,"Opening entry from linked Google Sheet tab Dani Mwanga, row 47.",true
+OPEN-0319,tumain,Seif,Dani Mwanga,240000.0,88490.0,151510.0,2026-11-23,,,Google Sheet Dani Mwanga row 48,"Opening entry from linked Google Sheet tab Dani Mwanga, row 48.",true
+OPEN-0320,Seif 4,Seif,Dani Mwanga,1264768.0,692896.0,571872.0,2026-11-23,,,Google Sheet Dani Mwanga row 49,"Opening entry from linked Google Sheet tab Dani Mwanga, row 49.",true
+OPEN-0321,SKUVI,Seif,Dani Mwanga,2184000.0,0.0,2184000.0,2026-11-23,,,Google Sheet Dani Mwanga row 50,"Opening entry from linked Google Sheet tab Dani Mwanga, row 50.",true
+OPEN-0322,Jm.shop,Abubakar,Frank,94619.0,0.0,94619.0,2026-11-23,,,Google Sheet Frank row 5,"Opening entry from linked Google Sheet tab Frank, row 5.",true
+OPEN-0323,Stock,Abubakar,Frank,106211.0,0.0,106211.0,2026-11-23,,,Google Sheet Frank row 6,"Opening entry from linked Google Sheet tab Frank, row 6.",true
+OPEN-0324,Nafaka.shop,Abubakar,Frank,3778.0,0.0,3778.0,2026-11-23,,2026-11-20,Google Sheet Frank row 7,"Opening entry from linked Google Sheet tab Frank, row 7.",true
+OPEN-0325,Jm.shop. 2,Abubakar,Frank,428120.0,0.0,428120.0,2026-11-23,,2026-11-20,Google Sheet Frank row 8,"Opening entry from linked Google Sheet tab Frank, row 8.",true
+OPEN-0326,Chemka,Abubakar,Frank,205700.0,0.0,205700.0,2026-11-23,,2026-11-25,Google Sheet Frank row 9,"Opening entry from linked Google Sheet tab Frank, row 9.",true
+OPEN-0327,Brighon. shop,Abubakar,Frank,11659.0,0.0,11659.0,2026-11-23,,,Google Sheet Frank row 10,"Opening entry from linked Google Sheet tab Frank, row 10. Source debt was blank; opening debt set to paid plus listed balance.",true
+OPEN-0328,Zungu..shop,Abubakar,Frank,784800.0,0.0,784800.0,2026-11-23,,2026-11-23,Google Sheet Frank row 11,"Opening entry from linked Google Sheet tab Frank, row 11.",true
+OPEN-0457,Assenga.shop,Abubakar,Frank,66486.0,0.0,66486.0,2026-11-23,,2026-11-23,Google Sheet Frank row 12,"Opening entry from linked Google Sheet tab Frank, row 12.",true
+OPEN-0329,DAUDI.SHOP,Bahati,Frank,459610.0,0.0,459610.0,2026-11-23,,2026-11-20,Google Sheet Frank row 29,"Opening entry from linked Google Sheet tab Frank, row 29.",true
+OPEN-0330,Best.shop,Bahati,Frank,343039.0,0.0,343039.0,2026-11-23,,2026-11-20,Google Sheet Frank row 30,"Opening entry from linked Google Sheet tab Frank, row 30.",true
+OPEN-0331,Agnes.shop,Bahati,Frank,189453.0,0.0,189453.0,2026-11-23,,2026-11-20,Google Sheet Frank row 31,"Opening entry from linked Google Sheet tab Frank, row 31.",true
+OPEN-0332,Stock,Bahati,Frank,40000.0,0.0,40000.0,2026-11-23,,,Google Sheet Frank row 33,"Opening entry from linked Google Sheet tab Frank, row 33.",true
+OPEN-0333,Min.market,Bahati,Frank,420636.0,0.0,420636.0,2026-11-23,,2026-11-18,Google Sheet Frank row 34,"Opening entry from linked Google Sheet tab Frank, row 34.",true
+OPEN-0334,Wallet..shop,Bahati,Frank,226650.0,0.0,226650.0,2026-11-23,,2026-11-18,Google Sheet Frank row 36,"Opening entry from linked Google Sheet tab Frank, row 36.",true
+OPEN-0335,Gs.pharmacy,Bahati,Frank,159926.0,0.0,159926.0,2026-11-23,,2026-11-20,Google Sheet Frank row 37,"Opening entry from linked Google Sheet tab Frank, row 37.",true
+OPEN-0336,Ostadh..shop,Bahati,Frank,44440.0,0.0,44440.0,2026-11-23,,2026-11-23,Google Sheet Frank row 38,"Opening entry from linked Google Sheet tab Frank, row 38.",true
+OPEN-0337,Osama,Bahati,Frank,650000.0,0.0,650000.0,2026-11-23,,,Google Sheet Frank row 39,"Opening entry from linked Google Sheet tab Frank, row 39.",true
+OPEN-0338,Mama.Nathani,Bahati,Frank,583160.0,0.0,583160.0,2026-11-23,,2026-11-23,Google Sheet Frank row 40,"Opening entry from linked Google Sheet tab Frank, row 40.",true
+OPEN-0339,Mbisse,Juma,Ezra,50500.0,0.0,50500.0,2026-11-23,,,Google Sheet Ezra row 5,"Opening entry from linked Google Sheet tab Ezra, row 5.",true
+OPEN-0340,Mbisse,Juma,Ezra,653200.0,0.0,653200.0,2026-11-23,,,Google Sheet Ezra row 6,"Opening entry from linked Google Sheet tab Ezra, row 6.",true
+OPEN-0341,GETRUDE,Juma,Ezra,4010000.0,3310000.0,700000.0,2026-11-23,,,Google Sheet Ezra row 7,"Opening entry from linked Google Sheet tab Ezra, row 7.",true
+OPEN-0342,HAJI,Juma,Ezra,306000.0,265800.0,40200.0,2026-11-23,,,Google Sheet Ezra row 8,"Opening entry from linked Google Sheet tab Ezra, row 8.",true
+OPEN-0343,JUMA,Juma,Ezra,141959.0,131500.0,10459.0,2026-11-23,,,Google Sheet Ezra row 9,"Opening entry from linked Google Sheet tab Ezra, row 9.",true
+OPEN-0344,JUMA,Juma,Ezra,254999.0,195980.0,59019.0,2026-11-23,,,Google Sheet Ezra row 10,"Opening entry from linked Google Sheet tab Ezra, row 10.",true
+OPEN-0345,matunda,Juma,Ezra,234800.0,0.0,234800.0,2026-11-23,,"6,7.2026",Google Sheet Ezra row 11,"Opening entry from linked Google Sheet tab Ezra, row 11.",true
+OPEN-0346,samwely,Juma,Ezra,786720.0,710471.0,76249.0,2026-11-23,,"6,7.2026",Google Sheet Ezra row 12,"Opening entry from linked Google Sheet tab Ezra, row 12.",true
+OPEN-0347,kipara,Juma,Ezra,345200.0,195300.0,149900.0,2026-11-23,,,Google Sheet Ezra row 13,"Opening entry from linked Google Sheet tab Ezra, row 13.",true
+OPEN-0348,SUZY,Juma,Ezra,377400.0,300000.0,77400.0,2026-11-23,,,Google Sheet Ezra row 14,"Opening entry from linked Google Sheet tab Ezra, row 14.",true
+OPEN-0349,rajabu,Juma,Ezra,598319.0,200000.0,398319.0,2026-11-23,,,Google Sheet Ezra row 15,"Opening entry from linked Google Sheet tab Ezra, row 15.",true
+OPEN-0350,macha,Juma,Ezra,1224600.0,0.0,1224600.0,2026-11-23,,,Google Sheet Ezra row 16,"Opening entry from linked Google Sheet tab Ezra, row 16.",true
+OPEN-0351,sindabaha,Juma,Ezra,1416900.0,0.0,1416900.0,2026-11-23,,,Google Sheet Ezra row 17,"Opening entry from linked Google Sheet tab Ezra, row 17.",true
+OPEN-0352,malinda,Juma,Ezra,632000.0,150000.0,482000.0,2026-11-23,,,Google Sheet Ezra row 18,"Opening entry from linked Google Sheet tab Ezra, row 18.",true
+OPEN-0353,msangi,Juma,Ezra,501000.0,0.0,501000.0,2026-11-23,,,Google Sheet Ezra row 19,"Opening entry from linked Google Sheet tab Ezra, row 19.",true
+OPEN-0354,mpemba,Juma,Ezra,1570000.0,0.0,1570000.0,2026-11-23,,,Google Sheet Ezra row 20,"Opening entry from linked Google Sheet tab Ezra, row 20.",true
+OPEN-0355,iravuma,Juma,Ezra,856600.0,0.0,856600.0,2026-11-23,,,Google Sheet Ezra row 21,"Opening entry from linked Google Sheet tab Ezra, row 21.",true
+OPEN-0356,kabla,Juma,Ezra,230400.0,115000.0,115400.0,2026-11-23,,,Google Sheet Ezra row 22,"Opening entry from linked Google Sheet tab Ezra, row 22.",true
+OPEN-0357,massawe,Juma,Ezra,562500.0,0.0,562500.0,2026-11-23,,,Google Sheet Ezra row 23,"Opening entry from linked Google Sheet tab Ezra, row 23.",true
+OPEN-0358,jackline,Juma,Ezra,1079940.0,679000.0,400940.0,2026-11-23,,,Google Sheet Ezra row 24,"Opening entry from linked Google Sheet tab Ezra, row 24.",true
+OPEN-0359,madam clara,Juma,Ezra,303300.0,0.0,303300.0,2026-11-23,,,Google Sheet Ezra row 25,"Opening entry from linked Google Sheet tab Ezra, row 25.",true
+OPEN-0360,masami,Juma,Ezra,141000.0,0.0,141000.0,2026-11-23,,,Google Sheet Ezra row 26,"Opening entry from linked Google Sheet tab Ezra, row 26.",true
+OPEN-0361,SAMWEL,Juma,Ezra,1090500.0,0.0,1090500.0,2026-11-23,,,Google Sheet Ezra row 27,"Opening entry from linked Google Sheet tab Ezra, row 27.",true
+OPEN-0362,mama aisha,Juma,Ezra,6286000.0,0.0,6286000.0,2026-11-23,,,Google Sheet Ezra row 28,"Opening entry from linked Google Sheet tab Ezra, row 28.",true
+OPEN-0363,kavishe j,Juma,Ezra,467240.0,0.0,467240.0,2026-11-23,,,Google Sheet Ezra row 29,"Opening entry from linked Google Sheet tab Ezra, row 29.",true
+OPEN-0364,mwijege,Juma,Ezra,176640.0,0.0,176640.0,2026-11-23,,,Google Sheet Ezra row 30,"Opening entry from linked Google Sheet tab Ezra, row 30.",true
+OPEN-0365,lea kavishe,Juma,Ezra,71000.0,0.0,71000.0,2026-11-23,,,Google Sheet Ezra row 31,"Opening entry from linked Google Sheet tab Ezra, row 31.",true
+OPEN-0366,mnama,Juma,Ezra,172800.0,0.0,172800.0,2026-11-23,,,Google Sheet Ezra row 32,"Opening entry from linked Google Sheet tab Ezra, row 32.",true
+OPEN-0367,juma jimy,Juma,Ezra,39200.0,0.0,39200.0,2026-11-23,,,Google Sheet Ezra row 33,"Opening entry from linked Google Sheet tab Ezra, row 33.",true
+OPEN-0368,majaliwa,Juma,Ezra,307054.0,0.0,307054.0,2026-11-23,,,Google Sheet Ezra row 38,"Opening entry from linked Google Sheet tab Ezra, row 38. DSR header was blank in the source; linked to Juma, the only DSR assigned to Ezra.",true
+OPEN-0369,ASSENGA,Juma,Ezra,728639.0,0.0,728639.0,2026-11-23,,,Google Sheet Ezra row 39,"Opening entry from linked Google Sheet tab Ezra, row 39. DSR header was blank in the source; linked to Juma, the only DSR assigned to Ezra.",true
+OPEN-0370,MWERY,Juma,Ezra,422400.0,0.0,422400.0,2026-11-23,,,Google Sheet Ezra row 40,"Opening entry from linked Google Sheet tab Ezra, row 40. DSR header was blank in the source; linked to Juma, the only DSR assigned to Ezra.",true
+OPEN-0371,baraka,Juma,Ezra,290400.0,0.0,290400.0,2026-11-23,,,Google Sheet Ezra row 41,"Opening entry from linked Google Sheet tab Ezra, row 41. DSR header was blank in the source; linked to Juma, the only DSR assigned to Ezra.",true
+OPEN-0372,vana,Juma,Ezra,298560.0,0.0,298560.0,2026-11-23,,,Google Sheet Ezra row 42,"Opening entry from linked Google Sheet tab Ezra, row 42. DSR header was blank in the source; linked to Juma, the only DSR assigned to Ezra.",true
+OPEN-0373,ASSENGA,Juma,Ezra,325679.0,0.0,325679.0,2026-11-23,,,Google Sheet Ezra row 43,"Opening entry from linked Google Sheet tab Ezra, row 43. DSR header was blank in the source; linked to Juma, the only DSR assigned to Ezra.",true
+OPEN-0374,sara,Juma,Ezra,137760.0,0.0,137760.0,2026-11-23,,,Google Sheet Ezra row 44,"Opening entry from linked Google Sheet tab Ezra, row 44. DSR header was blank in the source; linked to Juma, the only DSR assigned to Ezra.",true
+OPEN-0375,Salumu,Salum Zamili,Nuhu,150600.0,0.0,150600.0,2026-11-23,,,Google Sheet Nuhu row 5,"Opening entry from linked Google Sheet tab Nuhu, row 5.",true
+OPEN-0458,Joshua,Salum Zamili,Nuhu,301300.0,0.0,301300.0,2026-11-23,,,Google Sheet Nuhu row 7,"Opening entry from linked Google Sheet tab Nuhu, row 7.",true
+OPEN-0376,Minja,Salum Zamili,Nuhu,129650.0,0.0,129650.0,2026-11-23,,,Google Sheet Nuhu row 8,"Opening entry from linked Google Sheet tab Nuhu, row 8.",true
+OPEN-0377,Ellia,Salum Zamili,Nuhu,342950.0,0.0,342950.0,2026-11-23,,,Google Sheet Nuhu row 9,"Opening entry from linked Google Sheet tab Nuhu, row 9.",true
+OPEN-0378,Shayo,Salum Zamili,Nuhu,611400.0,0.0,611400.0,2026-11-23,,,Google Sheet Nuhu row 11,"Opening entry from linked Google Sheet tab Nuhu, row 11.",true
+OPEN-0379,Cosmas,Salum Zamili,Nuhu,472570.0,0.0,472570.0,2026-11-23,,,Google Sheet Nuhu row 12,"Opening entry from linked Google Sheet tab Nuhu, row 12.",true
+OPEN-0380,mustafa,Salum Zamili,Nuhu,95205.0,0.0,95205.0,2026-11-23,,,Google Sheet Nuhu row 13,"Opening entry from linked Google Sheet tab Nuhu, row 13.",true
+OPEN-0381,Mushi,Salum Zamili,Nuhu,211200.0,0.0,211200.0,2026-11-23,,,Google Sheet Nuhu row 14,"Opening entry from linked Google Sheet tab Nuhu, row 14.",true
+OPEN-0382,Joshua,Salum Zamili,Nuhu,3726400.0,0.0,3726400.0,2026-11-23,,,Google Sheet Nuhu row 15,"Opening entry from linked Google Sheet tab Nuhu, row 15.",true
+OPEN-0383,Mushi,Salum Zamili,Nuhu,301390.0,0.0,301390.0,2026-11-23,,,Google Sheet Nuhu row 17,"Opening entry from linked Google Sheet tab Nuhu, row 17.",true
+OPEN-0459,ulomi,Salum Zamili,Nuhu,523579.0,0.0,523579.0,2026-11-23,,,Google Sheet Nuhu row 18,"Opening entry from linked Google Sheet tab Nuhu, row 18.",true
+OPEN-0384,Ngujusha,Salum Zamili,Nuhu,691560.0,0.0,691560.0,2026-11-23,,,Google Sheet Nuhu row 19,"Opening entry from linked Google Sheet tab Nuhu, row 19.",true
+OPEN-0385,Shamimu,Salum Zamili,Nuhu,562560.0,0.0,562560.0,2026-11-23,,,Google Sheet Nuhu row 20,"Opening entry from linked Google Sheet tab Nuhu, row 20.",true
+OPEN-0386,Mama costa,Salum Zamili,Nuhu,2655680.0,0.0,2655680.0,2026-11-23,,,Google Sheet Nuhu row 21,"Opening entry from linked Google Sheet tab Nuhu, row 21.",true
+OPEN-0387,Salum,Salum Zamili,Nuhu,116800.0,0.0,116800.0,2026-11-23,,,Google Sheet Nuhu row 22,"Opening entry from linked Google Sheet tab Nuhu, row 22.",true
+OPEN-0388,mgani,Salum Zamili,Nuhu,301319.0,0.0,301319.0,2026-11-23,,,Google Sheet Nuhu row 23,"Opening entry from linked Google Sheet tab Nuhu, row 23.",true
+OPEN-0389,kadala,Salum Zamili,Nuhu,301319.0,0.0,301319.0,2026-11-23,,,Google Sheet Nuhu row 24,"Opening entry from linked Google Sheet tab Nuhu, row 24.",true
+OPEN-0390,martin,Salum Zamili,Nuhu,116800.0,0.0,116800.0,2026-11-23,,,Google Sheet Nuhu row 25,"Opening entry from linked Google Sheet tab Nuhu, row 25.",true
+OPEN-0391,Triple J,Salum Zamili,Nuhu,800.0,0.0,800.0,2026-11-23,,,Google Sheet Nuhu row 26,"Opening entry from linked Google Sheet tab Nuhu, row 26.",true
+OPEN-0392,Mama Alan,Salum Zamili,Nuhu,326909.0,0.0,326909.0,2026-11-23,,,Google Sheet Nuhu row 27,"Opening entry from linked Google Sheet tab Nuhu, row 27.",true
+OPEN-0393,Judith,Salum Zamili,Nuhu,387400.0,0.0,387400.0,2026-11-23,,,Google Sheet Nuhu row 28,"Opening entry from linked Google Sheet tab Nuhu, row 28.",true
+OPEN-0394,Tweve,Salum Zamili,Nuhu,461839.0,0.0,461839.0,2026-11-23,,,Google Sheet Nuhu row 29,"Opening entry from linked Google Sheet tab Nuhu, row 29.",true
+OPEN-0395,kinyaiya,Salum Zamili,Nuhu,458250.0,0.0,458250.0,2026-11-23,,,Google Sheet Nuhu row 30,"Opening entry from linked Google Sheet tab Nuhu, row 30.",true
+OPEN-0396,ulomi,Salum Zamili,Nuhu,165240.0,0.0,165240.0,2026-11-23,,,Google Sheet Nuhu row 31,"Opening entry from linked Google Sheet tab Nuhu, row 31.",true
+OPEN-0397,munuo,Salum Zamili,Nuhu,301430.0,0.0,301430.0,2026-11-23,,,Google Sheet Nuhu row 32,"Opening entry from linked Google Sheet tab Nuhu, row 32.",true
+OPEN-0398,mandali,Salum Zamili,Nuhu,137760.0,0.0,137760.0,2026-11-23,,,Google Sheet Nuhu row 33,"Opening entry from linked Google Sheet tab Nuhu, row 33.",true
+OPEN-0399,Riod,Hassani,Nuhu,347600.0,0.0,347600.0,2026-11-23,,,Google Sheet Nuhu row 38,"Opening entry from linked Google Sheet tab Nuhu, row 38.",true
+OPEN-0400,Bata batani,Hassani,Nuhu,246000.0,0.0,246000.0,2026-11-23,,,Google Sheet Nuhu row 40,"Opening entry from linked Google Sheet tab Nuhu, row 40.",true
+OPEN-0402,Ngewa 2,Hassani,Nuhu,217550.0,0.0,217550.0,2026-11-23,,,Google Sheet Nuhu row 43,"Opening entry from linked Google Sheet tab Nuhu, row 43.",true
+OPEN-0403,Ck,Hassani,Nuhu,2183930.0,0.0,2183930.0,2026-11-23,,,Google Sheet Nuhu row 44,"Opening entry from linked Google Sheet tab Nuhu, row 44.",true
+OPEN-0404,KBA,Hassani,Nuhu,400.0,0.0,400.0,2026-11-23,,,Google Sheet Nuhu row 45,"Opening entry from linked Google Sheet tab Nuhu, row 45.",true
+OPEN-0405,AMRAH,Hassani,Nuhu,1338526.0,0.0,1338526.0,2026-11-23,,,Google Sheet Nuhu row 46,"Opening entry from linked Google Sheet tab Nuhu, row 46.",true
+OPEN-0406,Wrong pack,Hassani,Nuhu,230000.0,0.0,230000.0,2026-11-23,,,Google Sheet Nuhu row 47,"Opening entry from linked Google Sheet tab Nuhu, row 47.",true
+OPEN-0407,Riodi,Hassani,Nuhu,45608.0,0.0,45608.0,2026-11-23,,,Google Sheet Nuhu row 49,"Opening entry from linked Google Sheet tab Nuhu, row 49.",true
+OPEN-0408,SHOT,Hassani,Nuhu,11754.0,0.0,11754.0,2026-11-23,,,Google Sheet Nuhu row 50,"Opening entry from linked Google Sheet tab Nuhu, row 50.",true
+OPEN-0409,Omary,Hassani,Nuhu,2601299.0,0.0,2601299.0,2026-11-23,,,Google Sheet Nuhu row 51,"Opening entry from linked Google Sheet tab Nuhu, row 51.",true
+OPEN-0410,Abasi,Hassani,Nuhu,460800.0,0.0,460800.0,2026-11-23,,,Google Sheet Nuhu row 53,"Opening entry from linked Google Sheet tab Nuhu, row 53.",true
+OPEN-0411,Dulla,Hassani,Nuhu,9089.0,0.0,9089.0,2026-11-23,,,Google Sheet Nuhu row 54,"Opening entry from linked Google Sheet tab Nuhu, row 54.",true
+OPEN-0412,Mafuta,Hassani,Nuhu,30000.0,0.0,30000.0,2026-11-23,,,Google Sheet Nuhu row 56,"Opening entry from linked Google Sheet tab Nuhu, row 56.",true
+OPEN-0413,philemon,Hassani,Nuhu,453000.0,0.0,453000.0,2026-11-23,,,Google Sheet Nuhu row 58,"Opening entry from linked Google Sheet tab Nuhu, row 58.",true
+OPEN-0414,msabato,Hassani,Nuhu,137700.0,0.0,137700.0,2026-11-23,,,Google Sheet Nuhu row 59,"Opening entry from linked Google Sheet tab Nuhu, row 59.",true
+OPEN-0415,KBA,Hassani,Nuhu,1026240.0,0.0,1026240.0,2026-11-23,,,Google Sheet Nuhu row 60,"Opening entry from linked Google Sheet tab Nuhu, row 60.",true
+OPEN-0416,Hasewa,Hassani,Nuhu,668160.0,0.0,668160.0,2026-11-23,,,Google Sheet Nuhu row 61,"Opening entry from linked Google Sheet tab Nuhu, row 61.",true
+OPEN-0417,mgani,Hassani,Nuhu,233249.0,0.0,233249.0,2026-11-23,,,Google Sheet Nuhu row 62,"Opening entry from linked Google Sheet tab Nuhu, row 62.",true
+OPEN-0418,SUKA,Arnold,Nassoro,262000.0,170000.0,92000.0,2026-11-23,,,Google Sheet Nassoro row 5,"Opening entry from linked Google Sheet tab Nassoro, row 5.",true
+OPEN-0419,REMA,Arnold,Nassoro,508000.0,20000.0,488000.0,2026-11-23,,,Google Sheet Nassoro row 6,"Opening entry from linked Google Sheet tab Nassoro, row 6.",true
+OPEN-0420,KIMARIO,Arnold,Nassoro,256000.0,61550.0,194450.0,2026-11-23,,,Google Sheet Nassoro row 7,"Opening entry from linked Google Sheet tab Nassoro, row 7.",true
+OPEN-0421,OFFICE,Arnold,Nassoro,95000.0,0.0,95000.0,2026-11-23,,,Google Sheet Nassoro row 8,"Opening entry from linked Google Sheet tab Nassoro, row 8.",true
+OPEN-0422,RETURN,Arnold,Nassoro,70000.0,30000.0,40000.0,2026-11-23,,,Google Sheet Nassoro row 9,"Opening entry from linked Google Sheet tab Nassoro, row 9.",true
+OPEN-0423,ARNOLD,Arnold,Nassoro,565000.0,398000.0,167000.0,2026-11-23,,,Google Sheet Nassoro row 10,"Opening entry from linked Google Sheet tab Nassoro, row 10.",true
+OPEN-0424,DADA TINA,Arnold,Nassoro,204000.0,100000.0,104000.0,2026-11-23,,,Google Sheet Nassoro row 11,"Opening entry from linked Google Sheet tab Nassoro, row 11.",true
+OPEN-0425,VICKY,Arnold,Nassoro,57000.0,0.0,57000.0,2026-11-23,,,Google Sheet Nassoro row 12,"Opening entry from linked Google Sheet tab Nassoro, row 12.",true
+OPEN-0426,MASAI,Arnold,Nassoro,50800.0,0.0,50800.0,2026-11-23,,,Google Sheet Nassoro row 13,"Opening entry from linked Google Sheet tab Nassoro, row 13.",true
+OPEN-0427,ELIAS,Arnold,Nassoro,258000.0,0.0,258000.0,2026-11-23,,,Google Sheet Nassoro row 14,"Opening entry from linked Google Sheet tab Nassoro, row 14.",true
+OPEN-0428,GODY,Arnold,Nassoro,396700.0,0.0,396700.0,2026-11-23,,,Google Sheet Nassoro row 16,"Opening entry from linked Google Sheet tab Nassoro, row 16.",true
+OPEN-0429,TESHA 2,Arnold,Nassoro,155300.0,100000.0,55300.0,2026-11-23,,,Google Sheet Nassoro row 17,"Opening entry from linked Google Sheet tab Nassoro, row 17.",true
+OPEN-0431,GREEN,Arnold,Nassoro,189250.0,23000.0,166250.0,2026-11-23,,,Google Sheet Nassoro row 19,"Opening entry from linked Google Sheet tab Nassoro, row 19.",true
+OPEN-0432,kimario2,Arnold,Nassoro,443000.0,200000.0,243000.0,2026-11-23,,,Google Sheet Nassoro row 21,"Opening entry from linked Google Sheet tab Nassoro, row 21.",true
+OPEN-0433,beielekez,Arnold,Nassoro,108000.0,0.0,108000.0,2026-11-23,,,Google Sheet Nassoro row 23,"Opening entry from linked Google Sheet tab Nassoro, row 23.",true
+OPEN-0434,KIMARIO 2,Herman,Nassoro,567000.0,200000.0,367000.0,2026-11-23,,,Google Sheet Nassoro row 30,"Opening entry from linked Google Sheet tab Nassoro, row 30.",true
+OPEN-0435,MBISE,Herman,Nassoro,387000.0,336000.0,51000.0,2026-11-23,,,Google Sheet Nassoro row 31,"Opening entry from linked Google Sheet tab Nassoro, row 31.",true
+OPEN-0436,GUANZOU,Herman,Nassoro,405100.0,383400.0,21700.0,2026-11-23,,,Google Sheet Nassoro row 32,"Opening entry from linked Google Sheet tab Nassoro, row 32.",true
+OPEN-0437,KARAFUU,Herman,Nassoro,6133614.0,6063950.0,69664.0,2026-11-23,,,Google Sheet Nassoro row 33,"Opening entry from linked Google Sheet tab Nassoro, row 33.",true
+OPEN-0438,HERMAN,Herman,Nassoro,1264800.0,431000.0,833800.0,2026-11-23,,,Google Sheet Nassoro row 34,"Opening entry from linked Google Sheet tab Nassoro, row 34.",true
+OPEN-0439,NOTHING IS MISSING,Herman,Nassoro,794875.0,746575.0,48300.0,2026-11-23,,,Google Sheet Nassoro row 35,"Opening entry from linked Google Sheet tab Nassoro, row 35.",true
+OPEN-0440,RETURN,Herman,Nassoro,155634.0,0.0,155634.0,2026-11-23,,,Google Sheet Nassoro row 36,"Opening entry from linked Google Sheet tab Nassoro, row 36.",true
+OPEN-0441,G&G,Herman,Nassoro,462450.0,410550.0,51900.0,2026-11-23,,,Google Sheet Nassoro row 37,"Opening entry from linked Google Sheet tab Nassoro, row 37.",true
+OPEN-0442,MKENDA,Herman,Nassoro,65000.0,19396.0,45604.0,2026-11-23,,,Google Sheet Nassoro row 38,"Opening entry from linked Google Sheet tab Nassoro, row 38.",true
+OPEN-0443,TAFTATU,Herman,Nassoro,81700.0,35000.0,46700.0,2026-11-23,,,Google Sheet Nassoro row 39,"Opening entry from linked Google Sheet tab Nassoro, row 39.",true
+OPEN-0444,chogo,Herman,Nassoro,132214.0,67000.0,65214.0,2026-11-23,,,Google Sheet Nassoro row 40,"Opening entry from linked Google Sheet tab Nassoro, row 40.",true
+OPEN-0445,CONTAINER,Herman,Nassoro,91000.0,0.0,91000.0,2026-11-23,,,Google Sheet Nassoro row 41,"Opening entry from linked Google Sheet tab Nassoro, row 41.",true
+OPEN-0446,G&G,Herman,Nassoro,241919.0,200000.0,41919.0,2026-11-23,,,Google Sheet Nassoro row 42,"Opening entry from linked Google Sheet tab Nassoro, row 42.",true
+OPEN-0447,Joram,Herman,Nassoro,98180.0,0.0,98180.0,2026-11-23,,,Google Sheet Nassoro row 43,"Opening entry from linked Google Sheet tab Nassoro, row 43.",true
+OPEN-0448,Katafu&framing,Herman,Nassoro,8519860.0,591000.0,7928860.0,2026-11-23,,,Google Sheet Nassoro row 44,"Opening entry from linked Google Sheet tab Nassoro, row 44.",true
+OPEN-0449,chiba,Herman,Nassoro,570000.0,0.0,570000.0,2026-11-23,,,Google Sheet Nassoro row 45,"Opening entry from linked Google Sheet tab Nassoro, row 45.",true
+OPEN-0450,urassa,Herman,Nassoro,560000.0,0.0,560000.0,2026-11-23,,,Google Sheet Nassoro row 46,"Opening entry from linked Google Sheet tab Nassoro, row 46.",true
+OPEN-0460,flamingo tabat,Herman,Nassoro,1943010.0,0.0,1943010.0,2026-11-23,,,Google Sheet Nassoro row 47,"Opening entry from linked Google Sheet tab Nassoro, row 47.",true

@@ -1,0 +1,16 @@
+name: Keep alive
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping app
+        run: |
+          if [ -n "${{ secrets.RENDER_URL }}" ]; then
+            curl -fsS -m 60 "${{ secrets.RENDER_URL }}/api/status" -o /dev/null && echo "kept alive"
+          else
+            echo "RENDER_URL secret not set yet"
+          fi

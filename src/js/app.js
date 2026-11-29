@@ -1,0 +1,1668 @@
+const App=(()=>{
+  const $=UI.$, $$=UI.$$;
+  const KEYS=Data.KEYS;
+  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',showAllMatches:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false};
+
+  const PAGE_META={
+    dashboard:['Dashboard','Live overview'],
+    receivables:['Receivables','Invoices and balances'],
+    customers:['Customers','Who owes you'],
+    salesmen:['Salesmen','Field sales team'],
+    deliverymen:['Delivery Men','Routes'],
+    aging:['Aging Analysis','Outstanding by age'],
+    payments:['Payments','Collections and shortages'],
+    statements:['Statements','Balances and activity'],
+    audit:['Audit Log','Who did what, when'],
+    users:['User Management','Accounts and roles'],
+    settings:['Settings','App configuration']
+  };
+
+  const findById=(key,id)=>Data.list(key).find(x=>x.id===id);
+  const foldedName=(name)=>String(name||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+  const missingCustomerName=(name)=>!String(name||'').trim()||/^unknown(?:\s+customer)?$/i.test(String(name).trim())||/^unlabelled\b/i.test(String(name).trim());
+  let duplicateCacheKey='',duplicateCache=[];
+  const textSimilarity=(left,right)=>{
+    if(!left||!right)return 0;
+    let prev=Array.from({length:right.length+1},(_,i)=>i);
+    for(let i=1;i<=left.length;i++){
+      const row=[i];
+      for(let j=1;j<=right.length;j++)row[j]=Math.min(row[j-1]+1,prev[j]+1,prev[j-1]+(left[i-1]===right[j-1]?0:1));
+      prev=row;
+    }
+    return 1-prev[right.length]/Math.max(left.length,right.length);
+  };
+  const likelyDuplicateCustomers=()=>{
+    const customers=Data.list(KEYS.cust);
+    const records=Data.list(KEYS.rcv);
+    const key=customers.map(c=>c.id+':'+c.name).join('|')+'#'+records.map(r=>`${r.customerId}:${r.deliveryManId}:${r.salesmanId}`).join('|');
+    if(key===duplicateCacheKey)return duplicateCache;
+    duplicateCacheKey=key;
+    const deli=Data.list(KEYS.deli),sales=Data.list(KEYS.sales);
+    const context=new Map();
+    records.forEach(r=>{
+      if(!r.customerId)return;
+      const item=context.get(r.customerId)||{deliveries:new Set(),salesmen:new Set(),count:0};
+      if(r.deliveryManId)item.deliveries.add(r.deliveryManId);
+      if(r.salesmanId)item.salesmen.add(r.salesmanId);
+      item.count++;
+      context.set(r.customerId,item);
+    });
+    const pairs=[];
+    for(let i=0;i<customers.length;i++){
+      const a=customers[i],na=foldedName(a.name);
+      if(na.length<6||missingCustomerName(a.name))continue;
+      for(let j=i+1;j<customers.length;j++){
+        const b=customers[j],nb=foldedName(b.name);
+        if(nb.length<6||missingCustomerName(b.name)||String(a.name).trim()===String(b.name).trim())continue;
+        const digitsA=(String(a.name).match(/\d+/g)||[]).join(','),digitsB=(String(b.name).match(/\d+/g)||[]).join(',');
+        if(digitsA!==digitsB)continue;
+        const sameLetters=na===nb,score=sameLetters?1:textSimilarity(na,nb);
+        if(score<0.82)continue;
+        const ca=context.get(a.id)||{deliveries:new Set(),salesmen:new Set(),count:0};
+        const cb=context.get(b.id)||{deliveries:new Set(),salesmen:new Set(),count:0};
+        const sharedDelivery=[...ca.deliveries].some(id=>cb.deliveries.has(id));
+        const sharedSalesman=[...ca.salesmen].some(id=>cb.salesmen.has(id));
+        const routes=[...new Set([...ca.deliveries,...cb.deliveries])].map(id=>findById(KEYS.deli,id)?.name).filter(Boolean);
+        pairs.push({a,b,score,sameLetters,sharedDelivery,sharedSalesman,routes:routes.slice(0,3),countA:ca.count,countB:cb.count});
+      }
+    }
+    duplicateCache=pairs.sort((x,y)=>Number(y.sharedDelivery)-Number(x.sharedDelivery)||Number(y.sharedSalesman)-Number(x.sharedSalesman)||y.score-x.score).slice(0,20);
+    return duplicateCache;
+  };
+  const customerHealth=()=>{
+    const customers=Data.list(KEYS.cust),rcv=Data.list(KEYS.rcv),sales=Data.list(KEYS.sales);
+    return{
+      missingNames:customers.filter(c=>missingCustomerName(c.name)).length,
+      brokenLinks:rcv.filter(r=>!r.customerId||!customers.some(c=>c.id===r.customerId)).length,
+      unassignedSalesmen:rcv.filter(r=>!r.salesmanId||!sales.some(s=>s.id===r.salesmanId)).length,
+      duplicateSuggestions:likelyDuplicateCustomers().length
+    };
+  };
+  const cssVar=(n,f)=>{const v=getComputedStyle(document.documentElement).getPropertyValue(n).trim();return v||f;};
+  const shade=(hex,pct)=>{
+    let h=String(hex).replace('#','');if(h.length===3)h=h.split('').map(c=>c+c).join('');
+    const n=parseInt(h,16);if(isNaN(n))return hex;
+    let r=(n>>16)&255,g=(n>>8)&255,b=n&255;
+    r=Math.max(0,Math.min(255,r+Math.round(255*pct/100)));
+    g=Math.max(0,Math.min(255,g+Math.round(255*pct/100)));
+    b=Math.max(0,Math.min(255,b+Math.round(255*pct/100)));
+    return '#'+((1<<24)+(r<<16)+(g<<8)+b).toString(16).slice(1);
+  };
+
+  const options=(key,selected,noneLabel)=>{
+    const list=Data.list(key);
+    let s=noneLabel!=null?`<option value="">${UI.escapeHtml(noneLabel)}</option>`:'';
+    s+=list.map(x=>`<option value="${x.id}" ${x.id===selected?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('');
+    return s;
+  };
+  const listOptions=(arr,selected)=>{
+    return arr.map(v=>`<option value="${UI.escapeHtml(v)}" ${v===selected?'selected':''}>${UI.escapeHtml(v)}</option>`).join('');
+  };
+
+  // ---------------- Appearance ----------------
+  const clampInt=(value,min,max,fallback)=>{const n=parseInt(value,10);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback;};
+  const remPx=(value)=>{const n=Number(value)||0;if(!n)return '0rem';return (n/16).toFixed(4).replace(/0+$/,'').replace(/\.$/,'')+'rem';};
+  const applyTheme=()=>{
+    const root=document.documentElement;
+    const company=Config.get('companyName')||'Guled Credit Management';
+    const brand=$('#brandName'),authBrand=$('#authBrandName');
+    if(brand)brand.textContent=company;
+    if(authBrand)authBrand.textContent=company;
+    let t=Config.get('theme');
+    if(t==='system')t=window.matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+    root.setAttribute('data-theme',t);
+    const accent=Config.get('accent')||'#2563eb';
+    root.style.setProperty('--accent',accent);
+    root.style.setProperty('--accentHover',shade(accent,-12));
+    const radiusValue=Number(Config.get('radius'));
+    root.style.setProperty('--radius',remPx(Number.isFinite(radiusValue)?Math.min(30,Math.max(0,radiusValue)):14));
+    const fonts={system:'-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif',arial:'Arial,Helvetica,sans-serif',serif:'Georgia,"Times New Roman",serif',mono:'ui-monospace,SFMono-Regular,Consolas,monospace'};
+    root.style.setProperty('--fontFamily',fonts[Config.get('fontFamily')]||fonts.system);
+    root.style.setProperty('--baseFont',remPx(clampInt(Config.get('fontSize'),11,20,14)));
+    root.style.setProperty('--tableFontSize',remPx(clampInt(Config.get('tableFontSize'),9,18,13)));
+    const widths={comfortable:'70rem',wide:'105rem',full:'100%'};
+    root.style.setProperty('--contentWidth',widths[Config.get('contentWidth')]||'105rem');
+    const uiScale=clampInt(Config.get('uiScale'),60,130,100);
+    root.style.setProperty('--uiScale',String(uiScale/100));
+    const sidebar=clampInt(Config.get('sidebarWidth'),200,340,270);
+    root.style.setProperty('--sidebarW',remPx(sidebar));
+    root.style.setProperty('--sidebarDrawerW',remPx(Math.min(sidebar,300)));
+    document.body.dataset.density=Config.get('density')||'standard';
+    document.body.dataset.touch=Config.get('touchTarget')||'default';
+    document.body.dataset.mobile=Config.get('mobileLayout')||'auto';
+    document.body.dataset.tableDensity=Config.get('tableDensity')||'comfortable';
+    document.body.classList.toggle('no-sticky-table',Config.get('stickyTableHeaders')===false);
+    document.body.classList.toggle('striped-tables',!!Config.get('stripedTables'));
+    document.body.classList.toggle('reduce-motion',!!Config.get('reduceMotion'));
+    const current=Auth.currentUser();
+    const chip=$('#chipTheme');if(chip)chip.textContent=current?.roleLabel||'Signed in';
+    const cn=$('#chipCompany');if(cn)cn.textContent=current?.fullName||Config.get('companyName')||'User';
+  };
+  const updateOnline=()=>{const i=$('#onlineStatus');if(i){i.classList.toggle('offline',!navigator.onLine);const s=i.querySelector('span');if(s)s.textContent=navigator.onLine?'Online':'Offline';}};
+  window.addEventListener('online',updateOnline);window.addEventListener('offline',updateOnline);
+
+  // ---------------- Navigation ----------------
+  const go=(page)=>{
+    if(!Auth.canPage(page)){UI.toast('This page is not available for your account.','warn');return;}
+    state.page=page;if(page!=='receivables')state.bulk=false;Data.audit('view','page',page,'Opened the '+(PAGE_META[page]?.[0]||page)+' page');render();
+  };
+
+  const render=()=>{
+    if(!Auth.canPage(state.page))state.page=Auth.firstPage();
+    applyTheme();updateOnline();
+    document.body.classList.toggle('customer-role',Auth.currentUser()?.role==='customer');
+    $$('.view').forEach(v=>{v.classList.add('hidden');v.setAttribute('aria-hidden','true');});
+    const el=$('#view-'+state.page);if(el){el.classList.remove('hidden');el.setAttribute('aria-hidden','false');}
+    $$('.nav-item').forEach(n=>{const allowed=Auth.canPage(n.dataset.view);n.hidden=!allowed;n.classList.toggle('active',n.dataset.view===state.page);});
+    $$('.mobile-nav-item[data-view]').forEach(n=>{n.hidden=!Auth.canPage(n.dataset.view);n.classList.toggle('active',n.dataset.view===state.page);});
+    const primaryPages=['dashboard','receivables','statements'];
+    const moreNav=$('#mobileMore');if(moreNav){const hasMore=$$('.nav-item').some(n=>!n.hidden&&!primaryPages.includes(n.dataset.view));moreNav.hidden=!hasMore;moreNav.classList.toggle('active',!primaryPages.includes(state.page));}
+    const meta=PAGE_META[state.page]||['Guled',''];
+    UI.setPageTitle(meta[0],meta[1]);
+    const addBtn=$('#addBtn');
+    if(addBtn){
+      const addable=(state.page==='receivables'&&Auth.can('createReceivable'))||(['customers','salesmen','deliverymen'].includes(state.page)&&Auth.can('manageRoutes'));
+      addBtn.style.display=addable?'inline-flex':'none';
+      if(addable){const labels={receivables:'+ New Receivable',customers:'+ New Customer',salesmen:'+ New Salesman',deliverymen:'+ New Delivery Man'};addBtn.textContent=labels[state.page];}
+    }
+    try{
+      if(state.page==='dashboard')renderDashboard();
+      else if(state.page==='receivables')renderReceivables();
+      else if(state.page==='customers')renderCustomers();
+      else if(state.page==='salesmen')renderSalesmen();
+      else if(state.page==='deliverymen')renderDeliveryMen();
+      else if(state.page==='aging')renderAging();
+      else if(state.page==='payments')renderPayments();
+      else if(state.page==='statements')renderStatements();
+      else if(state.page==='audit')renderAudit();
+      else if(state.page==='users')renderUserManagement();
+      else if(state.page==='settings')renderSettings();
+    }catch(e){UI.toast('Page error: '+e.message,'error');console.error(e);}
+    try{window.applyI18n&&window.applyI18n();}catch(e){}
+    try{UI.enhanceAllSelects();}catch(e){}
+    try{document.title=(Config.get('companyName')||'Guled Credit Management')+' — '+(window.I18N_T?I18N_T(meta[0]):meta[0]);}catch(e){}
+  };
+
+  // ---------------- Dashboard ----------------
+  const renderDashboard=()=>{
+    const current=Auth.currentUser(),isCustomer=current?.role==='customer';
+    const welcome=$('#customerWelcome');if(welcome){welcome.hidden=!isCustomer;const name=$('#customerWelcomeName');if(name)name.textContent='Welcome, '+(Data.list(KEYS.cust).find(c=>c.id===current?.profileId)?.name||current?.fullName||'Customer');}
+    const quickReceivable=$('#quickNewReceivable');if(quickReceivable)quickReceivable.hidden=!Auth.can('createReceivable');
+    const quickCustomer=$('#quickNewCustomer');if(quickCustomer)quickCustomer.hidden=!(Auth.can('manageCustomers')||Auth.can('createCustomers'));
+    const quickAging=$('#quickAging');if(quickAging)quickAging.hidden=isCustomer||!Auth.canPage('aging');
+    const quickPayments=$('#quickPayments');if(quickPayments)quickPayments.hidden=isCustomer||!Auth.canPage('payments');
+    const viewAll=$('#viewAllReceivables');if(viewAll){viewAll.textContent=isCustomer?'View Statement':'View All';viewAll.onclick=()=>go(isCustomer?'statements':'receivables');}
+    // Hero
+    const hour=new Date().getHours(),firstName=String(current?.fullName||'').trim().split(/\s+/)[0]||'there';
+    const heroTitle=$('#dashHeroTitle'),heroDate=$('#dashHeroDate'),heroSub=$('#dashHeroSub');
+    if(heroTitle)heroTitle.textContent=I18N_T(hour<12?'Good morning, ':hour<17?'Good afternoon, ':'Good evening, ')+firstName;
+    if(heroDate)heroDate.textContent=UI.formatDate(Data.today())+' · '+(Config.get('companyName')||'Guled Credit Management');
+    // Range-scoped activity
+    const rangeDays=state.dashRange==='30'?30:state.dashRange==='90'?90:0;
+    const rangeStart=rangeDays?new Date(Date.now()-rangeDays*86400000).toISOString().slice(0,10):'';
+    const rangeLabel=rangeDays?'Last '+rangeDays+' days':'All time';
+    const allRcv=Data.list(KEYS.rcv),allPay=Data.list(KEYS.pay);
+    const scoped=rangeStart?allRcv.filter(x=>String(x.created||'')>=rangeStart):allRcv;
+    const payIn=rangeStart?allPay.filter(p=>p.type!=='goods_return'&&String(p.date||p.createdAt||'')>=rangeStart):allPay.filter(p=>p.type!=='goods_return');
+    const billedTotal=scoped.reduce((s,x)=>s+(x.amount||0),0),billedCount=scoped.length;
+    const collectedTotal=payIn.reduce((s,p)=>s+(p.amount||0),0),collectedCount=payIn.length;
+    let prevBilled=0,prevCollected=0;
+    if(rangeStart){
+      const prevStart=new Date(Date.now()-2*rangeDays*86400000).toISOString().slice(0,10);
+      prevBilled=allRcv.filter(x=>String(x.created||'')>=prevStart&&String(x.created||'')<rangeStart).reduce((s,x)=>s+(x.amount||0),0);
+      prevCollected=allPay.filter(p=>p.type!=='goods_return'&&String(p.date||p.createdAt||'')>=prevStart&&String(p.date||p.createdAt||'')<rangeStart).reduce((s,p)=>s+(p.amount||0),0);
+    }
+    const a=Data.aggregate();
+    if(heroSub)heroSub.textContent=isCustomer?'Your private account activity and balances.':`${billedCount} invoice${billedCount===1?'':'s'} · ${collectedCount} payment${collectedCount===1?'':'s'} · ${UI.formatMoney(a.outstanding)} outstanding`;
+    const set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v;};
+    const setTag=(id)=>set(id,rangeLabel);
+    const animateNumber=(el,target,formatter)=>{
+      if(!el)return;
+      if(Config.get('reduceMotion')||state.dashAnimated){el.textContent=formatter(target);return;}
+      const init=performance.now(),duration=450;
+      const step=now=>{const t=Math.min(1,(now-init)/duration),eased=1-Math.pow(1-t,3);el.textContent=formatter(target*eased);if(t<1)requestAnimationFrame(step);};
+      requestAnimationFrame(step);
+    };
+    const trendChip=(id,currentValue,previousValue)=>{
+      const el=$('#'+id);if(!el)return;
+      if(!rangeDays||!previousValue){el.textContent='';el.className='kpi-trend';return;}
+      const delta=Math.round(((currentValue-previousValue)/previousValue)*100);
+      if(!delta){el.textContent='Same as the previous '+rangeDays+' days';el.className='kpi-trend flat';return;}
+      el.textContent=(delta>0?'▲ +':'▼ ')+delta+'% vs previous '+rangeDays+' days';
+      el.className='kpi-trend '+(delta>0?'up':'down');
+    };
+    animateNumber($('#kpiTotal'),billedTotal,v=>UI.formatMoney(v));
+    set('kpiTotalMeta',billedCount+(billedCount===1?' invoice':' invoices')+' billed');
+    setTag('kpiTotalTag');trendChip('kpiTotalTrend',billedTotal,prevBilled);
+    animateNumber($('#kpiCollected'),collectedTotal,v=>UI.formatMoney(v));
+    set('kpiCollectedMeta',collectedCount+(collectedCount===1?' payment':' payments')+' recorded');
+    setTag('kpiCollectedTag');trendChip('kpiCollectedTrend',collectedTotal,prevCollected);
+    set('kpiOutstanding',UI.formatMoney(a.outstanding));
+    set('kpiOutstandingMeta',a.openCount+' open '+(a.openCount===1?'invoice':'invoices'));
+    const setBar=(id,ratio)=>{const bar=$('#'+id);if(bar)bar.style.width=Math.max(0,Math.min(100,Math.round(ratio*100)))+'%';};
+    setBar('kpiOutstandingBar',a.total?(a.outstanding/a.total):0);
+    set('kpiOverdue',String(a.overdue));
+    set('kpiOverdueMeta',a.overdue?UI.formatMoney(a.overdueAmount)+' overdue':'Nothing overdue');
+    setBar('kpiOverdueBar',a.outstanding?(a.overdueAmount/a.outstanding):0);
+    const ratePeriod=billedTotal>0?Math.round((collectedTotal/billedTotal)*100):0;
+    set('kpiRate',ratePeriod+'%');
+    set('kpiRateMeta',billedTotal?UI.formatMoney(collectedTotal)+' of '+UI.formatMoney(billedTotal)+' billed':'No invoices in this period yet');
+    setTag('kpiRateTag');
+    setBar('kpiRateBar',ratePeriod/100);
+    const deliActive=Data.list(KEYS.deli).filter(x=>x.active).length;
+    set('kpiDeli',String(deliActive));
+    set('kpiDeliMeta','of '+a.counts.deli+' total · routes running');
+    state.dashAnimated=true;
+    const securityAlerts=Data.list(KEYS.audit).filter(item=>item.severity==='alert').length;
+    UI.setBadge('#notifyBadge',a.overdue+securityAlerts);
+
+    const health=customerHealth(),healthEl=$('#dashDataHealth');
+    if(healthEl){
+      const issues=health.missingNames+health.brokenLinks+health.unassignedSalesmen+health.duplicateSuggestions;
+      healthEl.innerHTML=issues?`<div class="health-banner"><div class="health-icon">!</div><div class="health-copy"><strong>Records need review</strong><span>${health.missingNames} unnamed customer rows · ${health.brokenLinks} missing customer links · ${health.unassignedSalesmen} without a DSR · ${health.duplicateSuggestions} possible spelling matches</span></div><button class="btn-outline btn-sm" id="healthReviewBtn">Review customers</button></div>`:`<div class="health-banner healthy"><div class="health-icon">✓</div><div class="health-copy"><strong>Customer records tidy</strong><span>No missing names or broken links.</span></div></div>`;
+      const review=$('#healthReviewBtn');if(review)review.onclick=()=>{
+        if(health.brokenLinks||health.unassignedSalesmen){go('receivables');const filter=$('#rcvFilterStatus');filter.value=health.brokenLinks?'missing-customer':'unassigned';state.pages.receivables=1;renderReceivables();}
+        else go('customers');
+      };
+    }
+
+    // Alert banner
+    const alert=$('#dashAlert');
+    if(alert){
+      if(a.overdue>0){
+        alert.innerHTML=`<div class="alert-banner danger"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span><strong>${a.overdue}</strong> overdue invoice${a.overdue===1?'':'s'} worth <strong>${UI.formatMoney(a.overdueAmount)}</strong>${securityAlerts?` · <strong>${securityAlerts}</strong> security alerts`:''}</span><button class="btn-outline btn-sm" id="alertViewBtn">Review</button></div>`;
+        const b=$('#alertViewBtn');if(b)b.onclick=()=>{state.pages.receivables=1;const f=$('#rcvFilterStatus');go('receivables');if(f){f.value='overdue';}renderReceivables();};
+      } else if(securityAlerts){alert.innerHTML=`<div class="alert-banner danger"><span><strong>${securityAlerts}</strong> security or high-impact activity alert${securityAlerts===1?'':'s'} need review.</span><button class="btn-outline btn-sm" id="securityAlertBtn">Open Audit Log</button></div>`;const b=$('#securityAlertBtn');if(b)b.onclick=()=>go('audit');}
+      else alert.innerHTML='';
+    }
+
+    // Trend
+    const trend=Data.monthlyTrend(6);
+    UI.renderMulti('chartTrend',trend.labels,[
+      {name:'Billed',values:trend.billed,color:cssVar('--accent','#2563eb')},
+      {name:'Collected',values:trend.collected,color:cssVar('--success','#16a34a')}
+    ]);
+    const tl=$('#trendLegend');
+    if(tl)tl.innerHTML=`<span class="legend"><i style="background:${cssVar('--accent','#2563eb')}"></i>Billed</span><span class="legend"><i style="background:${cssVar('--success','#16a34a')}"></i>Collected</span>`;
+
+    // Delivery bar
+    const deliTop=a.byDeli.filter(d=>d.total>0).slice(0,7);
+    UI.renderChart('chartDeli',deliTop.map(d=>d.name),deliTop.map(d=>d.total),cssVar('--accent','#2563eb'));
+
+    // Status pie + legend
+    const sc=a.statusDist;
+    UI.renderPie('chartStatus',Object.keys(sc),Object.values(sc),[cssVar('--success','#16a34a'),cssVar('--warn','#ca8a04'),cssVar('--info','#0891b2'),cssVar('--danger','#dc2626')]);
+    const sl=$('#statusLegend');
+    if(sl)sl.innerHTML=`<span class="legend"><i style="background:${cssVar('--success','#16a34a')}"></i>Paid ${sc.paid}</span><span class="legend"><i style="background:${cssVar('--warn','#ca8a04')}"></i>Pending ${sc.pending}</span><span class="legend"><i style="background:${cssVar('--info','#0891b2')}"></i>Partial ${sc.partial}</span><span class="legend"><i style="background:${cssVar('--danger','#dc2626')}"></i>Overdue ${sc.overdue}</span>`;
+
+    // Aging
+    const agingOrder=Data.agingLabels();
+    const agingKeys=Object.keys(a.aging).sort((x,y)=>{const ix=agingOrder.indexOf(x),iy=agingOrder.indexOf(y);return (ix<0?99:ix)-(iy<0?99:iy);});
+    UI.renderChart('chartAging',agingKeys.length?agingKeys:['current'],agingKeys.length?agingKeys.map(k=>a.aging[k]):[0],cssVar('--accent','#2563eb'));
+
+    // Top customers
+    const tc=$('#topCustomers');
+    if(tc){
+      if(!a.topCustomers.length||a.topCustomers.every(c=>c.outstanding<=0)){
+        tc.innerHTML='<div class="empty small"><h3>No outstanding balances</h3><p>Every customer is settled up.</p></div>';
+      } else {
+        tc.innerHTML=a.topCustomers.map((c,i)=>`<div class="rank-row"><span class="rank-no">${i+1}</span><div class="rank-main"><div class="rank-name">${UI.escapeHtml(c.name)}</div><div class="rank-sub">${c.invoices} invoice${c.invoices===1?'':'s'}${c.routes?.length?' · '+UI.escapeHtml(c.routes.slice(0,2).join(', ')):''}</div></div><div class="rank-val">${UI.formatMoney(c.outstanding)}</div></div>`).join('');
+      }
+    }
+
+    // Recent
+    UI.table($('#recentTable'),[
+      {key:'invoice',label:'Invoice'},
+      {key:'created',label:'Date',type:'date'},
+      {key:'customer',label:'Customer',type:'html',render:r=>r.missingCustomer?`<span class="unknown-link">Unknown customer link</span>`:UI.escapeHtml(r.customer)},
+      {key:'amount',label:'Amount',type:'money',align:'right'},
+      {key:'balance',label:'Balance',type:'money',align:'right'},
+      {key:'status',label:'Status',type:'status'},
+      {key:'dueDate',label:'Due',type:'date'}
+    ],a.recent,{
+      empty:{title:'No receivables yet',text:'Create your first invoice to see it here.',action:{label:'+ New Receivable',onClick:()=>openReceivableForm()}},
+      rowActions:(r)=>`<div class="row-actions">${Auth.can('collectPayment')?`<button class="btn-success btn-sm" onclick="App.collectPayment('${r.id}')">Collect</button>`:''}${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${r.id}')">Edit</button>`:''}</div>`
+    });
+
+    // KPI drill-down
+    const bindCard=(id,fn)=>{const e=$('#'+id);if(e){e.classList.add('clickable');e.onclick=fn;}};
+    bindCard('kpiCardTotal',()=>{state.pages.receivables=1;go('receivables');});
+    bindCard('kpiCardOverdue',()=>{const f=$('#rcvFilterStatus');go('receivables');if(f)f.value='overdue';renderReceivables();});
+    bindCard('kpiCardCollected',()=>{const f=$('#rcvFilterStatus');go('receivables');if(f)f.value='paid';renderReceivables();});
+    bindCard('kpiCardOutstanding',()=>{const f=$('#rcvFilterStatus');go('receivables');if(f)f.value='';renderReceivables();});
+    bindCard('kpiCardDeli',()=>{state.pages.deliverymen=1;go('deliverymen');});
+    bindCard('kpiCardRate',()=>{state.pages.receivables=1;go('receivables');});
+  };
+
+  // ---------------- Receivables ----------------
+  const receivableFilterValues=()=>({
+    search:($('#rcvSearch')?.value||'').trim().toLowerCase(),
+    status:$('#rcvFilterStatus')?.value||'',
+    delivery:$('#rcvFilterDeli')?.value||'',
+    salesman:$('#rcvFilterSalesman')?.value||''
+  });
+
+  const receivableMatches=(x,f,cust,sales,deli)=>{
+    const c=cust.find(y=>y.id===x.customerId),s=sales.find(y=>y.id===x.salesmanId),d=deli.find(y=>y.id===x.deliveryManId);
+    const hay=`${x.invoice} ${c?c.name:''} ${c?c.phone:''} ${s?s.name:''} ${d?d.name:''} ${x.amount} ${x.reference}`.toLowerCase();
+    const eff=Data.effectiveStatus(x);
+    const statusMatches=!f.status||(f.status==='unassigned'?(!x.salesmanId||!s):f.status==='missing-customer'?(!x.customerId||!c):eff===f.status);
+    return hay.includes(f.search)&&statusMatches&&(!f.delivery||x.deliveryManId===f.delivery)&&(!f.salesman||x.salesmanId===f.salesman);
+  };
+
+  const receivableData=(arr,cust,sales,deli)=>{
+    const f=receivableFilterValues();
+    const filtered=arr.filter(x=>receivableMatches(x,f,cust,sales,deli));
+    const prepared=filtered.map(r=>{
+      const c=cust.find(y=>y.id===r.customerId),s=sales.find(y=>y.id===r.salesmanId),d=deli.find(y=>y.id===r.deliveryManId);
+      const deliveryState=r.deliveryStatus||(r.isOpeningBalance?'delivered':'pending');
+      return{_id:r.id,invoice:r.invoice,created:r.created,customer:c?c.name:'Unknown Customer',salesman:s?s.name:'—',delivery:d?d.name:'—',deliveryStatus:({pending:'Awaiting delivery',out_for_delivery:'Out for delivery',delivered:'Delivered',partially_delivered:'Part delivered',returned:'Returned'})[deliveryState]||deliveryState,amount:r.amount,balance:r.balance,status:Data.effectiveStatus(r),dueDate:r.dueDate,missingCustomer:!c};
+    });
+    const sorters={
+      newest:(a,b)=>String(b.created||'').localeCompare(String(a.created||''))||String(b.invoice||'').localeCompare(String(a.invoice||'')),
+      oldest:(a,b)=>String(a.created||'').localeCompare(String(b.created||''))||String(a.invoice||'').localeCompare(String(b.invoice||'')),
+      due:(a,b)=>String(a.dueDate||'9999-12-31').localeCompare(String(b.dueDate||'9999-12-31')),
+      balanceHigh:(a,b)=>(b.balance||0)-(a.balance||0),
+      balanceLow:(a,b)=>(a.balance||0)-(b.balance||0),
+      amountHigh:(a,b)=>(b.amount||0)-(a.amount||0),
+      customer:(a,b)=>String(a.customer||'').localeCompare(String(b.customer||''),undefined,{sensitivity:'base'}),
+      invoice:(a,b)=>String(a.invoice||'').localeCompare(String(b.invoice||''),undefined,{numeric:true,sensitivity:'base'})
+    };
+    prepared.sort(sorters[state.rcvSort]||sorters.newest);
+    const order=new Map(prepared.map((r,i)=>[r._id,i]));
+    filtered.sort((a,b)=>(order.get(a.id)??0)-(order.get(b.id)??0));
+    return{filtered,prepared,f};
+  };
+
+  const clearReceivableFilters=()=>{
+    ['rcvSearch','rcvFilterStatus','rcvFilterDeli','rcvFilterSalesman'].forEach(id=>{const el=$('#'+id);if(el)el.value='';});
+    state.pages.receivables=1;state.selected.clear();renderReceivables();
+  };
+
+  const lastActivityMap=()=>{
+    const map={};
+    (Data.list(KEYS.audit)||[]).forEach(a=>{const id=String(a.entityId||'');if(id&&(!map[id]||String(a.timestamp)>String(map[id].timestamp)))map[id]={action:a.action,user:a.user,timestamp:a.timestamp};});
+    return map;
+  };
+
+  const renderReceivables=()=>{
+    const sales=Data.list(KEYS.sales),cust=Data.list(KEYS.cust),deli=Data.list(KEYS.deli),arr=Data.list(KEYS.rcv);
+    const act=lastActivityMap();
+    // rebuild filters preserving selection
+    const dSel=$('#rcvFilterDeli'),sSel=$('#rcvFilterSalesman'),stSel=$('#rcvFilterStatus');
+    const cd=dSel.value,cs=sSel.value,cst=stSel.value;
+    dSel.innerHTML='<option value="">All Delivery Men</option>'+deli.map(d=>`<option value="${d.id}">${UI.escapeHtml(d.name)}</option>`).join('');
+    sSel.innerHTML='<option value="">All Salesmen</option>'+sales.map(s=>`<option value="${s.id}">${UI.escapeHtml(s.name)}</option>`).join('');
+    const hasUnassigned=arr.some(x=>!x.salesmanId||!sales.some(s=>s.id===x.salesmanId));
+    const hasMissingCustomer=arr.some(x=>!x.customerId||!cust.some(c=>c.id===x.customerId));
+    stSel.innerHTML='<option value="">All Status</option><option value="paid">Paid</option><option value="pending">Pending</option><option value="partial">Partial</option><option value="overdue">Overdue</option>'+
+      (hasUnassigned?'<option value="unassigned">Unassigned DSR</option>':'')+
+      (hasMissingCustomer?'<option value="missing-customer">Missing Customer Link</option>':'');
+    dSel.value=cd;sSel.value=cs;stSel.value=cst;
+
+    const sortSel=$('#rcvSort');if(sortSel)sortSel.value=state.rcvSort||'newest';
+    const{filtered,prepared,f}=receivableData(arr,cust,sales,deli);
+    const filterKey=[f.search,f.status,f.delivery,f.salesman,state.rcvSort||'newest'].join('\u0000');
+    if(state.rcvFilterKey!==null&&state.rcvFilterKey!==filterKey)state.selected.clear();
+    state.rcvFilterKey=filterKey;
+    const clearBtn=$('#rcvClearFilters');if(clearBtn)clearBtn.hidden=!(f.search||f.status||f.delivery||f.salesman);
+    const t=filtered.reduce((a,x)=>{a.amount+=x.amount||0;a.paid+=x.paid||0;a.balance+=x.balance||0;if(Data.effectiveStatus(x)==='overdue'){a.overdueCount++;a.overdue+=x.balance||0;}return a;},{amount:0,paid:0,balance:0,overdue:0,overdueCount:0});
+    const summary=$('#rcvSummary');
+    if(summary){
+      if(filtered.length){
+        summary.innerHTML=[`<span class="ls-item"><span>Invoices</span><b>${filtered.length}${filtered.length!==arr.length?' / '+arr.length:''}</b></span>`,`<span class="ls-item"><span>Amount</span><b>${UI.formatMoney(t.amount)}</b></span>`,`<span class="ls-item"><span>Collected</span><b>${UI.formatMoney(t.paid)}</b></span>`,`<span class="ls-item"><span>Outstanding</span><b>${UI.formatMoney(t.balance)}</b></span>`,t.overdueCount?`<span class="ls-item danger"><span>Overdue</span><b>${t.overdueCount} · ${UI.formatMoney(t.overdue)}</b></span>`:''].join('');
+      } else summary.innerHTML='';
+    }
+    const per=Config.get('itemsPerPage')||10;
+    const totalPages=Math.max(1,Math.ceil(filtered.length/per));
+    if(state.pages.receivables>totalPages)state.pages.receivables=totalPages;
+    const start=(state.pages.receivables-1)*per;
+    const page=prepared.slice(start,start+per);
+    const addRcv=$('#rcvAdd'),bulkRcv=$('#rcvBulk'),importRcv=$('#rcvImport');
+    if(addRcv)addRcv.hidden=!Auth.can('createReceivable');
+    if(bulkRcv)bulkRcv.hidden=!Auth.can('editReceivable');
+    if(importRcv)importRcv.hidden=!Auth.can('manageRoutes');
+
+    const cols=[];
+    if(state.bulk)cols.push({key:'__sel',label:'',type:'html',width:'2.125rem',render:r=>`<input type="checkbox" class="row-check" ${state.selected.has(r._id)?'checked':''} onchange="App.toggleSelect('${r._id}',this.checked)">`});
+    cols.push({key:'invoice',label:'Invoice'},{key:'created',label:'Date',type:'date'},{key:'customer',label:'Customer',type:'html',render:r=>r.missingCustomer?`<span class="unknown-link">Unknown customer link</span>`:UI.escapeHtml(r.customer)},{key:'salesman',label:'Salesman'},{key:'delivery',label:'Delivery'},{key:'deliveryStatus',label:'Delivery progress',type:'badge'},{key:'amount',label:'Amount',type:'money',align:'right'},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'status',label:'Balance status',type:'status'},{key:'dueDate',label:'Due',type:'date'},{key:'activity',label:'Last change',type:'html',render:r=>{const m=act[r._id];return m?`<span class="act-cell"><b>${UI.escapeHtml(m.action)}</b><span>${UI.escapeHtml(m.user||'—')} · ${UI.escapeHtml(UI.formatDate(m.timestamp))}</span></span>`:'<span class="muted">—</span>';}});
+
+    const rows=page;
+    const nothingMatches=arr.length&&!filtered.length;
+
+    UI.table($('#rcvTable'),cols,rows,{
+      empty:{title:'No receivables',text:nothingMatches?'No records match your filters.':'Start by creating your first receivable.',action:nothingMatches?{label:'Clear filters',onClick:clearReceivableFilters}:Auth.can('createReceivable')?{label:'+ New Receivable',onClick:()=>openReceivableForm()}:null},
+      totals:filtered.length?{invoice:filtered.length+' shown',amount:t.amount,balance:t.balance,status:t.overdueCount?t.overdueCount+' overdue':''}:null,
+      onRowClick:(r)=>viewReceivable(r._id),
+      rowActions:(r)=>`<div class="row-actions">${Auth.can('collectPayment')?`<button class="btn-success btn-sm" onclick="App.collectPayment('${r._id}')">Collect</button>`:''}${Auth.can('updateDeliveryStatus')?`<button class="btn-outline btn-sm" onclick="App.updateDelivery('${r._id}')">Delivery</button>`:''}${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${r._id}')">Edit</button>`:''}<button class="btn-outline btn-sm" onclick="App.printReceipt('${r._id}')">Print</button>${Auth.can('editReceivable')?`<button class="btn-danger btn-sm" onclick="App.deleteReceivable('${r._id}')">Del</button>`:''}</div>`
+    });
+    UI.pagination($('#rcvPagination'),filtered.length,state.pages.receivables,per,(p)=>{state.pages.receivables=p;renderReceivables();});
+
+    const bulkBar=$('#bulkBar');if(bulkBar)bulkBar.classList.toggle('visible',state.bulk&&Auth.can('editReceivable'));
+    const bi=$('#bulkInfo');if(bi){const selected=[...state.selected].map(id=>findById(KEYS.rcv,id)).filter(Boolean);bi.textContent=state.selected.size+' selected'+(selected.length?' · '+UI.formatMoney(selected.reduce((a,x)=>a+(x.balance||0),0))+' balance':'');}
+    const sb=$('#rcvBulk');if(sb){sb.hidden=!Auth.can('editReceivable');sb.textContent=state.bulk?'Done':'Select';}
+  };
+
+  const toggleBulk=()=>{if(!Auth.can('editReceivable'))return;state.bulk=!state.bulk;if(!state.bulk)state.selected.clear();renderReceivables();};
+  const toggleSelect=(id,checked)=>{if(!Auth.can('editReceivable'))return;if(checked)state.selected.add(id);else state.selected.delete(id);renderReceivables();};
+  const selectAllPage=()=>{if(!Auth.can('editReceivable'))return;const per=Config.get('itemsPerPage')||10;const start=(state.pages.receivables-1)*per;
+    const arr=Data.list(KEYS.rcv),cust=Data.list(KEYS.cust),sales=Data.list(KEYS.sales),deli=Data.list(KEYS.deli);
+    const{prepared}=receivableData(arr,cust,sales,deli);
+    prepared.slice(start,start+per).forEach(x=>state.selected.add(x._id));renderReceivables();};
+  const clearSelection=()=>{state.selected.clear();renderReceivables();};
+  const bulkDelete=()=>{
+    if(!Auth.can('editReceivable')){UI.toast('Only an administrator can delete receivables.','warn');return;}
+    if(!state.selected.size){UI.toast('Nothing selected','warn');return;}
+    const ids=[...state.selected];const removed=ids.map(id=>findById(KEYS.rcv,id)).filter(Boolean);
+    UX.confirmModal('Delete '+ids.length+' receivable'+(ids.length===1?'':'s'),'This will remove the selected records. You can undo right after.',()=>{
+      removed.forEach(r=>{Data.remove(KEYS.rcv,r.id);Data.audit('delete','receivable',r.id,'Bulk deleted '+r.invoice);});
+      state.selected.clear();state.bulk=false;
+      UX.toastUndo('Deleted '+removed.length+' receivable'+(removed.length===1?'':'s'),()=>{removed.forEach(r=>Data.upsert(KEYS.rcv,r));render();});
+      render();
+    },{confirmLabel:'Delete'});
+  };
+
+  const openReceivableForm=(id)=>{
+    if(id&&!Auth.can('editReceivable')){UI.toast('You can only create receivables for your assigned DSR profile.','warn');return;}
+    if(!id&&!Auth.can('createReceivable')){UI.toast('Your account cannot create receivables.','warn');return;}
+    const r=id?findById(KEYS.rcv,id):null;
+    const cust=Data.list(KEYS.cust),sales=Data.list(KEYS.sales),deli=Data.list(KEYS.deli);
+    const current=Auth.currentUser(),salesperson=current?.role==='salesman';
+    const restrictedSalesEdit=!!(r&&salesperson);
+    const assignedRoutes=Data.list(KEYS.assign).filter(a=>a.salesmanId===current?.profileId).map(a=>a.deliveryManId);
+    const routeList=salesperson?deli.filter(d=>assignedRoutes.includes(d.id)):deli;
+    const salesmanField=Auth.can('manageRoutes')?`<div class="form-group"><label>DSR *</label><select id="fSales">${options(KEYS.sales,r?r.salesmanId:'','Select DSR…')}</select></div>`:`<div class="form-group"><label>Your DSR profile</label><div class="readonly-profile">${UI.escapeHtml(sales.find(s=>s.id===current?.profileId)?.name||current?.fullName||'Assigned profile')}</div><input type="hidden" id="fSales" value="${UI.escapeHtml(current?.profileId||'')}"></div>`;
+    const deliveryField=Auth.can('manageRoutes')?`<div class="form-group"><label>Delivery Man *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}>${options(KEYS.deli,r?r.deliveryManId:'','Select delivery route…')}</select></div>`:`<div class="form-group"><label>Assigned Delivery Route *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}><option value="">Select delivery route…</option>${routeList.map(d=>`<option value="${d.id}" ${r?.deliveryManId===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>`;
+    const paidByField=!r&&!salesperson&&Auth.can('collectPayment')
+      ?`<div class="form-group"><label>Initial cash received by</label><select id="fPaidBy"><option value="delivery">Delivery man (selected route)</option><option value="salesman">DSR salesman (selected)</option><option value="office">Office / admin</option></select></div>`
+      :`<div class="form-group"><label>Payment recording</label><div class="readonly-profile">${r?'Use Collect or Record Payment.':'Delivery staff record collections.'}</div><input type="hidden" id="fPaidBy" value="office"></div>`;
+    const today=Data.today();
+    const body=`
+      <div class="form-row">
+        <div class="form-group"><label>Customer *</label><select id="fCust" ${restrictedSalesEdit?'disabled':''}>${options(KEYS.cust,r?r.customerId:'',cust.length?'Select customer…':'No customers yet')}</select><input type="text" id="fCustNew" class="mt-8" placeholder="Or type a new customer name" ${restrictedSalesEdit?'hidden':''}></div>
+        ${salesmanField}
+      </div>
+      <div class="form-row">
+        ${deliveryField}
+        <div class="form-group"><label>Invoice No.</label><input type="text" id="fInv" value="${r?UI.escapeHtml(r.invoice):''}" placeholder="Auto-generated if blank" ${restrictedSalesEdit?'readonly':''}></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Amount *</label><input type="number" id="fAmt" min="0" step="0.01" value="${r?r.amount:''}" placeholder="0.00" ${restrictedSalesEdit?'readonly':''}></div>
+        <div class="form-group"><label>${r?'Cash paid (recorded)':'Initial cash paid'}</label><input type="number" id="fPaid" min="0" step="0.01" value="${r?r.paid:0}" ${(r||salesperson||!Auth.can('collectPayment'))?'readonly':''}><div class="hint">${r?'Later payments: use Collect or Record Payment.':salesperson?'Delivery staff record collections.':Auth.can('collectPayment')?'Creates a payment record for the chosen collector.':'Your role cannot collect.'}</div></div>
+      </div>
+      ${paidByField}
+      <div class="form-row">
+        <div class="form-group"><label>Due Date</label><input type="date" id="fDue" value="${r?r.dueDate:today}"></div>
+        <div class="form-group"><label>Reference</label><input type="text" id="fRef" value="${r?UI.escapeHtml(r.reference||''):''}" placeholder="PO / receipt ref"></div>
+      </div>
+      <div class="form-group"><label>Notes</label><textarea id="fNotes" rows="2" placeholder="Optional">${r?UI.escapeHtml(r.notes||''):''}</textarea></div>`;
+    UI.openModal(r?'Edit Receivable':'New Receivable',body,()=>{
+      const amt=Data.num($('#fAmt').value),paid=r?Data.num(r.paid):(Auth.can('collectPayment')?Data.num($('#fPaid').value):0);
+      const newName=Data.sanitizeName($('#fCustNew').value);
+      let customerId=$('#fCust').value;
+      if(newName){
+        if(missingCustomerName(newName)){UI.toast('Enter a real customer name','error');return false;}
+        const nc=Data.upsert(KEYS.cust,{id:Data.uid(),name:newName,phone:'',email:'',address:'',city:'',group:'Retail',creditLimit:0,termsDays:Config.get('termsDays')||30,owes:0,status:'active',created:Data.today()});
+        customerId=nc.id;
+      }
+      if(!customerId){UI.toast('Please choose or enter a customer','error');return false;}
+      const salesmanId=salesperson?current.profileId:$('#fSales').value;
+      const deliveryManId=$('#fDeli').value;
+      if(!salesmanId){UI.toast('Choose a DSR before saving this receivable','error');return false;}
+      if(!deliveryManId){UI.toast('Choose a delivery route before saving this receivable','error');return false;}
+      if(!Data.list(KEYS.assign).some(a=>a.salesmanId===salesmanId&&a.deliveryManId===deliveryManId)){
+        UI.toast('Assign this DSR to the selected delivery route first','error');return false;
+      }
+      const opening=!!(r&&r.isOpeningBalance);
+      if(amt<=0&&!opening){UI.toast('Amount must be greater than zero','error');return false;}
+      if(paid>amt&&!opening){UI.toast('Paid cannot exceed amount','error');return false;}
+      const goodsReturned=Data.list(KEYS.pay).filter(p=>p.receivableId===(r?.id||'')&&p.type==='goods_return').reduce((sum,p)=>sum+(p.amount||0),0);
+      const balance=r&&amt===r.amount&&paid===r.paid?r.balance:Math.max(0,amt-paid-goodsReturned);
+      const rec=Data.normalizeRecord({
+        id:r?r.id:Data.uid(),
+        invoice:$('#fInv').value,
+        customerId,salesmanId,deliveryManId,
+        amount:amt,paid,balance,
+        dueDate:$('#fDue').value,created:r?r.created:Data.today(),sourceDate:r?r.sourceDate||'':'',
+        isOpeningBalance:r?!!r.isOpeningBalance:false,
+        reference:$('#fRef').value,notes:$('#fNotes').value,
+        status:balance<=0?'paid':Data.statusFor(amt,paid,$('#fDue').value)
+      },Data.today());
+      Data.upsert(KEYS.rcv,rec);
+      if(!r&&paid>0){
+        const by=$('#fPaidBy')?.value||'office';
+        const d=deli.find(x=>x.id===deliveryManId),s=sales.find(x=>x.id===salesmanId);
+        let collectorRole='admin',collectorProfileId='',collectorName=current?.fullName||'Office';
+        if(by==='delivery'&&d){collectorRole='deliveryman';collectorProfileId=d.id;collectorName=d.name;}
+        else if(by==='salesman'&&s){collectorRole='salesman';collectorProfileId=s.id;collectorName=s.name;}
+        else if(current){collectorRole=current.role;collectorProfileId=current.profileId||'';collectorName=current.fullName||current.username||'Office';}
+        Data.upsert(KEYS.pay,{id:Data.uid(),receivableId:rec.id,amount:paid,type:'cash',method:'Cash',date:rec.created||Data.today(),reference:rec.reference||rec.invoice,notes:'Initial payment recorded with receivable',collectorUserId:current?.id||'',collectorName,collectorProfileId,collectorRole,createdBy:current?.id||'',createdAt:new Date().toISOString()});
+        Data.audit('payment','receivable',rec.id,'Initial payment '+UI.formatMoney(paid)+' recorded for '+rec.invoice+' by '+collectorName);
+      }
+      Data.audit(r?'update':'create','receivable',rec.id,(r?'Updated ':'Created ')+rec.invoice);
+      UI.toast(r?'Receivable updated':'Receivable created','success');
+      render();
+      return true;
+    },undefined,id?'Save Changes':'Create');
+    const custSelect=$('#fCust');
+    if(custSelect&&!restrictedSalesEdit){
+      custSelect.addEventListener('change',()=>{
+        const c=findById(KEYS.cust,custSelect.value);
+        if(!c)return;
+        const s=$('#fSales'),d=$('#fDeli');
+        if(c.salesmanId&&s&&!s.disabled&&[...s.options].some(o=>o.value===c.salesmanId))s.value=c.salesmanId;
+        if(c.deliveryManId&&d&&!d.disabled&&[...d.options].some(o=>o.value===c.deliveryManId))d.value=c.deliveryManId;
+      });
+    }
+  };
+
+  const collectPayment=(id)=>{
+    if(!Auth.can('collectPayment')){UI.toast('Your account cannot record payments.','warn');return;}
+    if(!id){
+      const cust=Data.list(KEYS.cust),rows=Data.list(KEYS.rcv).filter(x=>(x.balance||0)>0).map(r=>({r,c:cust.find(y=>y.id===r.customerId)})).sort((a,b)=>String(a.c?.name||'').localeCompare(String(b.c?.name||''))||String(a.r.invoice||'').localeCompare(String(b.r.invoice||'')));
+      if(!rows.length){UI.toast('There are no outstanding invoices to collect.','info');return;}
+      const opts=()=>{const q=($('#payPickSearch')?.value||'').toLowerCase();return rows.filter(({r,c})=>`${r.invoice} ${c?c.name:''} ${c?c.phone:''}`.toLowerCase().includes(q)).map(({r,c})=>`<option value="${r.id}">${UI.escapeHtml(r.invoice)} · ${UI.escapeHtml(c?c.name:'—')} · ${UI.formatMoney(r.balance)}</option>`).join('')||'<option value="">No matching outstanding invoice</option>';};
+      const body=`<div class="form-group"><label>Find invoice or customer</label><input type="search" id="payPickSearch" placeholder="Type invoice, customer or phone"></div><div class="form-group"><label>Outstanding invoice *</label><select id="payPickInvoice">${opts()}</select></div><p class="hint">Only invoices with a balance are listed.</p>`;
+      UI.openModal('Record a Payment',body,()=>{const picked=$('#payPickInvoice')?.value;if(!picked){UI.toast('Choose an outstanding invoice','error');return false;}UI.closeModal();setTimeout(()=>collectPayment(picked),30);return false;},undefined,'Continue');
+      const search=$('#payPickSearch');if(search)search.oninput=()=>{const sel=$('#payPickInvoice');if(sel)sel.innerHTML=opts();};
+      return;
+    }
+    const r=findById(KEYS.rcv,id);if(!r)return;
+    const c=findById(KEYS.cust,r.customerId),current=Auth.currentUser();
+    if(r.balance<=0){UI.toast('This invoice is already fully paid','info');return;}
+    const methods=Config.getList('paymentMethods');
+    const body=`
+      <div class="pay-summary">
+        <div><div class="ps-label">Invoice</div><div class="ps-val">${UI.escapeHtml(r.invoice)}</div></div>
+        <div><div class="ps-label">Customer</div><div class="ps-val">${UI.escapeHtml(c?c.name:'—')}</div></div>
+        <div><div class="ps-label">Balance</div><div class="ps-val accent">${UI.formatMoney(r.balance)}</div></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label id="pAmountLabel">Cash collected *</label><input type="number" id="pAmt" min="0" step="0.01" value="${r.balance.toFixed(2)}"></div>
+        <div class="form-group"><label>Collection type</label><select id="pType"><option value="cash">Cash / payment</option><option value="goods_return">Returned goods</option></select></div>
+      </div>
+      <div class="form-group" id="pMethodGroup"><label>Payment method</label><select id="pMethod">${listOptions(methods)}</select></div>
+      <div class="form-row" id="pReturnGroup" hidden>
+        <div class="form-group"><label>Returned item *</label><input id="pReturnItem" maxlength="160" placeholder="Product or item name"></div>
+        <div class="form-group"><label>Quantity *</label><input id="pReturnQuantity" type="number" min="0.01" step="0.01" placeholder="0"></div>
+      </div>
+      <div class="form-group" id="pReasonGroup" hidden><label>Return reason *</label><input id="pReturnReason" maxlength="300" placeholder="Damaged, expired, customer rejected…"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Date</label><input type="date" id="pDate" value="${Data.today()}"></div>
+        <div class="form-group"><label>Reference</label><input type="text" id="pRef" placeholder="Receipt no."></div>
+      </div>
+      <div class="form-group"><label>Notes</label><textarea id="pNotes" rows="2"></textarea></div>`;
+    const typeSelect=()=>{const isReturn=$('#pType')?.value==='goods_return';$('#pReturnGroup').hidden=!isReturn;$('#pReasonGroup').hidden=!isReturn;$('#pMethodGroup').hidden=isReturn;$('#pAmountLabel').textContent=isReturn?'Credit for returned goods *':'Cash collected *';};
+    UI.openModal('Collect Cash or Record Returned Goods',body,()=>{
+      const amt=Data.num($('#pAmt').value);
+      if(amt<=0){UI.toast('Enter a valid amount','error');return false;}
+      if(amt>r.balance){UI.toast('Amount exceeds balance','error');return false;}
+      const type=$('#pType').value,returnItem=Data.sanitizeText($('#pReturnItem').value),returnReason=Data.sanitizeText($('#pReturnReason').value),returnQuantity=Data.num($('#pReturnQuantity').value);
+      if(type==='goods_return'&&(!returnItem||!returnReason||returnQuantity<=0)){UI.toast('Enter the item, quantity and reason for the return.','error');return false;}
+      const pay={id:Data.uid(),receivableId:id,amount:amt,type,method:type==='goods_return'?'Goods Return':$('#pMethod').value,date:$('#pDate').value||Data.today(),reference:Data.sanitizeText($('#pRef').value),notes:Data.sanitizeText($('#pNotes').value),returnItem,returnQuantity,returnReason,collectorUserId:current?.id||'',collectorName:current?.fullName||current?.username||'Office',collectorProfileId:current?.profileId||'',collectorRole:current?.role||'admin',createdBy:current?.id||'',createdAt:new Date().toISOString()};
+      if(Data.serverMode){
+        Data.recordServerPayment(pay).then(()=>{UI.toast(type==='goods_return'?'Returned goods recorded':'Cash collection recorded','success');render();}).catch(error=>UI.toast(error.message,'error'));
+        return true;
+      }
+      if(type==='cash')r.paid=(r.paid||0)+amt;r.balance=Math.max(0,(r.balance||0)-amt);r.status=r.balance<=0?'paid':'partial';
+      Data.upsert(KEYS.rcv,r);
+      const pays=Data.list(KEYS.pay);pays.unshift(pay);Data.set(KEYS.pay,pays);
+      Data.audit(type==='goods_return'?'goods_return':'payment','receivable',id,(type==='goods_return'?'Returned '+returnQuantity+' × '+returnItem+' worth ':'Collected ')+UI.formatMoney(amt)+' for '+r.invoice);
+      UX.toastUndo((type==='goods_return'?'Return credit ':'Payment of ')+UI.formatMoney(amt)+' recorded',()=>{
+        if(type==='cash')r.paid-=amt;r.balance+=amt;r.status=r.balance<=0?'paid':'partial';Data.upsert(KEYS.rcv,r);
+        Data.set(KEYS.pay,Data.list(KEYS.pay).filter(p=>p.id!==pay.id));render();
+      });
+      render();
+      return true;
+    },undefined,'Save Collection');
+    $('#pType').onchange=typeSelect;
+  };
+
+  const updateDelivery=(id)=>{
+    const user=Auth.currentUser(),r=findById(KEYS.rcv,id);
+    if(!r)return;
+    if(!Auth.can('updateDeliveryStatus')){UI.toast('Your account cannot update delivery progress.','warn');return;}
+    if(user.role==='deliveryman'&&r.deliveryManId!==user.profileId){UI.toast('This order is not assigned to your delivery route.','warn');return;}
+    const statuses=[['pending','Awaiting delivery'],['out_for_delivery','Out for delivery'],['delivered','Delivered'],['partially_delivered','Partially delivered'],['returned','Returned to warehouse']];
+    const current=r.deliveryStatus||(r.isOpeningBalance?'delivered':'pending');
+    const body=`<div class="record-detail-grid"><div><span>Invoice</span><strong>${UI.escapeHtml(r.invoice)}</strong></div><div><span>Customer</span><strong>${UI.escapeHtml(findById(KEYS.cust,r.customerId)?.name||'—')}</strong></div></div><div class="form-group"><label>Delivery progress *</label><select id="deliveryStatusChoice">${statuses.map(([value,label])=>`<option value="${value}" ${value===current?'selected':''}>${label}</option>`).join('')}</select></div><div class="form-group"><label>Delivery note</label><textarea id="deliveryStatusNote" rows="3" maxlength="500" placeholder="Delivery result or exception">${UI.escapeHtml(r.deliveryNotes||'')}</textarea></div><p class="hint">Delivery updates are logged with the account and exact update time. Money collection is recorded separately.</p>`;
+    UI.openModal('Update Delivery Progress',body,()=>{
+      const deliveryStatus=$('#deliveryStatusChoice').value,deliveryNotes=Data.sanitizeText($('#deliveryStatusNote').value),deliveredAt=Data.today();
+      if(Data.serverMode){Auth.updateDeliveryStatus({receivableId:id,deliveryStatus,deliveryNotes,deliveredAt}).then(async()=>{await Data.refreshServerData();UI.toast('Delivery status updated','success');render();}).catch(error=>UI.toast(error.message,'error'));return true;}
+      r.deliveryStatus=deliveryStatus;r.deliveryNotes=deliveryNotes;r.deliveryUpdatedAt=new Date().toISOString();r.deliveredAt=['delivered','partially_delivered'].includes(deliveryStatus)?deliveredAt:r.deliveredAt;Data.upsert(KEYS.rcv,r);Data.audit('delivery_status','receivable',id,`${r.invoice}: delivery status ${current} → ${deliveryStatus}${deliveryNotes?'; '+deliveryNotes:''}`);render();UI.toast('Delivery status updated','success');return true;
+    },undefined,'Save Progress');
+  };
+
+  const viewReceivable=(id)=>{
+    const r=findById(KEYS.rcv,id);if(!r)return;
+    const customer=findById(KEYS.cust,r.customerId),salesman=findById(KEYS.sales,r.salesmanId),delivery=findById(KEYS.deli,r.deliveryManId);
+    const trail=(Data.list(KEYS.audit)||[]).filter(a=>String(a.entityId)===r.id).sort((a,b)=>String(b.timestamp).localeCompare(String(a.timestamp))).slice(0,6);
+    const trailHtml=trail.length?`<div class="activity-trail"><div class="ol-label">Activity</div>${trail.map(a=>`<div class="trail-row"><span class="trail-action">${UI.escapeHtml(a.action)}</span><span class="trail-user">${UI.escapeHtml(a.user||'—')}</span><span class="trail-time">${UI.escapeHtml(UI.formatDate(a.timestamp))}</span>${a.details?`<small>${UI.escapeHtml(a.details)}</small>`:''}</div>`).join('')}</div>`:'';
+    const body=`<div class="pay-summary"><div><div class="ps-label">Invoice</div><div class="ps-val">${UI.escapeHtml(r.invoice)}</div></div><div><div class="ps-label">Status</div><div class="ps-val">${UI.escapeHtml(Data.effectiveStatus(r))}</div></div><div><div class="ps-label">Balance</div><div class="ps-val accent">${UI.formatMoney(r.balance)}</div></div></div><div class="record-detail-grid"><div><span>Customer</span><strong>${UI.escapeHtml(customer?.name||'Unknown Customer')}</strong></div><div><span>DSR</span><strong>${UI.escapeHtml(salesman?.name||'—')}</strong></div><div><span>Delivery route</span><strong>${UI.escapeHtml(delivery?.name||'—')}</strong></div><div><span>${r.isOpeningBalance?'Opening date':'Date'}</span><strong>${r.created?UI.formatDate(r.created):'—'}</strong></div>${r.sourceDate?`<div><span>Source sheet date</span><strong>${UI.formatDate(r.sourceDate)}</strong></div>`:''}<div><span>Original amount</span><strong>${UI.formatMoney(r.amount)}</strong></div><div><span>Paid</span><strong>${UI.formatMoney(r.paid)}</strong></div><div><span>Due date</span><strong>${r.dueDate?UI.formatDate(r.dueDate):'—'}</strong></div><div><span>Reference</span><strong>${UI.escapeHtml(r.reference||'—')}</strong></div><div><span>Notes</span><strong>${UI.escapeHtml(r.notes||'—')}</strong></div></div>${trailHtml}`;
+    UI.openModal('Receivable Details',body,()=>true,'Close','',{hideSave:true});
+  };
+
+  const deleteReceivable=(id)=>{
+    if(!Auth.can('editReceivable')){UI.toast('Only an administrator can delete receivables.','warn');return;}
+    const r=findById(KEYS.rcv,id);if(!r)return;
+    UX.confirmModal('Delete Receivable','Delete '+r.invoice+'? You can undo right after.',()=>{
+      Data.remove(KEYS.rcv,id);Data.audit('delete','receivable',id,'Deleted '+r.invoice);
+      UX.toastUndo('Receivable deleted',()=>{Data.upsert(KEYS.rcv,r);render();});
+      render();
+    },{confirmLabel:'Delete'});
+  };
+
+  const printReceipt=(id)=>{
+    const r=findById(KEYS.rcv,id);if(!r)return;
+    const c=findById(KEYS.cust,r.customerId),s=findById(KEYS.sales,r.salesmanId),d=findById(KEYS.deli,r.deliveryManId);
+    Data.audit('print','receipt',id,`Printed receipt ${r.invoice}`);
+    UX.printReceipt({...r,customer:c?c.name:'—',salesman:s?s.name:'—',delivery:d?d.name:'—'});
+  };
+
+  // ---------------- Customers ----------------
+  const renderCustomers=()=>{
+    const arr=Data.list(KEYS.cust);
+    const search=($('#custSearch').value||'').toLowerCase();
+    const suggestions=likelyDuplicateCustomers();
+    const duplicateIds=new Set(suggestions.flatMap(x=>[x.a.id,x.b.id]));
+    let filtered=arr.filter(x=>`${x.name} ${(x.aliases||[]).join(' ')} ${x.phone} ${x.email} ${x.city} ${x.group}`.toLowerCase().includes(search));
+    if(state.customerFilter==='needs-name')filtered=filtered.filter(x=>missingCustomerName(x.name));
+    if(state.customerFilter==='similar')filtered=filtered.filter(x=>duplicateIds.has(x.id));
+    const per=Config.get('itemsPerPage')||10;const start=(state.pages.customers-1)*per;const page=filtered.slice(start,start+per);
+    const rcv=Data.list(KEYS.rcv);
+    const health=customerHealth(),quality=$('#customerQuality');
+    if(quality){
+      quality.innerHTML=`<div class="quality-summary"><div><strong>Customer cleanup</strong><span>${health.missingNames} rows have no usable name · ${health.brokenLinks} receivables have no customer link · ${health.unassignedSalesmen} have no DSR</span></div><div class="quality-actions"><button class="filter-chip ${state.customerFilter==='all'?'active':''}" data-cfilter="all">All ${arr.length}</button><button class="filter-chip ${state.customerFilter==='needs-name'?'active':''}" data-cfilter="needs-name">Needs a name ${health.missingNames}</button><button class="filter-chip ${state.customerFilter==='similar'?'active':''}" data-cfilter="similar">Similar spelling ${duplicateIds.size}</button>${health.brokenLinks?`<button class="filter-chip attention-chip" data-rcvfilter="missing-customer">Fix customer links ${health.brokenLinks}</button>`:''}${health.unassignedSalesmen?`<button class="filter-chip attention-chip" data-rcvfilter="unassigned">Assign DSR ${health.unassignedSalesmen}</button>`:''}</div></div>`;
+      $$('[data-cfilter]',quality).forEach(button=>button.onclick=()=>{state.customerFilter=button.dataset.cfilter;state.pages.customers=1;renderCustomers();});
+      $$('[data-rcvfilter]',quality).forEach(button=>button.onclick=()=>{const filter=button.dataset.rcvfilter;go('receivables');$('#rcvFilterStatus').value=filter;state.pages.receivables=1;renderReceivables();});
+    }
+    UI.table($('#custTable'),[
+      {key:'name',label:'Customer',type:'html',render:c=>`<div class="customer-name-cell"><strong>${UI.escapeHtml(c.name)}</strong>${missingCustomerName(c.name)?'<span class="needs-review">Needs a name</span>':''}</div>`},{key:'phone',label:'Phone'},{key:'route',label:'Route',type:'badge'},{key:'city',label:'City'},{key:'group',label:'Group',type:'badge'},{key:'owes',label:'Outstanding',type:'money',align:'right'},{key:'status',label:'Status',type:'active'}
+    ],page.map(c=>({...c,route:Data.list(KEYS.deli).find(d=>d.id===c.deliveryManId)?.name||'—',owes:rcv.filter(r=>r.customerId===c.id).reduce((a,r)=>a+(r.balance||0),0),status:c.status||'active'})),{
+      empty:{title:'No customers yet',text:'Add the people and businesses that owe you money.',action:(Auth.can('manageCustomers')||Auth.can('createCustomers'))?{label:'+ New Customer',onClick:()=>openCustomerForm()}:null},
+      rowActions:(c)=>Auth.can('manageCustomers')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editCustomer('${c.id}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deleteCustomer('${c.id}')">Del</button></div>`:''
+    });
+    const customerAdd=$('#custAdd');if(customerAdd)customerAdd.hidden=!(Auth.can('manageCustomers')||Auth.can('createCustomers'));
+    const matchBox=$('#duplicateReview');
+    if(matchBox){
+      if(!Auth.can('manageCustomers'))matchBox.innerHTML='';
+      else if(suggestions.length){
+        const visibleSuggestions=state.showAllMatches?suggestions:suggestions.slice(0,8);
+        matchBox.innerHTML=`<div class="panel-head"><div><div class="panel-title">Possible spelling matches</div><div class="panel-sub">Suggestions use name text only. Review customer details before merging.</div></div><span class="match-count">${suggestions.length} suggestions</span></div><div class="match-list">${visibleSuggestions.map((pair,i)=>`<div class="match-row"><div class="match-names"><strong>${UI.escapeHtml(pair.a.name)}</strong><span>↔</span><strong>${UI.escapeHtml(pair.b.name)}</strong><small>${pair.sameLetters?'Same letters; spacing or case differs':Math.round(pair.score*100)+'% text match'}${pair.routes.length?' · '+UI.escapeHtml(pair.routes.join(', ')):''}</small></div><button class="btn-outline btn-sm" data-merge-pair="${i}">Review &amp; merge</button></div>`).join('')}</div>${suggestions.length>8?`<div class="match-footer"><button class="btn-outline btn-sm" id="toggleAllMatches">${state.showAllMatches?'Show fewer':'Show all '+suggestions.length}</button></div>`:''}`;
+        $$('[data-merge-pair]',matchBox).forEach(btn=>btn.onclick=()=>{const pair=suggestions[Number(btn.dataset.mergePair)];if(pair)openMergeReview(pair.a.id,pair.b.id);});
+        const allMatches=$('#toggleAllMatches',matchBox);if(allMatches)allMatches.onclick=()=>{state.showAllMatches=!state.showAllMatches;renderCustomers();};
+      }else matchBox.innerHTML='';
+    }
+    UI.pagination($('#custPagination'),filtered.length,state.pages.customers,per,(p)=>{state.pages.customers=p;renderCustomers();});
+  };
+
+  const openMergeReview=(firstId,secondId)=>{
+    if(!Auth.can('manageCustomers')){UI.toast('Only an administrator can merge customer profiles.','warn');return;}
+    const first=findById(KEYS.cust,firstId),second=findById(KEYS.cust,secondId);if(!first||!second)return;
+    const records=Data.list(KEYS.rcv),payments=Data.list(KEYS.pay);
+    const linkedRecords=records.filter(r=>r.customerId===firstId||r.customerId===secondId).length;
+    const linkedPayments=payments.filter(p=>p.customerId===firstId||p.customerId===secondId).length;
+    const summary=customer=>{
+      const linked=records.filter(r=>r.customerId===customer.id),routes=[...new Set(linked.map(r=>findById(KEYS.deli,r.deliveryManId)?.name).filter(Boolean))];
+      const contact=[customer.phone,customer.city,customer.email].filter(Boolean).join(' · ');
+      return`<div class="merge-customer"><strong>${UI.escapeHtml(customer.name)}</strong><span>${linked.length} receivables · ${UI.formatMoney(linked.reduce((sum,r)=>sum+(r.balance||0),0))} open balance</span><small>${UI.escapeHtml(routes.join(', ')||contact||'No contact or route details')}</small></div>`;
+    };
+    const body=`<p class="merge-intro">Check the route and outstanding balance details, then choose the customer record to keep. This moves linked receivables and payments and preserves the other spelling as a searchable alias.</p><div class="merge-compare">${summary(first)}${summary(second)}</div><div class="form-group"><label>Keep this customer</label><select id="mergeKeep"><option value="${first.id}">${UI.escapeHtml(first.name)}</option><option value="${second.id}">${UI.escapeHtml(second.name)}</option></select></div><div class="merge-impact"><strong>${linkedRecords} receivables</strong><span>${linkedPayments} payment records will be reassigned.</span></div><p class="hint">You can undo this merge from the confirmation message.</p>`;
+    UI.openModal('Review customer match',body,()=>{
+      const keepId=$('#mergeKeep').value,removeId=keepId===first.id?second.id:first.id;
+      const keep=findById(KEYS.cust,keepId),remove=findById(KEYS.cust,removeId);if(!keep||!remove)return false;
+      const priorR=records.filter(r=>r.customerId===removeId).map(r=>({id:r.id,customerId:r.customerId}));
+      const priorP=payments.filter(p=>p.customerId===removeId).map(p=>({id:p.id,customerId:p.customerId}));
+      const priorKeep={...keep};
+      const aliases=[...new Set([...(keep.aliases||[]),remove.name,...(remove.aliases||[])].filter(n=>n&&n.toLowerCase()!==keep.name.toLowerCase()))];
+      Data.upsert(KEYS.cust,{...keep,aliases,phone:keep.phone||remove.phone,email:keep.email||remove.email,address:keep.address||remove.address,city:keep.city||remove.city});
+      priorR.forEach(old=>{const record=findById(KEYS.rcv,old.id);if(record)Data.upsert(KEYS.rcv,{...record,customerId:keepId});});
+      priorP.forEach(old=>{const payment=findById(KEYS.pay,old.id);if(payment)Data.upsert(KEYS.pay,{...payment,customerId:keepId});});
+      Data.remove(KEYS.cust,removeId);Data.audit('merge','customer',keepId,`Merged ${remove.name} into ${keep.name}`);
+      state.customerFilter='all';state.showAllMatches=false;state.pages.customers=1;
+      UX.toastUndo(`Merged ${remove.name} into ${keep.name}`,()=>{
+        Data.upsert(KEYS.cust,remove);Data.upsert(KEYS.cust,priorKeep);
+        priorR.forEach(old=>{const record=findById(KEYS.rcv,old.id);if(record)Data.upsert(KEYS.rcv,{...record,customerId:old.customerId});});
+        priorP.forEach(old=>{const payment=findById(KEYS.pay,old.id);if(payment)Data.upsert(KEYS.pay,{...payment,customerId:old.customerId});});
+        Data.audit('undo','customer',keepId,`Undid merge of ${remove.name}`);duplicateCacheKey='';state.pages.customers=1;render();
+      });
+      duplicateCacheKey='';render();return true;
+    },'Cancel','Merge customers');
+  };
+
+  const openCustomerForm=(id)=>{
+    const canManage=Auth.can('manageCustomers'),canCreate=Auth.can('createCustomers');
+    if(!canManage&&!canCreate){UI.toast('Your account cannot add customers.','warn');return;}
+    if(id&&!canManage){UI.toast('Only an administrator can edit existing customers.','warn');return;}
+    const current=Auth.currentUser(),supervisor=current?.role==='supervisor';
+    const c=id?findById(KEYS.cust,id):null;
+    const teamIds=supervisor?(current?.supervisorDeliveryIds||[]):[];
+    const routeList=supervisor?Data.list(KEYS.deli).filter(d=>teamIds.includes(d.id)):Data.list(KEYS.deli);
+    const routeIds=new Set(routeList.map(d=>d.id));
+    const salesList=supervisor?Data.list(KEYS.sales).filter(s=>Data.list(KEYS.assign).some(a=>a.salesmanId===s.id&&routeIds.has(a.deliveryManId))):Data.list(KEYS.sales);
+    const body=`
+      <div class="form-row">
+        <div class="form-group"><label>Name *</label><input type="text" id="fName" value="${c?UI.escapeHtml(c.name):''}" placeholder="Customer / business name"></div>
+        <div class="form-group"><label>Phone</label><input type="text" id="fPhone" value="${c?UI.escapeHtml(c.phone||''):''}" placeholder="+255…"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Email</label><input type="email" id="fEmail" value="${c?UI.escapeHtml(c.email||''):''}"></div>
+        <div class="form-group"><label>City</label><input type="text" id="fCity" value="${c?UI.escapeHtml(c.city||''):''}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Group</label><select id="fGroup">${listOptions(Config.getList('customerGroups'),c?c.group:'Retail')}</select></div>
+        <div class="form-group"><label>Credit Limit</label><input type="number" id="fCredit" min="0" step="0.01" value="${c?c.creditLimit:0}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Delivery route</label><select id="fRoute"><option value="">Select route…</option>${routeList.map(d=>`<option value="${d.id}" ${c?.deliveryManId===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>
+        <div class="form-group"><label>DSR salesman</label><select id="fDsr"><option value="">Select DSR…</option>${salesList.map(s=>`<option value="${s.id}" ${c?.salesmanId===s.id?'selected':''}>${UI.escapeHtml(s.name)}</option>`).join('')}</select></div>
+      </div>
+      <div class="form-group"><label>Address</label><input type="text" id="fAddress" value="${c?UI.escapeHtml(c.address||''):''}"></div>
+      ${supervisor?'<p class="hint">New customers are saved with one of your team routes and appear for that route\'s team.</p>':''}`;
+    UI.openModal(c?'Edit Customer':'New Customer',body,()=>{
+      const name=Data.sanitizeName($('#fName').value);
+      if(!name||missingCustomerName(name)){UI.toast('Enter a real customer name','error');return false;}
+      const routeId=$('#fRoute').value,dsrId=$('#fDsr').value;
+      if(supervisor&&!teamIds.includes(routeId)){UI.toast('Choose one of your team routes for this customer.','error');return false;}
+      if(dsrId&&!Data.list(KEYS.assign).some(a=>a.salesmanId===dsrId&&a.deliveryManId===routeId)){UI.toast('That DSR is not assigned to the selected route. Add the assignment first.','error');return false;}
+      const item={id:c?c.id:Data.uid(),name,aliases:c?(c.aliases||[]):[],phone:Data.sanitizePhone($('#fPhone').value),email:Data.sanitizeText($('#fEmail').value),city:Data.sanitizeName($('#fCity').value),group:$('#fGroup').value,creditLimit:Data.num($('#fCredit').value),address:Data.sanitizeText($('#fAddress').value),deliveryManId:routeId,salesmanId:dsrId,termsDays:c?c.termsDays:Config.get('termsDays')||30,owes:c?c.owes:0,status:c?c.status:'active',created:c?c.created:Data.today()};
+      Data.upsert(KEYS.cust,item);Data.audit(c?'update':'create','customer',item.id,(c?'Updated ':'Created ')+name+(routeId?' · route linked':''));
+      UI.toast(c?'Customer updated':'Customer created'+(routeId?' with its route':''),'success');render();return true;
+    },undefined,c?'Save Changes':'Create');
+  };
+  const deleteCustomer=(id)=>{const c=findById(KEYS.cust,id);if(!c)return;
+    if(!Auth.can('manageCustomers')){UI.toast('Only an administrator can manage customer profiles.','warn');return;}
+    if(Data.list(KEYS.rcv).some(r=>r.customerId===id)){UI.toast('This customer has receivables. Merge the profile or keep it so those records stay linked.','warn');return;}
+    UX.confirmModal('Delete Customer','Delete '+c.name+'?',()=>{Data.remove(KEYS.cust,id);Data.audit('delete','customer',id,'Deleted '+c.name);UX.toastUndo('Customer deleted',()=>{Data.upsert(KEYS.cust,c);render();});render();},{confirmLabel:'Delete'});};
+
+  // ---------------- Salesmen ----------------
+  const renderSalesmen=()=>{
+    const arr=Data.list(KEYS.sales);
+    const search=($('#salesSearch').value||'').toLowerCase();
+    const filtered=arr.filter(x=>`${x.name} ${x.phone} ${x.region}`.toLowerCase().includes(search));
+    const per=Config.get('itemsPerPage')||10;const start=(state.pages.salesmen-1)*per;const page=filtered.slice(start,start+per);
+    UI.table($('#salesTable'),[
+      {key:'name',label:'Name'},{key:'phone',label:'Phone'},{key:'region',label:'Region',type:'badge'},{key:'commissionRate',label:'Commission',type:'html',render:(s)=>`<span class="badge-soft">${s.commissionRate||0}%</span>`},{key:'active',label:'Active',type:'active'}
+    ],page,{
+      empty:{title:'No salesmen yet',text:'Add your field sales team.',action:Auth.can('manageRoutes')?{label:'+ New Salesman',onClick:()=>openSalesmanForm()}:null},
+      rowActions:(s)=>Auth.can('manageRoutes')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editSalesman('${s.id}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deleteSalesman('${s.id}')">Del</button></div>`:''
+    });
+    UI.pagination($('#salesPagination'),filtered.length,state.pages.salesmen,per,(p)=>{state.pages.salesmen=p;renderSalesmen();});
+  };
+  const openSalesmanForm=(id)=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can manage DSR profiles.','warn');return;}
+    const s=id?findById(KEYS.sales,id):null;
+    const body=`
+      <div class="form-row">
+        <div class="form-group"><label>Name *</label><input type="text" id="fName" value="${s?UI.escapeHtml(s.name):''}"></div>
+        <div class="form-group"><label>Phone</label><input type="text" id="fPhone" value="${s?UI.escapeHtml(s.phone||''):''}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Region</label><select id="fRegion">${listOptions(Config.getList('regions'),s?s.region:'')}</select></div>
+        <div class="form-group"><label>Commission (%)</label><input type="number" id="fComm" min="0" step="0.1" value="${s?s.commissionRate:0}"></div>
+      </div>
+      <div class="form-group"><label class="toggle inline"><input type="checkbox" id="fActive" ${!s||s.active?'checked':''}><span>Active</span></label></div>`;
+    UI.openModal(s?'Edit Salesman':'New Salesman',body,()=>{
+      const name=Data.sanitizeName($('#fName').value);
+      if(!name){UI.toast('Name is required','error');return false;}
+      const item={id:s?s.id:Data.uid(),name,phone:Data.sanitizePhone($('#fPhone').value),region:$('#fRegion').value,zone:'',active:$('#fActive').checked,vehicleType:'',commissionRate:Data.num($('#fComm').value),created:s?s.created:Data.today()};
+      Data.upsert(KEYS.sales,item);Data.audit(s?'update':'create','salesman',item.id,(s?'Updated ':'Created ')+name);
+      UI.toast(s?'Salesman updated':'Salesman created','success');render();return true;
+    },undefined,s?'Save Changes':'Create');
+  };
+  const deleteSalesman=(id)=>{const s=findById(KEYS.sales,id);if(!s)return;
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can manage DSR profiles.','warn');return;}
+    if(Data.list(KEYS.rcv).some(r=>r.salesmanId===id)||Data.list(KEYS.assign).some(a=>a.salesmanId===id)){UI.toast('This DSR is linked to business records. Deactivate the profile instead of deleting it.','warn');return;}
+    Auth.users().then(result=>{
+      if((result.users||[]).some(u=>u.profileId===id)){UI.toast('This DSR is linked to a login. Deactivate the profile instead of deleting it.','warn');return;}
+      UX.confirmModal('Delete Salesman','Delete '+s.name+'?',()=>{Data.remove(KEYS.sales,id);Data.audit('delete','salesman',id,'Deleted '+s.name);UX.toastUndo('Salesman deleted',()=>{Data.upsert(KEYS.sales,s);render();});render();},{confirmLabel:'Delete'});
+    }).catch(error=>UI.toast(error.message,'error'));};
+
+  // ---------------- Delivery Men ----------------
+  const renderDeliveryMen=()=>{
+    const deli=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),assign=Data.list(KEYS.assign);
+    const search=($('#deliSearch').value||'').toLowerCase();
+    const filtered=deli.filter(x=>`${x.name} ${x.phone} ${x.zone} ${x.vehicleType}`.toLowerCase().includes(search));
+    const per=Config.get('itemsPerPage')||10;const start=(state.pages.deliverymen-1)*per;const page=filtered.slice(start,start+per);
+    UI.table($('#deliTable'),[
+      {key:'name',label:'Delivery Man'},{key:'phone',label:'Phone'},{key:'zone',label:'Zone'},{key:'vehicleType',label:'Vehicle',type:'badge'},{key:'active',label:'Active',type:'active'},{key:'covered',label:'Salesmen Covered',type:'html',render:(d)=>{const names=assign.filter(a=>a.deliveryManId===d.id).map(a=>{const s=sales.find(x=>x.id===a.salesmanId);return s?UI.escapeHtml(s.name):null;}).filter(Boolean);return names.length?names.map(n=>`<span class="badge-soft">${n}</span>`).join(' '):'<span class="muted">None</span>';}}
+    ],page,{
+      empty:{title:'No delivery men yet',text:'Add the people who deliver to your customers.',action:Auth.can('manageRoutes')?{label:'+ New Delivery Man',onClick:()=>openDeliveryForm()}:null},
+      rowActions:(d)=>Auth.can('manageRoutes')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editDelivery('${d.id}')">Edit</button><button class="btn-outline btn-sm" onclick="App.assignDelivery('${d.id}')">Assign</button><button class="btn-danger btn-sm" onclick="App.deleteDelivery('${d.id}')">Del</button></div>`:''
+    });
+    UI.pagination($('#deliPagination'),filtered.length,state.pages.deliverymen,per,(p)=>{state.pages.deliverymen=p;renderDeliveryMen();});
+  };
+  const openDeliveryForm=(id)=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can manage delivery profiles.','warn');return;}
+    const d=id?findById(KEYS.deli,id):null;
+    const body=`
+      <div class="form-row">
+        <div class="form-group"><label>Name *</label><input type="text" id="fName" value="${d?UI.escapeHtml(d.name):''}"></div>
+        <div class="form-group"><label>Phone</label><input type="text" id="fPhone" value="${d?UI.escapeHtml(d.phone||''):''}"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Zone</label><input type="text" id="fZone" value="${d?UI.escapeHtml(d.zone||''):''}"></div>
+        <div class="form-group"><label>Vehicle</label><select id="fVehicle">${listOptions(Config.getList('vehicleTypes'),d?d.vehicleType:'Van')}</select></div>
+      </div>
+      <div class="form-group"><label class="toggle inline"><input type="checkbox" id="fActive" ${!d||d.active?'checked':''}><span>Active</span></label></div>`;
+    UI.openModal(d?'Edit Delivery Man':'New Delivery Man',body,()=>{
+      const name=Data.sanitizeName($('#fName').value);
+      if(!name){UI.toast('Name is required','error');return false;}
+      const item={id:d?d.id:Data.uid(),name,phone:Data.sanitizePhone($('#fPhone').value),zone:Data.sanitizeName($('#fZone').value),vehicleType:$('#fVehicle').value,region:'',active:$('#fActive').checked,commissionRate:0,created:d?d.created:Data.today()};
+      Data.upsert(KEYS.deli,item);Data.audit(d?'update':'create','delivery_man',item.id,(d?'Updated ':'Created ')+name);
+      UI.toast(d?'Delivery man updated':'Delivery man created','success');render();return true;
+    },undefined,d?'Save Changes':'Create');
+  };
+  const deleteDelivery=(id)=>{const d=findById(KEYS.deli,id);if(!d)return;
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can manage delivery profiles.','warn');return;}
+    if(Data.list(KEYS.rcv).some(r=>r.deliveryManId===id)||Data.list(KEYS.assign).some(a=>a.deliveryManId===id)){UI.toast('This route is linked to business records. Deactivate the profile instead of deleting it.','warn');return;}
+    Auth.users().then(result=>{
+      if((result.users||[]).some(u=>u.profileId===id||(u.supervisorDeliveryIds||[]).includes(id))){UI.toast('This route is linked to a login or supervisor team. Deactivate the profile instead of deleting it.','warn');return;}
+      UX.confirmModal('Delete Delivery Man','Delete '+d.name+'?',()=>{Data.remove(KEYS.deli,id);Data.set(KEYS.assign,Data.list(KEYS.assign).filter(a=>a.deliveryManId!==id));Data.audit('delete','delivery_man',id,'Deleted '+d.name);UX.toastUndo('Delivery man deleted',()=>{Data.upsert(KEYS.deli,d);render();});render();},{confirmLabel:'Delete'});
+    }).catch(error=>UI.toast(error.message,'error'));};
+
+  const assignDelivery=(deliId)=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can change route assignments.','warn');return;}
+    const d=findById(KEYS.deli,deliId);if(!d)return;
+    const sales=Data.list(KEYS.sales),assign=Data.list(KEYS.assign);
+    if(!sales.length){UI.toast('Add salesmen first','warn');return;}
+    const rows=sales.map(s=>{const on=assign.some(a=>a.deliveryManId===deliId&&a.salesmanId===s.id);
+      return `<label class="assign-row"><input type="checkbox" data-sid="${s.id}" ${on?'checked':''}><span>${UI.escapeHtml(s.name)}</span></label>`;}).join('');
+    const body=`<p class="hint" style="padding:0 0 .75rem">Assign which salesmen ${UI.escapeHtml(d.name)} delivers for. One delivery man can cover many salesmen.</p><div class="assign-list">${rows}</div>`;
+    UI.openModal('Assign Salesmen',body,()=>{
+      const checked=$$('#modalBody input[data-sid]').filter(c=>c.checked).map(c=>c.dataset.sid);
+      let list=Data.list(KEYS.assign).filter(a=>a.deliveryManId!==deliId);
+      checked.forEach(sid=>list.push({id:Data.uid(),deliveryManId:deliId,salesmanId:sid}));
+      Data.set(KEYS.assign,list);Data.audit('assign','delivery_man',deliId,'Updated salesman assignments');
+      UI.toast('Assignments updated','success');render();return true;
+    },undefined,'Save');
+  };
+
+  // ---------------- Aging ----------------
+  const renderAging=()=>{
+    const range=$('#agingRange').value;
+    const now=new Date();let start=new Date(now);
+    if(range==='30d')start.setDate(now.getDate()-30);else if(range==='90d')start.setDate(now.getDate()-90);else if(range==='1y')start.setFullYear(now.getFullYear()-1);
+    const rcv=Data.list(KEYS.rcv).filter(x=>range==='all'||new Date(x.created||0)>=start);
+    const cust=Data.list(KEYS.cust),sales=Data.list(KEYS.sales);
+    const buckets={};rcv.forEach(x=>{const b=x.agingBucket||Data.agingBucket(x.dueDate);buckets[b]=(buckets[b]||0)+(x.balance||0);});
+    const order=Data.agingLabels();
+    const keys=Object.keys(buckets).sort((a,b)=>{const ia=order.indexOf(a),ib=order.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib);});
+    UI.renderChart('chartAgingBuckets',keys.length?keys:['current'],keys.length?keys.map(k=>buckets[k]):[0],cssVar('--accent','#2563eb'));
+    const detail=rcv.filter(x=>(x.balance||0)>0).map(x=>{const c=cust.find(y=>y.id===x.customerId),s=sales.find(y=>y.id===x.salesmanId);return{_id:x.id,invoice:x.invoice,customer:c?c.name:'—',salesman:s?s.name:'—',balance:x.balance,bucket:x.agingBucket||Data.agingBucket(x.dueDate),dueDate:x.dueDate,status:x.status};}).sort((a,b)=>b.balance-a.balance);
+    state.agingDetail=detail;
+    UI.table($('#agingTable'),[
+      {key:'invoice',label:'Invoice'},{key:'customer',label:'Customer'},{key:'salesman',label:'Salesman'},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'bucket',label:'Bucket',type:'badge'},{key:'dueDate',label:'Due',type:'date'},{key:'status',label:'Status',type:'status'}
+    ],detail,{
+      empty:{title:'No outstanding balances',text:'Nothing is owed in this period.'},
+      rowActions:(r)=>`<div class="row-actions">${Auth.can('collectPayment')?`<button class="btn-success btn-sm" onclick="App.collectPayment('${r._id}')">Collect</button>`:''}<button class="btn-outline btn-sm" onclick="App.printReceipt('${r._id}')">Print</button></div>`
+    });
+  };
+
+  // ---------------- Payments ----------------
+  const renderPayments=()=>{
+    const pay=Data.list(KEYS.pay),rcv=Data.list(KEYS.rcv),cust=Data.list(KEYS.cust);
+    const add=$('#payAdd');if(add)add.hidden=!Auth.can('collectPayment');
+    const search=($('#paySearch').value||'').toLowerCase();
+    const filtered=pay.filter(p=>{const r=rcv.find(y=>y.id===p.receivableId);const c=r?cust.find(y=>y.id===r.customerId):null;return `${p.amount} ${p.method} ${p.reference} ${p.collectorName||''} ${p.returnItem||''} ${p.returnReason||''} ${r?r.invoice:''} ${c?c.name:''}`.toLowerCase().includes(search);});
+    UI.table($('#payTable'),[
+      {key:'date',label:'Date',type:'date'},{key:'reference',label:'Reference'},{key:'invoice',label:'Invoice'},{key:'customer',label:'Customer'},{key:'amount',label:'Amount / credit',type:'money',align:'right'},{key:'method',label:'Type',type:'badge'},{key:'collector',label:'Collected by'},{key:'notes',label:'Details'}
+    ],filtered.map(p=>{const r=rcv.find(y=>y.id===p.receivableId);const c=r?cust.find(y=>y.id===r.customerId):null;const isReturn=p.type==='goods_return';return{_id:r?r.id:'',date:p.date,reference:p.reference||'—',invoice:r?r.invoice:'—',customer:c?c.name:'—',amount:p.amount,method:isReturn?'Goods return · '+(p.returnItem||'item'):(p.method||'Cash'),collector:p.collectorName||'—',notes:isReturn?`${p.returnQuantity||''} × ${p.returnItem||'item'} · ${p.returnReason||''}`:(p.notes||'—')};}),{
+      empty:{title:'No payments recorded',text:'Use + Record Payment to collect cash or record returned goods.'},
+      totals:filtered.length?{invoice:filtered.length+' shown',amount:filtered.reduce((a,p)=>a+(p.amount||0),0)}:null,
+      rowActions:(r)=>r._id?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewReceivable('${r._id}')">View</button></div>`:''
+    });
+    renderShortages();
+  };
+
+  // ---------------- Worker shortages (money held by staff) ----------------
+  const shortageReasons=()=>{const list=Config.getList('shortageReasons');return list.length?list:['Collected but not delivered','Lost or stolen','Counting error','Damaged or missing goods','Other responsibility failure'];};
+  const shortageCategoryLabel=key=>String(key||'');
+  const shortageStatusLabel=status=>({open:'Open — worker owes',recovered:'Recovered — money received',written_off:'Written off'}[status]||'Open');
+  const renderShortages=()=>{
+    const wrap=$('#shortageBlock');if(!wrap)return;
+    const canManage=Auth.can('manageShortages');
+    wrap.hidden=false;
+    const add=$('#shortAdd');if(add)add.hidden=!canManage;
+    const shorts=Data.list(KEYS.short)||[];
+    const open=shorts.filter(s=>(s.status||'open')==='open');
+    const recovered=shorts.filter(s=>s.status==='recovered');
+    const writtenOff=shorts.filter(s=>s.status==='written_off');
+    const sum=list=>list.reduce((a,s)=>a+(s.amount||0),0);
+    const byWorker={};open.forEach(s=>{byWorker[s.workerName||'—']=(byWorker[s.workerName||'—']||0)+(s.amount||0);});
+    const topWorker=Object.entries(byWorker).sort((a,b)=>b[1]-a[1])[0];
+    const summary=$('#shortSummary');
+    if(summary)summary.innerHTML=shorts.length?[
+      `<span class="ls-item danger"><span>Open shortages</span><b>${open.length} · ${UI.formatMoney(sum(open))}</b></span>`,
+      `<span class="ls-item"><span>Recovered</span><b>${recovered.length} · ${UI.formatMoney(sum(recovered))}</b></span>`,
+      `<span class="ls-item"><span>Written off</span><b>${writtenOff.length} · ${UI.formatMoney(sum(writtenOff))}</b></span>`,
+      topWorker?`<span class="ls-item danger"><span>Highest now</span><b>${UI.escapeHtml(topWorker[0])} · ${UI.formatMoney(topWorker[1])}</b></span>`:''
+    ].join(''):`<span class="ls-item"><span>Worker shortages</span><b>None recorded</b></span>`;
+    UI.table($('#shortTable'),[
+      {key:'date',label:'Date',type:'date'},
+      {key:'worker',label:'Worker',type:'html',render:s=>`<strong>${UI.escapeHtml(s.workerName||'—')}</strong><span class="badge-role badge-role-${s.workerRole||'deliveryman'}">${s.workerRole==='salesman'?'DSR':'Delivery'}</span>`},
+      {key:'invoice',label:'Invoice'},
+      {key:'amount',label:'Shortage',type:'money',align:'right'},
+      {key:'categoryLabel',label:'Reason',type:'badge'},
+      {key:'statusLabel',label:'Status',type:'html',render:s=>`<span class="badge-status ${s.status==='recovered'?'status-paid':s.status==='written_off'?'status-pending':'status-partial'}">${UI.escapeHtml(s.statusLabel)}</span>`},
+      {key:'notes',label:'Notes'}
+    ],shorts.map(s=>({...s,categoryLabel:shortageCategoryLabel(s.category),statusLabel:shortageStatusLabel(s.status),invoice:s.invoice||'—',notes:s.notes||'—'})).sort((a,b)=>String(b.date||'').localeCompare(String(a.date||''))),{
+      empty:{title:'No shortages recorded',text:canManage?'Customer paid, money not delivered — record it here.':'No shortages have been recorded for your account.'},
+      totals:shorts.length?{invoice:shorts.length+' records',amount:shorts.reduce((a,s)=>a+(s.amount||0),0)}:null,
+      rowActions:(s)=>canManage?`<div class="row-actions">${(s.status||'open')==='open'?`<button class="btn-success btn-sm" onclick="App.setShortageStatus('${s.id}','recovered')">Recovered</button><button class="btn-outline btn-sm" onclick="App.setShortageStatus('${s.id}','written_off')">Write off</button>`:`<button class="btn-outline btn-sm" onclick="App.setShortageStatus('${s.id}','open')">Reopen</button>`}</div>`:''
+    });
+  };
+
+  const openShortageForm=()=>{
+    if(!Auth.can('manageShortages')){UI.toast('Only an administrator can record a worker shortage.','warn');return;}
+    const deli=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),cust=Data.list(KEYS.cust);
+    const categories=shortageReasons().map(label=>`<option value="${UI.escapeHtml(label)}">${UI.escapeHtml(label)}</option>`).join('');
+    const invoiceOptions=(role,workerId)=>{
+      const rcv=Data.list(KEYS.rcv).filter(r=>(r.balance||0)>0&&(role==='deliveryman'?r.deliveryManId===workerId:r.salesmanId===workerId));
+      return `<option value="">No specific invoice (company float)</option>`+rcv.map(r=>`<option value="${r.id}">${UI.escapeHtml(r.invoice)} · ${UI.escapeHtml(cust.find(c=>c.id===r.customerId)?.name||'—')} · ${UI.formatMoney(r.balance)} due</option>`).join('');
+    };
+    const body=`<div class="pay-summary"><div><div class="ps-label">What happened</div><div class="ps-val">Customer paid — money not delivered</div></div><div><div class="ps-label">Effect</div><div class="ps-val">Invoice settled · worker owes</div></div></div>
+      <div class="form-row">
+        <div class="form-group"><label>Worker type *</label><select id="sRole"><option value="deliveryman">Delivery Man</option><option value="salesman">DSR Salesman</option></select></div>
+        <div class="form-group"><label>Worker *</label><select id="sWorker"></select></div>
+      </div>
+      <div class="form-group"><label>Linked invoice</label><select id="sInvoice"></select><div class="hint">The invoice is settled and the worker owes it. Leave unlinked for lost float.</div></div>
+      <div class="form-row">
+        <div class="form-group"><label>Shortage amount *</label><input type="number" id="sAmount" min="0" step="0.01" placeholder="0.00"></div>
+        <div class="form-group"><label>Date</label><input type="date" id="sDate" value="${Data.today()}"></div>
+      </div>
+      <div class="form-group"><label>Reason *</label><select id="sCategory">${categories}</select></div>
+      <div class="form-group"><label>Notes</label><textarea id="sNotes" rows="2" maxlength="500" placeholder="What happened, where the money is, what was agreed…"></textarea></div>`;
+    UI.openModal('Record Worker Shortage',body,()=>{
+      const workerId=$('#sWorker').value,amount=Data.num($('#sAmount').value);
+      if(!workerId){UI.toast('Choose the responsible worker.','error');return false;}
+      if(amount<=0){UI.toast('Enter the shortage amount.','error');return false;}
+      const payload={workerRole:$('#sRole').value,workerProfileId:workerId,receivableId:$('#sInvoice').value||'',amount,date:$('#sDate').value||Data.today(),category:$('#sCategory').value,notes:Data.sanitizeText($('#sNotes').value)};
+      const linked=Data.list(KEYS.rcv).find(r=>r.id===payload.receivableId);
+      if(linked&&amount>(linked.balance||0)){UI.toast('The shortage amount exceeds the invoice balance of '+UI.formatMoney(linked.balance)+'.','error');return false;}
+      if(Data.serverMode){
+        Auth.request('/api/shortages',{method:'POST',body:JSON.stringify(payload)})
+          .then(async()=>{await Data.refreshServerData();UI.toast('Shortage recorded — worker now owes '+UI.formatMoney(amount),'success');render();})
+          .catch(error=>UI.toast(error.message,'error'));
+        return true;
+      }
+      const worker=Data.list(payload.workerRole==='salesman'?KEYS.sales:KEYS.deli).find(x=>x.id===workerId)||{name:'Worker'};
+      let invoice='',customerId='',paymentId='';
+      if(linked){
+        linked.paid=(linked.paid||0)+amount;linked.balance=Math.max(0,(linked.balance||0)-amount);linked.status=linked.balance<=0?'paid':'partial';
+        Data.upsert(KEYS.rcv,linked);invoice=linked.invoice;customerId=linked.customerId;
+        paymentId=Data.uid();
+        Data.upsert(KEYS.pay,{id:paymentId,receivableId:linked.id,amount,type:'cash',method:'Worker Collection',date:payload.date,reference:'SHORTAGE',notes:'Customer paid '+(worker.name||'worker')+'; recorded with the shortage file.',collectorUserId:Auth.currentUser()?.id||'',collectorName:worker.name||'Worker',collectorProfileId:workerId,collectorRole:payload.workerRole==='salesman'?'salesman':'deliveryman',createdBy:Auth.currentUser()?.id||'',createdAt:new Date().toISOString()});
+        Data.audit('payment','receivable',linked.id,'Customer payment of '+UI.formatMoney(amount)+' on '+invoice+' was collected by '+(worker.name||'worker')+' and is held as a shortage');
+      }
+      Data.upsert(KEYS.short,{id:Data.uid(),workerRole:payload.workerRole,workerProfileId:workerId,workerName:worker.name||'Worker',receivableId:payload.receivableId,invoice,customerId,paymentId,amount,date:payload.date,category:payload.category,notes:payload.notes,status:'open',recoveredAt:'',recoveredBy:'',createdBy:Auth.currentUser()?.id||'',createdAt:new Date().toISOString()});
+      Data.audit('shortage','worker',workerId,'Shortage of '+UI.formatMoney(amount)+' against '+(worker.name||'worker')+' ('+shortageCategoryLabel(payload.category)+')'+(invoice?' on invoice '+invoice:''));
+      UI.toast('Shortage recorded — worker now owes '+UI.formatMoney(amount),'success');
+      render();
+      return true;
+    },undefined,'Record Shortage');
+    const roleSelect=$('#sRole'),workerSelect=$('#sWorker'),invoiceSelect=$('#sInvoice'),amountInput=$('#sAmount');
+    const fillWorkers=()=>{
+      const role=roleSelect.value,items=role==='salesman'?sales:deli;
+      workerSelect.innerHTML=items.length?items.map(x=>`<option value="${x.id}">${UI.escapeHtml(x.name)}</option>`).join(''):'<option value="">Add profiles first</option>';
+      fillInvoices();
+    };
+    const fillInvoices=()=>{
+      const role=roleSelect.value,workerId=workerSelect.value;
+      invoiceSelect.innerHTML=invoiceOptions(role,workerId);
+      syncAmount();
+    };
+    const syncAmount=()=>{const linked=Data.list(KEYS.rcv).find(r=>r.id===invoiceSelect.value);if(linked)amountInput.value=Number(linked.balance||0).toFixed(2);};
+    roleSelect.onchange=fillWorkers;workerSelect.onchange=fillInvoices;invoiceSelect.onchange=syncAmount;
+    fillWorkers();
+  };
+
+  const setShortageStatus=(id,status)=>{
+    if(!Auth.can('manageShortages')){UI.toast('Only an administrator can update a shortage.','warn');return;}
+    const record=(Data.list(KEYS.short)||[]).find(s=>s.id===id);if(!record)return;
+    const labels={recovered:'mark this shortage recovered',written_off:'write off this shortage',open:'reopen this shortage'};
+    UX.confirmModal('Update shortage',`You will ${labels[status]||'update this shortage'} for ${record.workerName||'this worker'} — ${UI.formatMoney(record.amount)}.`,async()=>{
+      try{
+        if(Data.serverMode){await Auth.request('/api/shortages/status',{method:'POST',body:JSON.stringify({id,status})});await Data.refreshServerData();}
+        else{record.status=status;record.recoveredAt=status==='recovered'?Data.today():'';record.recoveredBy=status==='recovered'?(Auth.currentUser()?.fullName||''):'',Data.upsert(KEYS.short,record);Data.audit('shortage_status','worker',record.workerProfileId,'Shortage of '+UI.formatMoney(record.amount)+' against '+(record.workerName||'worker')+' '+(status==='recovered'?'marked recovered':status==='written_off'?'written off':'reopened'));}
+        UI.toast(status==='recovered'?'Shortage recovered':status==='written_off'?'Shortage written off':'Shortage reopened','success');
+        render();
+      }catch(error){UI.toast(error.message,'error');}
+    },{confirmLabel:status==='recovered'?'Mark recovered':status==='written_off'?'Write off':'Reopen',danger:status==='written_off'});
+  };
+
+  // ---------------- Customer, salesman and delivery statements ----------------
+  const renderStatements=()=>{
+    const current=Auth.currentUser(),customerOnly=current?.role==='customer';
+    const typeSelect=$('#statementType'),profileSelect=$('#statementProfile'),rangeSelect=$('#statementRange');
+    const controls=$('#statementControls');if(controls)controls.classList.toggle('customer-portal',customerOnly);
+    const canCustomer=customerOnly||Auth.can('viewCustomerStatements');
+    if(typeSelect){
+      typeSelect.innerHTML=[['customer','Customer'],['salesman','DSR Salesman'],['deliveryman','Delivery Man']]
+        .filter(([value])=>value!=='customer'||canCustomer)
+        .map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
+      typeSelect.disabled=customerOnly;
+      if(customerOnly)typeSelect.value='customer';
+      else if(!typeSelect.value||![...typeSelect.options].some(option=>option.value===typeSelect.value))typeSelect.value=canCustomer?'customer':'salesman';
+    }
+    const type=customerOnly?'customer':(typeSelect?.value||'salesman');
+    const key=type==='customer'?KEYS.cust:type==='salesman'?KEYS.sales:KEYS.deli;
+    const profileRows=Data.list(key);
+    if(profileSelect){profileSelect.hidden=customerOnly;profileSelect.innerHTML=profileRows.map(item=>`<option value="${UI.escapeHtml(item.id)}">${UI.escapeHtml(item.name)}</option>`).join('');
+      const desired=customerOnly?current.profileId:(state.statementProfileId||profileSelect.value||profileRows[0]?.id||'');
+      profileSelect.value=profileRows.some(item=>item.id===desired)?desired:(profileRows[0]?.id||'');
+      state.statementProfileId=profileSelect.value;
+    }
+    if(rangeSelect&&!rangeSelect.value)rangeSelect.value='all';
+    const profileId=customerOnly?current.profileId:profileSelect?.value;
+    const profile=profileRows.find(item=>item.id===profileId);
+    const records=Data.list(KEYS.rcv),payments=Data.list(KEYS.pay),customers=Data.list(KEYS.cust);
+    const scoped=type==='customer'?records.filter(r=>r.customerId===profileId):type==='salesman'?records.filter(r=>r.salesmanId===profileId):records.filter(r=>r.deliveryManId===profileId);
+    const scopedIds=new Set(scoped.map(r=>r.id));
+    const customerName=id=>customers.find(c=>c.id===id)?.name||'Customer';
+    const allRows=[];
+    const workerShortages=(Data.list(KEYS.short)||[]).filter(s=>s.workerProfileId===profileId);
+    const shortageRow=s=>({date:s.date||s.createdAt||'',kind:'Shortage · '+shortageCategoryLabel(s.category),reference:s.invoice||'—',customer:s.customerId?customerName(s.customerId):'—',debit:0,cash:0,returned:0,collector:s.workerName||'—',details:UI.formatMoney(s.amount)+' · '+shortageStatusLabel(s.status)+(s.notes?' · '+s.notes:'')});
+    if(type==='deliveryman'){
+      scoped.forEach(r=>{const deliveryState=r.deliveryStatus||(r.isOpeningBalance?'delivered':'pending');allRows.push({date:r.deliveredAt||r.created||Data.today(),kind:'Order · '+(({pending:'Awaiting delivery',out_for_delivery:'Out for delivery',delivered:'Delivered',partially_delivered:'Part delivered',returned:'Returned'})[deliveryState]||deliveryState),reference:r.invoice||'—',customer:customerName(r.customerId),orderAmount:r.amount||0,debit:0,cash:0,returned:0,details:r.deliveryNotes||'Delivery status'});});
+      payments.filter(p=>p.collectorProfileId===profileId||(!p.collectorProfileId&&!p.collectorUserId&&scopedIds.has(p.receivableId))).forEach(p=>{
+        const receivable=records.find(r=>r.id===p.receivableId);if(!receivable)return;
+        const goods=p.type==='goods_return';
+        allRows.push({date:p.date||p.createdAt||'',kind:goods?'Goods returned':'Cash collected',reference:receivable.invoice||p.reference||'—',customer:customerName(receivable.customerId),orderAmount:0,debit:0,cash:goods?0:(p.amount||0),returned:goods?(p.amount||0):0,details:(goods?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.method||'Cash')+' · '+(p.reference||''))+(p.collectorName?' · Collected by '+p.collectorName:'')});
+      });
+      workerShortages.forEach(s=>allRows.push({date:s.date||s.createdAt||'',kind:'Shortage · '+shortageCategoryLabel(s.category),reference:s.invoice||'—',customer:s.customerId?customerName(s.customerId):'—',orderAmount:0,debit:0,cash:0,returned:0,details:UI.formatMoney(s.amount)+' · '+shortageStatusLabel(s.status)+(s.notes?' · '+s.notes:'')}));
+    }else{
+      scoped.forEach(r=>{
+        const invoice=String(r.invoice||'Opening balance');
+        allRows.push({date:r.created||r.sourceDate||Data.today(),kind:r.isOpeningBalance?'Opening receivable':'Order',reference:invoice,customer:customerName(r.customerId),debit:r.amount||0,cash:0,returned:0,collector:'',details:r.notes||''});
+        const recordedCash=payments.filter(p=>p.receivableId===r.id&&p.type!=='goods_return').reduce((sum,p)=>sum+(p.amount||0),0);
+        const carriedPaid=Math.max(0,(r.paid||0)-recordedCash);
+        if(carriedPaid>0)allRows.push({date:r.created||r.sourceDate||Data.today(),kind:r.isOpeningBalance?'Opening payments already on sheet':'Initial payment',reference:invoice,customer:customerName(r.customerId),debit:0,cash:carriedPaid,returned:0,collector:r.isOpeningBalance?'Opening sheet':'Recorded with order',details:r.isOpeningBalance?'Paid before this app began':'Initial cash received with this order'});
+        payments.filter(p=>p.receivableId===r.id).forEach(p=>{
+          const goods=p.type==='goods_return';
+          allRows.push({date:p.date||p.createdAt||'',kind:goods?'Goods returned':'Cash collected',reference:invoice,customer:customerName(r.customerId),debit:0,cash:goods?0:(p.amount||0),returned:goods?(p.amount||0):0,collector:p.collectorName||'—',details:goods?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.method||'Cash')+(p.reference?' · '+p.reference:'')});
+        });
+      });
+      if(type==='salesman')workerShortages.forEach(s=>allRows.push(shortageRow(s)));
+    }
+    allRows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.reference||'').localeCompare(String(b.reference||'')));
+    const days=parseInt(rangeSelect?.value||'0',10)||0,cutoff=days?new Date(Data.today()+'T00:00:00Z'):null;
+    if(cutoff)cutoff.setUTCDate(cutoff.getUTCDate()-days);
+    const inRange=row=>!cutoff||String(row.date||'').slice(0,10)>=cutoff.toISOString().slice(0,10);
+    const visible=allRows.filter(inRange);
+    const beforeCutoff=row=>cutoff&&String(row.date||'').slice(0,10)<cutoff.toISOString().slice(0,10);
+    const openingBalance=type==='deliveryman'?0:(cutoff?allRows.filter(beforeCutoff):[]).reduce((sum,row)=>sum+(row.debit||0)-(row.cash||0)-(row.returned||0),0);
+    let balance=openingBalance;
+    const rows=visible.map(row=>{balance+=(row.debit||0)-(row.cash||0)-(row.returned||0);return {...row,balance};});
+    if(cutoff&&type!=='deliveryman'&&openingBalance!==0)rows.unshift({date:cutoff.toISOString().slice(0,10),kind:'Opening balance',reference:'',customer:'',debit:0,cash:0,returned:0,collector:'',balance:openingBalance,details:'Balance brought forward'});
+    state.statementRows=rows;
+    const debit=visible.reduce((sum,row)=>sum+(row.debit||0),0),cash=visible.reduce((sum,row)=>sum+(row.cash||0),0),returned=visible.reduce((sum,row)=>sum+(row.returned||0),0);
+    const outstanding=scoped.reduce((sum,r)=>sum+(r.balance||0),0);
+    const heading=$('#statementHeading'),hint=$('#statementHint');
+    if(heading)heading.textContent=(type==='customer'?'Customer':type==='salesman'?'DSR Salesman':'Delivery Man')+' statement · '+(profile?.name||'');
+    if(hint)hint.textContent=customerOnly?`${Config.get('companyName')||'Guled Credit Management'} · Your private account activity and balances.`:'Orders, cash collections, returned goods and balance activity. Server access rules limit the history available to this account.';
+    const shortOpen=workerShortages.filter(s=>(s.status||'open')==='open');
+    const shortOpenAmount=shortOpen.reduce((sum,s)=>sum+(s.amount||0),0);
+    const shortageChip=workerShortages.length?{label:'Open shortages',value:shortOpen.length?UI.formatMoney(shortOpenAmount):'None',danger:!shortOpen.length?false:shortOpenAmount>0}:null;
+    const summaryItems=type==='deliveryman'
+      ?[{label:'Assigned orders',value:String(scoped.length)},{label:'Awaiting delivery',value:String(scoped.filter(r=>(r.deliveryStatus||'pending')==='pending').length)},{label:'Cash collected',value:UI.formatMoney(cash)},{label:'Returned goods credit',value:UI.formatMoney(returned)},...(shortageChip?[shortageChip]:[]),{label:'Route balance outstanding',value:UI.formatMoney(outstanding),accent:true}]
+      :[{label:type==='customer'?'Total invoiced':'Orders / opening debits',value:UI.formatMoney(debit)},{label:type==='customer'?'Payments made':'Cash collected',value:UI.formatMoney(cash)},{label:'Goods returned',value:UI.formatMoney(returned)},...(shortageChip&&type==='salesman'?[shortageChip]:[]),{label:'Current outstanding',value:UI.formatMoney(outstanding),accent:true}];
+    const summary=$('#statementSummary');
+    if(summary){
+      summary.innerHTML=summaryItems.map(item=>`<div class="statement-metric${item.accent?' outstanding':''}${item.danger?' metric-danger':''}"><span>${UI.escapeHtml(item.label)}</span><strong>${UI.escapeHtml(item.value)}</strong></div>`).join('');
+      if(customerOnly&&profile){const companyPhone=Config.get('companyPhone'),companyEmail=Config.get('companyEmail'),companyAddress=Config.get('companyAddress');summary.innerHTML+=`<div class="statement-profile"><strong>Your account:</strong> ${UI.escapeHtml(profile.phone||'Phone not recorded')} · ${UI.escapeHtml(profile.email||'Email not recorded')} · ${UI.escapeHtml([profile.address,profile.city].filter(Boolean).join(', ')||'Address not recorded')} · ${UI.escapeHtml(profile.group||'Customer')} · Credit terms ${Number(profile.termsDays||0)} days${profile.creditLimit?` · Credit limit ${UI.formatMoney(profile.creditLimit)}`:''}<br><strong>${UI.escapeHtml(Config.get('companyName')||'Guled Credit Management')}:</strong> ${UI.escapeHtml(Config.get('companyTagline')||'')} · ${UI.escapeHtml(companyPhone||'')} · ${UI.escapeHtml(companyEmail||'')} · ${UI.escapeHtml(companyAddress||'')}</div>`;}
+    }
+    const columns=type==='deliveryman'?
+      [{key:'date',label:'Date',type:'date'},{key:'kind',label:'Activity',type:'badge'},{key:'customer',label:'Customer'},{key:'reference',label:'Invoice'},{key:'orderAmount',label:'Order value',type:'money',align:'right'},{key:'cash',label:'Money collected',type:'money',align:'right'},{key:'returned',label:'Goods credit',type:'money',align:'right'},{key:'details',label:'Details'}]:
+      [{key:'date',label:'Date',type:'date'},{key:'kind',label:'Activity',type:'badge'},{key:'reference',label:'Invoice / Ref'},{key:'debit',label:type==='customer'?'Invoice amount':'Debit',type:'money',align:'right'},{key:'cash',label:type==='customer'?'Payments made':'Cash collected',type:'money',align:'right'},{key:'returned',label:'Goods returned',type:'money',align:'right'},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'collector',label:'Collected by'},{key:'details',label:'Details'}];
+    const profileMeta=profile?[profile.phone?`Phone ${profile.phone}`:'',profile.email?`Email ${profile.email}`:'',[profile.address,profile.city].filter(Boolean).join(', '),profile.group?`Group ${profile.group}`:'',profile.termsDays?`Terms ${profile.termsDays} days`:'',profile.creditLimit?`Credit limit ${UI.formatMoney(profile.creditLimit)}`:''].filter(Boolean).join(' · '):'';
+    const rangeLabel=rangeSelect?.selectedOptions?.[0]?.textContent||'All available history';
+    state.statementView={type,title:(type==='customer'?'Customer':type==='salesman'?'DSR Salesman':'Delivery Man')+' statement',profileName:profile?.name||'—',profileMeta,rangeLabel,summary:summaryItems,columns,rows};
+    UI.table($('#statementTable'),columns,rows,{empty:{title:'No activity in this period',text:'Try a wider range or another profile.'}});
+  };
+
+  const exportStatement=()=>{
+    const view=state.statementView;
+    const type=view?.type||$('#statementType').value,profile=Data.list(type==='customer'?KEYS.cust:type==='salesman'?KEYS.sales:KEYS.deli).find(x=>x.id===state.statementProfileId);
+    const rows=state.statementRows||[];if(!rows.length){UI.toast('There is no statement activity to export.','info');return;}
+    const cols=(view?.columns||[]).map(c=>c.key);
+    const headers=(view?.columns||[]).map(c=>c.label);
+    if(!cols.length){UI.toast('Refresh the statement before exporting.','warn');return;}
+    const csv=[headers.join(','),...rows.map(row=>cols.map(key=>{const value=String(row[key]??'').replace(/"/g,'""');return /[",\n]/.test(value)?`"${value}"`:value;}).join(','))].join('\n');
+    Data.audit('export','statement',profile?.id||'',`Exported a ${type} statement with ${rows.length} rows`);
+    download('guled_statement_'+Data.sanitizeName(profile?.name||'customer').replace(/\s+/g,'_')+'_'+Data.today()+'.csv',csv,'text/csv');
+  };
+
+  // ---------------- Audit ----------------
+  const renderAudit=()=>{
+    const arr=Data.list(KEYS.audit);
+    const alerts=arr.filter(x=>x.severity==='alert');
+    const alertBox=$('#auditAlertSummary');if(alertBox)alertBox.innerHTML=alerts.length?`<div class="audit-alert"><strong>${alerts.length} security or high-impact event${alerts.length===1?'':'s'}</strong><span>Review failed sign-ins, access denials, removals, restores and password resets in the activity table.</span></div>`:'';
+    const search=($('#auditSearch').value||'').toLowerCase();
+    const filtered=arr.filter(x=>`${x.action} ${x.entity} ${x.entityId} ${x.details} ${x.user}`.toLowerCase().includes(search));
+    UI.table($('#auditTable'),[
+      {key:'timestamp',label:'When',type:'html',render:(r)=>UI.formatDate(r.timestamp)+' '+new Date(r.timestamp).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})},
+      {key:'user',label:'User'},{key:'action',label:'Action',type:'html',render:(r)=>`<span class="badge-soft ${r.severity==='alert'?'badge-alert':''}">${UI.escapeHtml(r.action||'')}</span>`},{key:'entity',label:'Entity'},{key:'details',label:'Details'}
+    ],filtered,{empty:{title:'No activity yet',text:'Changes you make will be logged here.'}});
+  };
+
+  // ---------------- User and team administration ----------------
+  const renderUserManagement=async(fetch=true)=>{
+    if(!Auth.can('manageUsers'))return;
+    const table=$('#usersTable');if(table&&fetch)table.innerHTML='<div class="empty small"><h3>Loading accounts…</h3></div>';
+    try{
+      if(fetch){const result=await Auth.users();state.managedUsers=result.users||[];}
+      const presence=$('#userPresence');if(presence)presence.textContent=`${state.managedUsers.filter(u=>u.online&&u.active).length} online · ${state.managedUsers.filter(u=>u.active).length} active`;
+      const overview=$('#roleOverview');
+      if(overview){
+        const counts={};state.managedUsers.forEach(u=>{if(u.active)counts[u.role]=(counts[u.role]||0)+1;});
+        const meta=[['super_admin','Super Admin','Everything, including admin accounts and settings'],['admin','Admin','All records, staff accounts and shared settings'],['supervisor','Supervisor','Team routes and their DSRs; adds customers, updates delivery'],['deliveryman','Delivery Man','Route orders, cash collection and returns'],['salesman','DSR Salesman','Own customers and new orders; no cash'],['customer','Customer','Private statement portal for one account']];
+        overview.innerHTML=meta.map(([role,label,desc])=>`<div class="role-overview-card"><div class="role-overview-head"><span class="role-dot role-dot-${role}"></span><strong>${label}</strong><b>${counts[role]||0}</b></div><span>${desc}</span></div>`).join('');
+      }
+      const deli=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),current=Auth.currentUser();
+      const search=(($('#userSearch')?.value||'').trim()).toLowerCase();
+      const roleFilter=$('#userRoleFilter')?.value||'all',statusFilter=$('#userStatusFilter')?.value||'all';
+      const enriched=state.managedUsers.map(u=>{
+        let profile='—';
+        if(u.role==='salesman')profile=sales.find(x=>x.id===u.profileId)?.name||'Profile missing';
+        if(u.role==='deliveryman')profile=deli.find(x=>x.id===u.profileId)?.name||'Profile missing';
+        if(u.role==='customer')profile=Data.list(KEYS.cust).find(x=>x.id===u.profileId)?.name||'Profile missing';
+        if(u.role==='supervisor')profile=(u.supervisorDeliveryIds||[]).map(id=>deli.find(x=>x.id===id)?.name).filter(Boolean).join(', ')||'No team assigned';
+        return{...u,profile};
+      });
+      const rows=enriched.filter(u=>{
+        const hay=`${u.fullName||''} ${u.username||''} ${u.roleLabel||''} ${u.profile}`.toLowerCase();
+        const statusOk=statusFilter==='all'||(statusFilter==='online'?u.online&&u.active:statusFilter==='active'?u.active:statusFilter==='disabled'?!u.active:u.mustChangePassword);
+        return hay.includes(search)&&(roleFilter==='all'||u.role===roleFilter)&&statusOk;
+      }).map(u=>{
+        const canEdit=u.id!==current?.id&&(current?.role==='super_admin'||!['super_admin','admin'].includes(u.role));
+        const lastActive=u.lastSeenAt?new Date(u.lastSeenAt).toLocaleString():'Never signed in';
+        const ownRules=[];
+        if(u.editEnabled!=null)ownRules.push(u.editEnabled?'Edit: allowed':'Edit: blocked');
+        if(u.editWindowDays>=0)ownRules.push(u.editWindowDays===0?'Edit window: any time':'Edit window: '+u.editWindowDays+' days');
+        if(u.reportRangeDays>=0)ownRules.push(u.reportRangeDays===0?'History: full':'History: '+u.reportRangeDays+' days');
+        return{...u,canEdit,accountStatus:u.active?'Active':'Disabled',activity:u.online?'Online now':'Last seen '+lastActive,
+          mustChange:u.mustChangePassword?'Change password at next sign-in':'Ready',
+          policy:ownRules.length?ownRules.map(rule=>`<span class="own-rule-chip">${UI.escapeHtml(rule)}</span>`).join(''):'<span class="muted">Role default</span>',
+          roleBadge:`<span class="badge-role badge-role-${u.role}">${UI.escapeHtml(u.roleLabel||u.role)}</span>`};
+      });
+      UI.table(table,[
+        {key:'fullName',label:'User'},{key:'username',label:'Username'},{key:'roleBadge',label:'Role',type:'html'},
+        {key:'profile',label:'Linked profile / team'},{key:'accountStatus',label:'Status',type:'html',render:u=>`<span class="badge-status ${u.active?'status-paid':'status-pending'}">${u.active?'Active':'Disabled'}</span>`},
+        {key:'activity',label:'Activity'},{key:'policy',label:'Own rules',type:'html'},
+        {key:'mustChange',label:'Password'}
+      ],rows,{
+        empty:{title:'No matching accounts',text:'Try the search or filters, or create a login.'},
+        rowActions:u=>u.id===current?.id?'<span class="muted">Signed in</span>':u.canEdit?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editUser('${u.id}')">Manage</button><button class="btn-outline btn-sm" onclick="App.resetUserPassword('${u.id}')">Reset PW</button><button class="btn-outline btn-sm ${u.active?'btn-danger':''}" onclick="App.toggleUserActive('${u.id}')">${u.active?'Disable':'Enable'}</button></div>`:'<span class="muted">Protected</span>'
+      });
+    }catch(error){if(table)table.innerHTML=`<div class="empty small"><h3>Could not load accounts</h3><p>${UI.escapeHtml(error.message)}</p><button class="btn-outline" id="retryUsers">Retry</button></div>`;const retry=$('#retryUsers');if(retry)retry.onclick=()=>renderUserManagement(true);}
+  };
+
+  const resetUserPassword=(id)=>{
+    if(!Auth.can('manageUsers')){UI.toast('Only an administrator can manage accounts.','warn');return;}
+    const existing=state.managedUsers.find(u=>u.id===id);if(!existing)return;
+    const current=Auth.currentUser();
+    if(existing.id===current?.id){UI.toast('Use your account menu to change your own password.','warn');return;}
+    if(current?.role!=='super_admin'&&['super_admin','admin'].includes(existing.role)){UI.toast('This account is protected from your role.','warn');return;}
+    const body=`<div class="pay-summary"><div><div class="ps-label">Account</div><div class="ps-val">${UI.escapeHtml(existing.fullName)} · ${UI.escapeHtml(existing.username)}</div></div><div><div class="ps-label">Role</div><div class="ps-val">${UI.escapeHtml(existing.roleLabel||'')}</div></div></div><div class="form-group"><label>New temporary password *</label><input id="uQuickPassword" type="password" minlength="12" autocomplete="new-password" placeholder="At least 12 characters"><div class="hint">The user is signed out everywhere and must choose a new password at the next sign-in.</div></div>`;
+    UI.openModal('Reset password',body,()=>{
+      const password=$('#uQuickPassword').value;
+      if(password.length<12){UI.toast('Password must be at least 12 characters.','error');return false;}
+      Auth.saveUser(id,{password}).then(result=>{if(result.user){const i=state.managedUsers.findIndex(x=>x.id===result.user.id);if(i>=0)state.managedUsers[i]={...state.managedUsers[i],...result.user};}UI.toast('Temporary password set for '+existing.username,'success');renderUserManagement(false);}).catch(error=>UI.toast(error.message,'error'));
+      return true;
+    },undefined,'Set password');
+  };
+
+  const toggleUserActive=(id)=>{
+    if(!Auth.can('manageUsers')){UI.toast('Only an administrator can manage accounts.','warn');return;}
+    const existing=state.managedUsers.find(u=>u.id===id);if(!existing)return;
+    const current=Auth.currentUser();
+    if(existing.id===current?.id){UI.toast('You cannot disable your own account here.','warn');return;}
+    if(current?.role!=='super_admin'&&['super_admin','admin'].includes(existing.role)){UI.toast('This account is protected from your role.','warn');return;}
+    if(existing.active){
+      UX.confirmModal('Disable '+existing.fullName+'?','They are signed out immediately and cannot sign in until you re-enable the account.',async()=>{
+        try{const result=await Auth.saveUser(id,{active:false});if(result.user){const i=state.managedUsers.findIndex(x=>x.id===result.user.id);if(i>=0)state.managedUsers[i]={...state.managedUsers[i],...result.user};}UI.toast('Account disabled','success');renderUserManagement(false);}catch(error){UI.toast(error.message,'error');}
+      },{confirmLabel:'Disable account'});
+    }else{
+      Auth.saveUser(id,{active:true}).then(result=>{if(result.user){const i=state.managedUsers.findIndex(x=>x.id===result.user.id);if(i>=0)state.managedUsers[i]={...state.managedUsers[i],...result.user};}UI.toast('Account enabled','success');renderUserManagement(false);}).catch(error=>UI.toast(error.message,'error'));
+    }
+  };
+
+  const openUserForm=(id)=>{
+    if(!Auth.can('manageUsers')){UI.toast('Only an administrator can manage accounts.','warn');return;}
+    const existing=id?state.managedUsers.find(u=>u.id===id):null,current=Auth.currentUser();
+    if(existing&&(existing.id===current?.id||current?.role!=='super_admin'&&['super_admin','admin'].includes(existing.role))){UI.toast('This account is protected from your role.','warn');return;}
+    const roles=current?.role==='super_admin'?[
+      ['super_admin','Super Admin'],['admin','Admin'],['supervisor','Supervisor'],['deliveryman','Delivery Man'],['salesman','DSR Salesman'],['customer','Customer']
+    ]:[['supervisor','Supervisor'],['deliveryman','Delivery Man'],['salesman','DSR Salesman'],['customer','Customer']];
+    const selectedRole=existing?.role||'salesman';
+    const roleOptions=roles.map(([value,label])=>`<option value="${value}" ${value===selectedRole?'selected':''}>${label}</option>`).join('');
+    const teamRows=Data.list(KEYS.deli).map(d=>`<label class="team-check"><input type="checkbox" data-team-delivery="${d.id}" ${(existing?.supervisorDeliveryIds||[]).includes(d.id)?'checked':''}><span>${UI.escapeHtml(d.name)}</span></label>`).join('');
+    const body=`<div class="form-row"><div class="form-group"><label>Full name *</label><input id="uFullName" value="${UI.escapeHtml(existing?.fullName||'')}" required></div><div class="form-group"><label>Username *</label><input id="uUsername" value="${UI.escapeHtml(existing?.username||'')}" ${existing?'disabled':''} autocomplete="off" required></div></div>
+      <div class="form-row"><div class="form-group"><label>Role *</label><select id="uRole">${roleOptions}</select></div><div class="form-group"><label id="uProfileLabel">Linked profile</label><select id="uProfile"></select></div></div>
+      <div id="uTeamGroup" class="form-group"><label>Supervisor delivery team *</label><p class="hint">The supervisor will see these routes and all DSRs assigned to them.</p><div class="team-picker">${teamRows||'<span class="muted">Add delivery profiles first.</span>'}</div></div>
+      <div class="form-group"><label>${existing?'Reset password (optional)':'Temporary password *'}</label><input id="uPassword" type="password" minlength="12" autocomplete="new-password" placeholder="At least 12 characters"><div class="hint">${existing?'A reset password must be changed at next sign-in.':'The user will change this password at first sign-in.'}</div></div>
+      <div class="user-policy-fields"><div class="form-group"><label>Receivable editing permission</label><select id="uEditEnabled"><option value="inherit" ${existing?.editEnabled==null?'selected':''}>Use role rule</option><option value="yes" ${existing?.editEnabled===true?'selected':''}>Allow</option><option value="no" ${existing?.editEnabled===false?'selected':''}>Block</option></select></div><div class="form-group"><label>Edit window (days)</label><select id="uEditDays"><option value="-1" ${!existing||existing.editWindowDays===-1?'selected':''}>Use role rule</option><option value="0" ${existing?.editWindowDays===0?'selected':''}>Unlimited</option>${[1,3,7,14,30,60,90,180,365].map(x=>`<option value="${x}" ${existing?.editWindowDays===x?'selected':''}>${x} days</option>`).join('')}</select></div><div class="form-group"><label>Report history</label><select id="uReportDays"><option value="-1" ${!existing||existing.reportRangeDays===-1?'selected':''}>Use role rule</option><option value="0" ${existing?.reportRangeDays===0?'selected':''}>Full history</option>${[7,30,90,180,365].map(x=>`<option value="${x}" ${existing?.reportRangeDays===x?'selected':''}>Last ${x} days</option>`).join('')}</select></div></div>
+      ${existing?`<label class="toggle inline account-active"><input type="checkbox" id="uActive" ${existing.active?'checked':''}><span>Account enabled</span></label>`:''}`;
+    UI.openModal(existing?'Manage user':'Create user',body,()=>{
+      const role=$('#uRole').value,password=$('#uPassword').value,profileId=$('#uProfile').value;
+      const editChoice=$('#uEditEnabled').value;
+      const payload={fullName:Data.sanitizeName($('#uFullName').value),username:$('#uUsername').value.trim(),role,profileId,password,
+        editEnabled:editChoice==='inherit'?null:editChoice==='yes',editWindowDays:parseInt($('#uEditDays').value,10),reportRangeDays:parseInt($('#uReportDays').value,10),
+        supervisorDeliveryIds:role==='supervisor'?$$('#modalBody [data-team-delivery]').filter(x=>x.checked).map(x=>x.dataset.teamDelivery):[],active:existing?$('#uActive').checked:true};
+      if(!payload.fullName||!payload.username){UI.toast('Full name and username are required.','error');return false;}
+      if(!existing&&!password){UI.toast('Set a temporary password with at least 12 characters.','error');return false;}
+      if(password.length>0&&password.length<12){UI.toast('Password must be at least 12 characters.','error');return false;}
+      if(['salesman','deliveryman','customer'].includes(role)&&!profileId){UI.toast('Link this account to its DSR, delivery, or customer profile.','error');return false;}
+      if(role==='supervisor'&&payload.active&&!payload.supervisorDeliveryIds.length){UI.toast('Assign at least one delivery man to this active supervisor.','error');return false;}
+      Auth.saveUser(id,payload).then(result=>{UI.toast(existing?'User updated':'User created','success');if(result.user){const i=state.managedUsers.findIndex(x=>x.id===result.user.id);if(i>=0)state.managedUsers[i]=result.user;else state.managedUsers.push(result.user);}renderUserManagement();})
+        .catch(error=>UI.toast(error.message,'error'));
+      return true;
+    },undefined,existing?'Save User':'Create Login');
+    const roleSelect=$('#uRole'),profileSelect=$('#uProfile'),teamGroup=$('#uTeamGroup'),profileLabel=$('#uProfileLabel');
+    const updateRoleFields=()=>{
+      const role=roleSelect.value,items=role==='salesman'?Data.list(KEYS.sales):role==='deliveryman'?Data.list(KEYS.deli):role==='customer'?Data.list(KEYS.cust):[];
+      profileLabel.textContent=role==='salesman'?'DSR profile':role==='deliveryman'?'Delivery profile':role==='customer'?'Customer account profile':'Linked profile';
+      profileSelect.innerHTML=`<option value="">${role==='salesman'?'Select DSR…':role==='deliveryman'?'Select delivery man…':role==='customer'?'Select customer…':'Not required'}</option>`+items.map(x=>`<option value="${x.id}" ${x.id===existing?.profileId?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('');
+      profileSelect.disabled=!['salesman','deliveryman','customer'].includes(role);profileSelect.closest('.form-group').hidden=!['salesman','deliveryman','customer'].includes(role);
+      teamGroup.hidden=role!=='supervisor';
+    };
+    roleSelect.onchange=updateRoleFields;updateRoleFields();
+  };
+
+  // ---------------- Settings ----------------
+  const syncSharedConfig=patch=>{
+    Object.entries(patch).forEach(([k,v])=>Config.set(k,v));
+    render();
+    if(!Auth.can('admin'))return;
+    Auth.saveSettings({companyName:Config.get('companyName')||'Guled Credit Management',appConfig:patch})
+      .then(()=>UI.toast('Saved — applies to every signed-in device','success'))
+      .catch(error=>UI.toast(error.message,'error'));
+  };
+
+  const renderSettings=()=>{
+    const isAdmin=Auth.can('admin');
+    const canSync=isAdmin;
+    const businessSettings=$('#businessProfileSettings');if(businessSettings)businessSettings.hidden=!isAdmin;
+    const dataSettings=$('#dataManagementSettings');if(dataSettings)dataSettings.hidden=!isAdmin;
+    const presenceSettings=$('#rolePolicySettings');if(presenceSettings)presenceSettings.hidden=!isAdmin;
+    // Appearance
+    const langSel=$('#setLanguage');if(langSel){langSel.value=Config.get('uiLanguage')||'en';langSel.onchange=()=>{Config.set('uiLanguage',langSel.value);UI.toast(langSel.value==='sw'?'UI imebadilishwa kuwa Kiswahili':'UI switched to English','success');render();};}
+    const st=$('#setTheme');if(st){st.value=Config.get('theme');st.onchange=()=>{Config.set('theme',st.value);applyTheme();};}
+    const sw=$('#accentSwatches');
+    if(sw){
+      sw.innerHTML=Config.ACCENTS.map(c=>`<button class="swatch ${c===Config.get('accent')?'active':''}" style="background:${c}" data-c="${c}" title="${c}"></button>`).join('');
+      $$('.swatch',sw).forEach(b=>b.onclick=()=>{Config.set('accent',b.dataset.c);applyTheme();renderSettings();});
+    }
+    const us=$('#setUiScale'),usl=$('#uiScaleLabel');
+    if(us){us.value=String(Config.get('uiScale')||100);if(usl)usl.textContent=us.value+'%';us.oninput=()=>{Config.set('uiScale',clampInt(us.value,60,130,100));if(usl)usl.textContent=us.value+'%';applyTheme();};}
+    const dn=$('#setDensity');if(dn){dn.value=Config.get('density')||'standard';dn.onchange=()=>{Config.set('density',dn.value);applyTheme();};}
+    const tt=$('#setTouchTarget');if(tt){tt.value=Config.get('touchTarget')||'default';tt.onchange=()=>{Config.set('touchTarget',tt.value);applyTheme();};}
+    const swd=$('#setSidebarWidth'),swl=$('#sidebarWidthLabel');
+    if(swd){swd.value=String(Config.get('sidebarWidth')||270);if(swl)swl.textContent=swd.value+'px';swd.oninput=()=>{Config.set('sidebarWidth',clampInt(swd.value,200,340,270));if(swl)swl.textContent=swd.value+'px';applyTheme();};}
+    const ml=$('#setMobileLayout');if(ml){ml.value=Config.get('mobileLayout')||'auto';ml.onchange=()=>{Config.set('mobileLayout',ml.value);applyTheme();};}
+    const sr=$('#setRadius');if(sr){sr.value=Config.get('radius');sr.oninput=()=>{Config.set('radius',parseInt(sr.value));applyTheme();};}
+    const ff=$('#setFontFamily');if(ff){ff.value=Config.get('fontFamily')||'system';ff.onchange=()=>{Config.set('fontFamily',ff.value);applyTheme();};}
+    const fs=$('#setFontSize');if(fs){fs.value=String(Config.get('fontSize')||14);fs.onchange=()=>{Config.set('fontSize',parseInt(fs.value,10));applyTheme();};}
+    const td=$('#setTableDensity');if(td){td.value=Config.get('tableDensity')||'comfortable';td.onchange=()=>{Config.set('tableDensity',td.value);applyTheme();};}
+    const tf=$('#setTableFontSize');if(tf){tf.value=Config.get('tableFontSize')||13;tf.oninput=()=>{Config.set('tableFontSize',parseInt(tf.value,10));applyTheme();};}
+    const sticky=$('#setStickyTables');if(sticky){sticky.checked=Config.get('stickyTableHeaders')!==false;sticky.onchange=()=>{Config.set('stickyTableHeaders',sticky.checked);applyTheme();};}
+    const striped=$('#setStripedTables');if(striped){striped.checked=!!Config.get('stripedTables');striped.onchange=()=>{Config.set('stripedTables',striped.checked);applyTheme();};}
+    const cw=$('#setContentWidth');if(cw){cw.value=Config.get('contentWidth')||'wide';cw.onchange=()=>{Config.set('contentWidth',cw.value);applyTheme();};}
+    const rm=$('#setReduceMotion');if(rm){rm.checked=!!Config.get('reduceMotion');rm.onchange=()=>{Config.set('reduceMotion',rm.checked);applyTheme();};}
+    const rd=$('#resetDisplay');
+    if(rd)rd.onclick=()=>UX.confirmModal('Reset display settings?','Theme, accent, scale, density, touch size, sidebar width, radius, fonts, tables and mobile layout return to defaults. Business data and accounts are not changed.',()=>{['theme','accent','uiScale','density','touchTarget','sidebarWidth','mobileLayout','radius','fontFamily','fontSize','tableDensity','tableFontSize','stickyTableHeaders','stripedTables','contentWidth','reduceMotion'].forEach(k=>Config.set(k,Config.DEFAULTS[k]));applyTheme();renderSettings();UI.toast('Display settings reset','success');},{confirmLabel:'Reset display'});
+
+    // Format — shared with every signed-in device
+    const cur=$('#setCurrency');if(cur){cur.innerHTML=Config.CURRENCIES.map(c=>`<option ${c===Config.get('currency')?'selected':''}>${c}</option>`).join('');cur.disabled=!canSync;cur.onchange=()=>syncSharedConfig({currency:cur.value});}
+    const loc=$('#setLocale');if(loc){const locales=[['en-TZ','English (Tanzania)'],['sw-TZ','Kiswahili (Tanzania)'],['en-GB','English (UK)'],['en-US','English (US)']];loc.innerHTML=locales.map(([value,label])=>`<option value="${value}" ${value===Config.get('locale')?'selected':''}>${label}</option>`).join('');loc.disabled=!canSync;loc.onchange=()=>syncSharedConfig({locale:loc.value});}
+    const df=$('#setDateFormat');if(df){df.innerHTML=Config.DATE_FORMATS.map(f=>`<option ${f===Config.get('dateFormat')?'selected':''}>${UI.escapeHtml(f)}</option>`).join('');df.disabled=!canSync;df.onchange=()=>syncSharedConfig({dateFormat:df.value});}
+    const pp=$('#setPerPage');if(pp){pp.innerHTML=[10,20,25,50,100].map(n=>`<option ${n===Config.get('itemsPerPage')?'selected':''}>${n}</option>`).join('');pp.disabled=!canSync;pp.onchange=()=>syncSharedConfig({itemsPerPage:parseInt(pp.value,10)||10});}
+    const dec=$('#setDecimals');if(dec){dec.checked=Config.get('showDecimals')!==false;dec.disabled=!canSync;dec.onchange=()=>syncSharedConfig({showDecimals:dec.checked});}
+
+    // Business profile
+    const cn=$('#setCompany');if(cn){cn.value=Config.get('companyName')||'Guled Credit Management';cn.onchange=()=>{const companyName=Data.sanitizeText(cn.value)||'Guled Credit Management';Auth.saveSettings({companyName}).then(()=>{Config.set('companyName',companyName);applyTheme();render();}).catch(error=>UI.toast(error.message,'error'));};}
+    const tg=$('#setTagline'),phone=$('#setCompanyPhone'),email=$('#setCompanyEmail'),address=$('#setCompanyAddress');
+    if(tg)tg.value=Config.get('companyTagline')||'';if(phone)phone.value=Config.get('companyPhone')||'';if(email)email.value=Config.get('companyEmail')||'';if(address)address.value=Config.get('companyAddress')||'';
+    const saveCompanyProfile=()=>{const companyProfile={tagline:Data.sanitizeText(tg?.value),phone:Data.sanitizeText(phone?.value),email:Data.sanitizeText(email?.value),address:Data.sanitizeText(address?.value)};Auth.saveSettings({companyName:Config.get('companyName')||'Guled Credit Management',companyProfile}).catch(error=>UI.toast(error.message,'error'));};
+    [tg,phone,email,address].forEach(input=>{if(input)input.onchange=saveCompanyProfile;});
+    const tm=$('#setTerms');if(tm){tm.value=Config.get('termsDays');tm.disabled=!canSync;tm.onchange=()=>syncSharedConfig({termsDays:parseInt(tm.value)||0});}
+
+    // Server-side access policies for edit age and report history.
+    const policyBox=$('#rolePolicySettings');
+    if(policyBox){policyBox.hidden=!Auth.can('admin');if(!policyBox.hidden){
+      const rules=Auth.policies(),labels={super_admin:'Super Admin',admin:'Admin',supervisor:'Supervisor',deliveryman:'Delivery Man',salesman:'DSR Salesman',customer:'Customer'};
+      const pageLabels={dashboard:'Dashboard',receivables:'Receivables',customers:'Customers',salesmen:'Salesmen',deliverymen:'Delivery men',aging:'Aging analysis',payments:'Payments',statements:'Statements',audit:'Audit log',users:'User management',settings:'Settings'};
+      const draft=JSON.parse(JSON.stringify(rules));
+      const optionsFor=(value,items)=>items.map(([v,l])=>`<option value="${v}" ${String(value)===String(v)?'selected':''}>${l}</option>`).join('');
+      const policyActor=Auth.currentUser();
+      const table=$('#rolePolicyTable');if(table)table.innerHTML=`<table><thead><tr><th>Role</th><th>Pages</th><th>Can edit receivables</th><th>Edit window</th><th>Report history</th><th>Customer statements</th></tr></thead><tbody>${Object.keys(labels).map(role=>{const p=rules[role]||{editEnabled:false,editWindowDays:0,reportRangeDays:0,customerStatements:false,pages:[]},locked=policyActor?.role!=='super_admin'&&['super_admin','admin'].includes(role),disabled=locked?'disabled':'',csLocked=role==='super_admin'?'disabled':disabled;return `<tr><td>${labels[role]}</td><td><button type="button" class="btn-outline btn-sm" data-pages-role="${role}" ${disabled}>Configure (${(p.pages||[]).length})</button></td><td><select data-policy="${role}" data-field="editEnabled" ${disabled}>${optionsFor(p.editEnabled?1:0,[[1,'Allowed'],[0,'Blocked']])}</select></td><td><select data-policy="${role}" data-field="editWindowDays" ${disabled}>${optionsFor(p.editWindowDays,[[0,'Unlimited'],[1,'1 day'],[3,'3 days'],[7,'7 days'],[14,'14 days'],[30,'30 days'],[60,'60 days'],[90,'90 days'],[180,'180 days'],[365,'365 days']])}</select></td><td><select data-policy="${role}" data-field="reportRangeDays" ${disabled}>${optionsFor(p.reportRangeDays,[[0,'Full history'],[7,'Last 7 days'],[30,'Last 30 days'],[90,'Last 3 months'],[180,'Last 6 months'],[365,'Last year']])}</select></td><td><select data-policy="${role}" data-field="customerStatements" ${csLocked}>${optionsFor(p.customerStatements!==false?1:0,[[1,'Allowed'],[0,'Blocked']])}</select></td></tr>`;}).join('')}</tbody></table>`;
+      $$('[data-pages-role]').filter(button=>!button.disabled).forEach(button=>button.onclick=()=>{const role=button.dataset.pagesRole,currentPages=draft[role]?.pages||[];const body=`<p class="hint">Choose which pages appear for the ${labels[role]} role. Server role and record permissions still apply.</p><div class="page-access-picker">${Object.entries(pageLabels).map(([key,label])=>{const required=role==='super_admin'&&['settings','users'].includes(key);return `<label class="team-check"><input type="checkbox" data-role-page="${key}" ${currentPages.includes(key)?'checked':''} ${required?'disabled':''}><span>${label}${required?' · required':''}</span></label>`;}).join('')}</div>`;UI.openModal(`Pages for ${labels[role]}`,body,()=>{draft[role]=draft[role]||{};draft[role].pages=$$('#modalBody [data-role-page]').filter(x=>x.checked||x.disabled).map(x=>x.dataset.rolePage);button.textContent=`Configure (${draft[role].pages.length})`;return true;},undefined,'Save Pages');});
+      const save=$('#saveRolePolicies');if(save)save.onclick=()=>{const next=JSON.parse(JSON.stringify(draft));$$('#rolePolicyTable [data-policy]').forEach(input=>{const role=input.dataset.policy,field=input.dataset.field;next[role]=next[role]||{};next[role][field]=field==='editEnabled'||field==='customerStatements'?input.value==='1':parseInt(input.value,10);});Auth.saveSettings({companyName:Config.get('companyName')||'Guled Credit Management',rolePolicies:next}).then(async()=>{const status=$('#rolePolicyStatus');if(status)status.textContent='Saved and applied.';await Auth.checkSession();UI.toast('Role policies saved','success');}).catch(error=>UI.toast(error.message,'error'));};
+    }}
+
+    // Option lists
+    renderOptionLists(canSync);
+
+    // Data management
+    const b1=$('#dataBackup');if(b1)b1.onclick=async()=>{try{const backup=await Auth.downloadBackup();download('guled_credit_management_backup_'+Data.today()+'.json',JSON.stringify(backup,null,2),'application/json');UI.toast('Backup downloaded','success');}catch(error){UI.toast(error.message,'error');}};
+    const r1=$('#dataRestore');const rf=$('#dataRestoreFile');
+    if(r1&&rf){r1.onclick=()=>rf.click();rf.onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=ev=>{try{const obj=JSON.parse(ev.target.result);UX.confirmModal('Restore this backup?','Restoring replaces the included business record lists. A copy of current business records will download first. User accounts and supervisor teams are managed separately.',()=>{(async()=>{try{const current=await Auth.downloadBackup();download('gcm_before_restore_'+Data.today()+'.json',JSON.stringify(current,null,2),'application/json');const result=await Auth.restoreBackup(obj);await Data.refreshServerData();UI.toast('Restored '+result.count+' records','success');render();}catch(error){UI.toast(error.message,'error');}})();},{confirmLabel:'Back up & restore',danger:false});}catch(err){UI.toast('Invalid JSON: '+err.message,'error');}};rd.readAsText(f);rf.value='';};}
+    const lc=$('#dataLoadCredits');if(lc)lc.onclick=()=>UX.confirmModal('Load Opening Sheet Snapshot','This replaces the current server receivables, customers, salesmen and delivery men with the bundled Google Sheet snapshot and clears payment history. User accounts and supervisor teams remain. A copy of current business records will download first. The snapshot does not sync later sheet changes.',()=>{(async()=>{try{const current=await Auth.downloadBackup();download('gcm_before_sheet_reload_'+Data.today()+'.json',JSON.stringify(current,null,2),'application/json');const result=await Auth.serverSeedReload();await Data.refreshServerData();UI.toast(`Loaded ${result.receivables} receivables and ${result.customers} customers`,'success');render();}catch(error){UI.toast(error.message,'error');}})();},{confirmLabel:'Back up & load'});
+    const ex=$('#dataExportAll');if(ex)ex.onclick=()=>{['rcv','cust','sales','deli','assign','pay','audit'].forEach(k=>{const csv=Data.exportCSV(KEYS[k]);if(csv)download('guled_'+k+'.csv',csv,'text/csv');});UI.toast('Exported all CSV files','success');};
+    const tpl=$('#dataTemplate');if(tpl)tpl.onclick=downloadImportTemplate;
+    const mst=$('#dataMasterTemplate');if(mst)mst.onclick=downloadMasterTemplate;
+    const impX=$('#dataImportExcel');if(impX)impX.onclick=()=>{const f=$('#rcvImportXlsx');if(f){f.value='';f.click();}};
+    const demo=$('#dataDemo');if(demo)demo.onclick=()=>UX.confirmModal('Load demo data?','This clears all business records (customers, routes, invoices, payments, shortages) and loads a demo dataset: 15 customers, 4 DSRs, 3 routes and 15 invoices with collections, returns, shortages and delivery events. User accounts stay.',()=>{(async()=>{
+      try{
+        const current=await Auth.downloadBackup();download('gcm_before_demo_'+Data.today()+'.json',JSON.stringify(current,null,2),'application/json');
+        const report=await Auth.request('/api/seed-demo',{method:'POST',body:'{}'});
+        await Data.refreshServerData();
+        UI.toast(`Demo loaded: ${report.totals?.created||0} records`,'success');
+        render();
+      }catch(error){UI.toast(error.message,'error');}
+    })();},{confirmLabel:'Back up & load demo'});
+    const cl=$('#dataClear');if(cl)cl.onclick=()=>UX.confirmModal('Clear All Business Records','This permanently deletes receivables, customers, routes, assignments and payment history. User logins remain. A copy of current business records will download first.',()=>{(async()=>{try{const current=await Auth.downloadBackup();download('gcm_before_clear_'+Data.today()+'.json',JSON.stringify(current,null,2),'application/json');await Auth.clearData();await Data.refreshServerData();UI.toast('Business records cleared','success');render();}catch(error){UI.toast(error.message,'error');}})();},{confirmLabel:'Back up & clear'});
+
+    // System stats
+    const a=Data.aggregate();
+    const sys=$('#sysDataStats');
+    if(sys)sys.innerHTML=`<div class="stat-grid"><div><b>${a.counts.rcv}</b><span>Receivables</span></div><div><b>${a.counts.cust}</b><span>Customers</span></div><div><b>${a.counts.sales}</b><span>Salesmen</span></div><div><b>${a.counts.deli}</b><span>Delivery Men</span></div><div><b>${a.counts.pay}</b><span>Payments</span></div></div>`;
+    const health=customerHealth(),healthBox=$('#settingsDataHealth');
+    if(healthBox)healthBox.innerHTML=`<div class="health-stats"><span><b>${health.missingNames}</b> unnamed customer rows</span><span><b>${health.brokenLinks}</b> missing customer links</span><span><b>${health.unassignedSalesmen}</b> receivables without a DSR</span><span><b>${health.duplicateSuggestions}</b> spelling suggestions</span></div><div class="desc storage-note">Server database connected. Data shown here is limited to your account role.</div>`;
+  };
+
+  const renderOptionLists=(canSync)=>{
+    const wrap=$('#optionLists');if(!wrap)return;
+    const defs=[{key:'paymentMethods',label:'Payment Methods'},{key:'customerGroups',label:'Customer Groups'},{key:'vehicleTypes',label:'Vehicle Types'},{key:'regions',label:'Regions'},{key:'shortageReasons',label:'Shortage Reasons'},{key:'agingBuckets',label:'Aging Buckets (days)',numeric:true}];
+    wrap.innerHTML=defs.map(d=>{
+      const values=Config.getList(d.key);
+      const chips=values.map(v=>`<span class="chip">${UI.escapeHtml(String(v))}${canSync?`<button class="chip-x" data-key="${d.key}" data-val="${UI.escapeHtml(String(v))}">&times;</button>`:''}</span>`).join('');
+      return `<div class="settings-row col"><div class="ol-label">${d.label}</div><div class="chips">${chips}${canSync?`<span class="chip-add"><input type="${d.numeric?'number':'text'}" ${d.numeric?'min="1" max="365"':''} placeholder="${d.numeric?'Days…':'Add new…'}" data-add="${d.key}" data-numeric="${d.numeric?'1':''}"><button class="chip-add-btn" data-key="${d.key}" data-numeric="${d.numeric?'1':''}">+</button></span>`:''}</div></div>`;
+    }).join('');
+    const addValue=(key,raw,numeric)=>{
+      if(numeric){
+        const days=parseInt(raw,10);
+        if(!Number.isFinite(days)||days<1||days>365){UI.toast('Aging buckets are day counts from 1 to 365.','error');return;}
+        const list=Config.getList(key).map(x=>parseInt(x,10)||0);
+        if(list.includes(days)){UI.toast(days+' days is already a bucket.','info');return;}
+        syncSharedConfig({[key]:[...list,days].sort((a,b)=>a-b)});
+      }else{
+        const text=Data.sanitizeText(raw);
+        if(!text)return;
+        syncSharedConfig({[key]:Config.addToList(key,text)});
+      }
+    };
+    if(canSync){
+      $$('.chip-x',wrap).forEach(b=>b.onclick=()=>{
+        const key=b.dataset.key;
+        if(key==='agingBuckets')syncSharedConfig({[key]:Config.getList(key).map(x=>parseInt(x,10)||0).filter(x=>String(x)!==b.dataset.val)});
+        else syncSharedConfig({[key]:Config.removeFromList(key,b.dataset.val)});
+      });
+      $$('.chip-add-btn',wrap).forEach(b=>b.onclick=()=>{const inp=b.previousElementSibling;if(inp.value.trim()||inp.value!=='')addValue(b.dataset.key,inp.value,b.dataset.numeric==='1');});
+      $$('input[data-add]',wrap).forEach(inp=>inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();if(inp.value.trim()){addValue(inp.dataset.add,inp.value,inp.dataset.numeric==='1');}}}));
+    }
+  };
+
+  const download=(name,content,type)=>{
+    const blob=new Blob([content],{type:type||'text/plain'});const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+
+  const openGlobalSearch=()=>{
+    const currentModal=$('#modal');
+    if(currentModal?.open){const currentSearch=$('#globalSearchInput');if(currentSearch)currentSearch.focus();return;}
+    const body='<div class="global-search"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="globalSearchInput" type="search" placeholder="Customer, invoice, phone, DSR…" autocomplete="off"></div><div id="globalSearchResults" class="global-search-results"><div class="search-empty">Start typing to search customers, receivables and routes.</div></div></div>';
+    UI.openModal('Search all records',body,()=>true,'Close','Open',{hideSave:true});
+    const input=$('#globalSearchInput'),results=$('#globalSearchResults');if(!input||!results)return;
+    const findResults=()=>{
+      const q=input.value.trim().toLowerCase();
+      if(q.length<2){results.innerHTML='<div class="search-empty">Type at least 2 characters to search.</div>';return;}
+      const customers=Data.list(KEYS.cust),sales=Data.list(KEYS.sales),deliveries=Data.list(KEYS.deli),receivables=Data.list(KEYS.rcv);
+      const rows=[];
+      customers.forEach(c=>{if(`${c.name} ${(c.aliases||[]).join(' ')} ${c.phone||''} ${c.email||''} ${c.city||''}`.toLowerCase().includes(q))rows.push({kind:'customer',id:c.id,title:c.name,detail:[c.phone,c.city].filter(Boolean).join(' · ')||'Customer'});});
+      receivables.forEach(r=>{const c=customers.find(x=>x.id===r.customerId),s=sales.find(x=>x.id===r.salesmanId);if(`${r.invoice} ${r.reference||''} ${r.notes||''} ${c?.name||''} ${(c?.aliases||[]).join(' ')} ${s?.name||''}`.toLowerCase().includes(q))rows.push({kind:'receivable',id:r.id,title:r.invoice,detail:`${c?.name||'Unknown Customer'} · ${UI.formatMoney(r.balance)} due`});});
+      sales.forEach(s=>{if(`${s.name} ${s.phone||''} ${s.region||''}`.toLowerCase().includes(q))rows.push({kind:'salesman',id:s.id,title:s.name,detail:'Salesman'});});
+      deliveries.forEach(d=>{if(`${d.name} ${d.phone||''} ${d.zone||''}`.toLowerCase().includes(q))rows.push({kind:'delivery',id:d.id,title:d.name,detail:'Delivery man'});});
+      (Data.list(KEYS.short)||[]).forEach(sh=>{if(`${sh.workerName||''} ${sh.invoice||''} ${sh.notes||''} ${sh.status||''}`.toLowerCase().includes(q))rows.push({kind:'shortage',id:sh.id,title:(sh.workerName||'Worker')+' — '+UI.formatMoney(sh.amount),detail:'Shortage · '+(sh.invoice||'company float')+' · '+(sh.status||'open')});});
+      const shown=rows.slice(0,12);
+      results.innerHTML=shown.length?shown.map(r=>`<button class="search-result" data-search-kind="${r.kind}" data-search-id="${r.id}"><span class="search-result-type">${r.kind==='receivable'?'INV':r.kind==='delivery'?'ROUTE':r.kind==='shortage'?'SHORT':r.kind.toUpperCase()}</span><span class="search-result-copy"><strong>${UI.escapeHtml(r.title)}</strong><small>${UI.escapeHtml(r.detail)}</small></span><span class="search-arrow">↗</span></button>`).join(''):'<div class="search-empty">No matching records.</div>';
+      $$('.search-result',results).forEach(button=>button.onclick=()=>{
+        const kind=button.dataset.searchKind,id=button.dataset.searchId;
+        UI.closeModal();
+        if(kind==='shortage'){go('payments');return;}
+        if(kind==='receivable'){const record=findById(KEYS.rcv,id);go('receivables');if(record){if(Auth.can('editReceivable'))openReceivableForm(id);else viewReceivable(id);}return;}
+        const entity=kind==='customer'?findById(KEYS.cust,id):kind==='salesman'?findById(KEYS.sales,id):findById(KEYS.deli,id);
+        const page=kind==='customer'?'customers':kind==='salesman'?'salesmen':'deliverymen';
+        go(page);
+        const field=kind==='customer'?'#custSearch':kind==='salesman'?'#salesSearch':'#deliSearch';
+        if(entity){$(field).value=entity.name;if(kind==='customer')state.customerFilter='all';if(kind==='customer')renderCustomers();else if(kind==='salesman')renderSalesmen();else renderDeliveryMen();}
+      });
+    };
+    input.oninput=UX.debounce(findResults,100);
+    requestAnimationFrame(()=>input.focus());
+  };
+
+  // ---------------- Import ----------------
+  const importReceivables=(text)=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can import receivables.','warn');return;}
+    const res=Data.importCSV(text);
+    if(!res.ok){UI.toast(res.error||'Import failed','error');return;}
+    const findOrCreate=(key,name,extra)=>{
+      if(!name)return '';
+      let item=Data.list(key).find(x=>x.name.toLowerCase()===name.toLowerCase()||(x.aliases||[]).some(alias=>String(alias).toLowerCase()===name.toLowerCase()));
+      if(item)return item.id;
+      const base={id:Data.uid(),name,phone:'',active:true,created:Data.today()};
+      item=Data.upsert(key,{...base,...(extra||{})});
+      return item.id;
+    };
+    let imported=0,skipped=0;
+    res.rows.forEach(row=>{
+      const get=(...keys)=>{for(const k of keys){if(row[k]!=null&&row[k]!=='')return row[k];}return '';};
+      const customerText=Data.cleanName(get('Customer','customer','Name','name','JINA LA MTEJA'));
+      const cName=missingCustomerName(customerText)?'':customerText;
+      const sName=Data.sanitizeName(get('Salesman','salesman','DSR NAME','DSR'));
+      const dName=Data.sanitizeName(get('Delivery Man','deliveryManId','DELIVERY NAME','Delivery'));
+      if(!cName||!sName||!dName){skipped++;return;}
+      const existingSales=Data.list(KEYS.sales).find(x=>x.name.toLowerCase()===sName.toLowerCase());
+      const existingDelivery=Data.list(KEYS.deli).find(x=>x.name.toLowerCase()===dName.toLowerCase());
+      if(!existingSales||!existingDelivery||!Data.list(KEYS.assign).some(a=>a.salesmanId===existingSales.id&&a.deliveryManId===existingDelivery.id)){skipped++;return;}
+      const amt=Data.num(get('Amount','amount','Amount Owed','amount owed','DENI','Debt'));
+      const paid=Data.num(get('Paid','paid','MALIPO'));
+      const sourceBalance=get('Balance','balance','BALANCE');
+      if(!amt&&!paid&&!Data.num(sourceBalance)){skipped++;return;}
+      const customerId=findOrCreate(KEYS.cust,cName,{group:'Retail',creditLimit:0,termsDays:30,owes:0,status:'active',email:'',address:'',city:''});
+      const salesmanId=existingSales.id;
+      const deliveryManId=existingDelivery.id;
+      const due=get('Due Date','dueDate');
+      const sourceDate=get('Source Date','sourceDate','TAREHE');
+      const created=get('Date','Created','Opening Date','created')||Data.today();
+      const rec=Data.normalizeRecord({id:Data.uid(),invoice:get('Invoice','invoice'),customerId,salesmanId,deliveryManId,amount:amt,paid,balance:sourceBalance!==''?Data.num(sourceBalance):amt-paid,dueDate:due,sourceDate,created,reference:get('Reference','reference'),notes:get('Notes','notes'),isOpeningBalance:/^(true|1|yes)$/i.test(get('Opening Balance','openingBalance'))},Data.today());
+      Data.upsert(KEYS.rcv,rec);imported++;
+    });
+    Data.audit('import','receivables',String(imported),'Imported '+imported+' rows from CSV');
+    UI.toast('Imported '+imported+' receivables'+(skipped?' · skipped '+skipped+' unnamed or unassigned rows':''),skipped?'warn':'success');render();
+  };
+
+  const downloadImportTemplate=()=>{
+    const a=document.createElement('a');
+    a.href='assets/guled_initial_data_template.xlsx';a.download='guled_initial_data_template.xlsx';
+    document.body.appendChild(a);a.click();a.remove();
+    UI.toast('Template downloaded. Fill the five data sheets, keep the grey headers.','success');
+  };
+
+  const downloadMasterTemplate=()=>{
+    const a=document.createElement('a');
+    a.href='assets/guled_master_data_template.xlsx';a.download='guled_master_data_template.xlsx';
+    document.body.appendChild(a);a.click();a.remove();
+    UI.toast('Master data template downloaded. Routes, DSRs and supervisors included.','success');
+  };
+
+  const showImportReport=report=>{
+    const totals=report.totals||{created:0,updated:0,skipped:0};
+    const sheetRows=Object.entries(report.sheets||{}).filter(([,s])=>s.created||s.updated||s.skipped);
+    const body=`<div class="import-report">
+      <div class="import-report-totals"><div class="ir-chip success"><b>${totals.created}</b><span>created</span></div><div class="ir-chip info"><b>${totals.updated}</b><span>updated</span></div>${totals.skipped?`<div class="ir-chip danger"><b>${totals.skipped}</b><span>skipped</span></div>`:''}</div>
+      ${sheetRows.length?`<div class="table-wrap"><table><thead><tr><th>Sheet</th><th>Created</th><th>Updated</th><th>Skipped</th></tr></thead><tbody>${sheetRows.map(([name,s])=>`<tr><td>${UI.escapeHtml(name)}</td><td>${s.created}</td><td>${s.updated}</td><td class="${s.skipped?'danger-text':''}">${s.skipped}</td></tr>`).join('')}</tbody></table></div>`:'<p class="hint">No data rows were found. Open the workbook, fill the sheets and keep the header rows.</p>'}
+      ${(report.skipped||[]).length?`<div class="import-skips"><strong>Why rows were skipped</strong>${report.skipped.slice(0,20).map(s=>`<div class="skip-row"><span>${UI.escapeHtml(s.sheet)} · row ${s.row}</span><small>${UI.escapeHtml(s.reason)}</small></div>`).join('')}${report.skipped.length>20?`<div class="hint">+ ${report.skipped.length-20} more skipped rows.</div>`:''}</div>`:''}
+    </div>`;
+    UI.openModal('Import report',body,()=>true,'Close','',{hideSave:true});
+  };
+
+  const runExcelImport=async file=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can import starter data.','warn');return;}
+    if(file.size>6*1024*1024){UI.toast('The workbook is larger than 6 MB. Remove unused sheets or split the data.','error');return;}
+    UX.loading(true,'Reading '+file.name+'…');
+    try{
+      const contentBase64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]||'');r.onerror=()=>reject(new Error('The file could not be read. Try saving it again from Excel.'));r.readAsDataURL(file);});
+      UX.loading(true,'Checking and importing rows…');
+      const report=await Auth.request('/api/import',{method:'POST',body:JSON.stringify({filename:file.name,contentBase64})});
+      await Data.refreshServerData();
+      UX.loading(false);
+      showImportReport(report);
+      render();
+    }catch(error){UX.loading(false);UI.toast(error.message,'error');}
+  };
+
+  const openImportDialog=()=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can import data.','warn');return;}
+    const body=`<div class="import-options">
+      <button type="button" class="import-option" id="importExcelOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h2v2H8zM8 17h2v2H8zM12 13h2v2h-2zM12 17h2v2h-2z"/></svg></span><span class="import-option-copy"><strong>Excel workbook (.xlsx)</strong><small>All starter data in one file.</small></span></button>
+      <button type="button" class="import-option" id="importCsvOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="import-option-copy"><strong>Receivables CSV</strong><small>Add rows to existing salesmen, routes and customers.</small></span></button>
+      <button type="button" class="import-option" id="importTemplateOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="import-option-copy"><strong>Download the Excel template</strong><small>Blank workbook with instructions.</small></span></button>
+      <button type="button" class="import-option" id="importMasterOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-7m7 5h-7m7 5h-7M5 5l3 3-3 3"/><path d="M5 17h3v-3"/></svg></span><span class="import-option-copy"><strong>Download the Master Data template</strong><small>Customers with routes, DSRs, delivery men and supervisor logins.</small></span></button>
+    </div><p class="hint">Rows are validated; skipped rows show the reason.</p>`;
+    UI.openModal('Import data',body,()=>true,'Close','',{hideSave:true});
+    const excelBtn=$('#importExcelOption');if(excelBtn)excelBtn.onclick=()=>{const f=$('#rcvImportXlsx');if(f){f.value='';f.click();}};
+    const csvBtn=$('#importCsvOption');if(csvBtn)csvBtn.onclick=()=>{const f=$('#rcvImportFile');if(f){f.value='';f.click();}};
+    const tplBtn=$('#importTemplateOption');if(tplBtn)tplBtn.onclick=()=>{UI.closeModal();downloadImportTemplate();};
+    const mstBtn=$('#importMasterOption');if(mstBtn)mstBtn.onclick=()=>{UI.closeModal();downloadMasterTemplate();};
+  };
+
+  // ---------------- Bind ----------------
+  const bind=()=>{
+    $$('.nav-item').forEach(n=>n.onclick=e=>{e.preventDefault();go(n.dataset.view);UI.setSidebarOpen(false);});
+    const menu=$('#menuBtn');if(menu)menu.onclick=()=>UI.setSidebarOpen(!$('#sidebar').classList.contains('open'));
+    const ov=$('#overlay');if(ov)ov.onclick=()=>UI.setSidebarOpen(false);
+    const tb=$('#themeBtn');if(tb)tb.onclick=()=>{const t=Config.get('theme');Config.set('theme',t==='light'?'dark':t==='dark'?'system':'light');applyTheme();UI.toast('Theme: '+Config.get('theme'));};
+    const nt=$('#notifyBtn');if(nt)nt.onclick=()=>{const a=Data.aggregate();if(a.overdue){UI.toast(a.overdue+' overdue invoice'+(a.overdue===1?'':'s')+' — '+UI.formatMoney(a.overdueAmount),'warn');if(Auth.canPage('receivables')){go('receivables');const f=$('#rcvFilterStatus');if(f)f.value='overdue';renderReceivables();}else go('statements');}else if(Data.list(KEYS.audit).some(x=>x.severity==='alert'))go('audit');else UI.toast('No overdue invoices','success');};
+    const sb=$('#searchBtn');if(sb)sb.onclick=openGlobalSearch;
+    const ab=$('#addBtn');if(ab)ab.onclick=()=>{if(state.page==='receivables')openReceivableForm();else if(state.page==='customers')openCustomerForm();else if(state.page==='salesmen')openSalesmanForm();else if(state.page==='deliverymen')openDeliveryForm();};
+
+    const on=(sel,ev,fn)=>{const el=$(sel);if(el)el[ev]=fn;};
+    on('#rcvSearch','oninput',UX.debounce(()=>{state.pages.receivables=1;state.selected.clear();renderReceivables();},250));
+    on('#rcvFilterStatus','onchange',()=>{state.pages.receivables=1;state.selected.clear();renderReceivables();});
+    on('#rcvFilterDeli','onchange',()=>{state.pages.receivables=1;state.selected.clear();renderReceivables();});
+    on('#rcvFilterSalesman','onchange',()=>{state.pages.receivables=1;state.selected.clear();renderReceivables();});
+    on('#rcvSort','onchange',()=>{state.rcvSort=$('#rcvSort').value;state.pages.receivables=1;state.selected.clear();renderReceivables();});
+    on('#rcvClearFilters','onclick',clearReceivableFilters);
+    on('#rcvBulk','onclick',toggleBulk);
+    on('#bulkSelectAll','onclick',selectAllPage);
+    on('#bulkClear','onclick',clearSelection);
+    on('#bulkDelete','onclick',bulkDelete);
+    on('#rcvAdd','onclick',()=>openReceivableForm());
+    on('#rcvExport','onclick',()=>{
+      const arr=Data.list(KEYS.rcv),cust=Data.list(KEYS.cust),sales=Data.list(KEYS.sales),deli=Data.list(KEYS.deli);
+      const{filtered}=receivableData(arr,cust,sales,deli);
+      if(!filtered.length){UI.toast('No receivables to export','warn');return;}
+      download('receivables_'+Data.today()+'.csv',Data.exportCSV(KEYS.rcv,filtered),'text/csv');
+      UI.toast('Exported '+filtered.length+' receivable'+(filtered.length===1?'':'s'),'success');
+    });
+    on('#rcvImport','onclick',openImportDialog);
+    on('#rcvImportXlsx','onchange',e=>{const f=e.target.files[0];e.target.value='';if(f)runExcelImport(f);});
+    on('#rcvImportFile','onchange',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=ev=>importReceivables(ev.target.result);rd.readAsText(f);e.target.value='';});
+
+    on('#custSearch','oninput',UX.debounce(()=>{state.pages.customers=1;renderCustomers();},250));
+    on('#custAdd','onclick',()=>openCustomerForm());
+    on('#custExport','onclick',()=>download('customers_'+Data.today()+'.csv',Data.exportCSV(KEYS.cust),'text/csv'));
+    on('#salesSearch','oninput',UX.debounce(()=>{state.pages.salesmen=1;renderSalesmen();},250));
+    on('#salesAdd','onclick',()=>openSalesmanForm());
+    on('#deliSearch','oninput',UX.debounce(()=>{state.pages.deliverymen=1;renderDeliveryMen();},250));
+    on('#deliAdd','onclick',()=>openDeliveryForm());
+    on('#userAdd','onclick',()=>openUserForm());
+    on('#usersRefresh','onclick',()=>renderUserManagement(true));
+    on('#userSearch','oninput',UX.debounce(()=>renderUserManagement(false),200));
+    on('#userRoleFilter','onchange',()=>renderUserManagement(false));
+    on('#userStatusFilter','onchange',()=>renderUserManagement(false));
+    on('#agingRange','onchange',renderAging);
+    on('#agingExport','onclick',()=>{const rows=state.agingDetail||[];if(!rows.length){UI.toast('No outstanding balances to export.','info');return;}const cols=['invoice','customer','salesman','balance','bucket','dueDate','status'];const csv=[cols.join(','),...rows.map(row=>cols.map(key=>{const value=String(row[key]??'');return /[",\n]/.test(value)?'"'+value.replace(/"/g,'""')+'"':value;}).join(','))].join('\n');download('aging_'+Data.today()+'.csv',csv,'text/csv');});
+    on('#paySearch','oninput',UX.debounce(renderPayments,250));
+    on('#payAdd','onclick',()=>collectPayment());
+    on('#shortAdd','onclick',openShortageForm);
+    on('#shortExport','onclick',()=>{const rows=Data.list(KEYS.short)||[];if(!rows.length){UI.toast('No shortages recorded yet.','info');return;}download('shortages_'+Data.today()+'.csv',Data.exportCSV(KEYS.short),'text/csv');});
+    on('#payExport','onclick',()=>download('payments_'+Data.today()+'.csv',Data.exportCSV(KEYS.pay),'text/csv'));
+    on('#auditSearch','oninput',UX.debounce(renderAudit,250));
+    on('#auditExport','onclick',()=>download('audit_'+Data.today()+'.csv',Data.exportCSV(KEYS.audit),'text/csv'));
+    on('#statementType','onchange',()=>{state.statementProfileId='';renderStatements();});
+    on('#statementProfile','onchange',()=>{state.statementProfileId=$('#statementProfile').value;renderStatements();});
+    on('#statementRange','onchange',renderStatements);
+    on('#statementExport','onclick',exportStatement);
+    on('#statementPrint','onclick',()=>{const view=state.statementView;if(!view||!view.rows.length){UI.toast('There is no statement activity to print.','info');return;}Data.audit('print','statement',state.statementProfileId||'',`Printed ${view.type} statement`);UX.printStatement(view);});
+    on('#viewAllReceivables','onclick',()=>go('receivables'));
+    $$('#dashRange .range-chip').forEach(chip=>chip.onclick=()=>{state.dashRange=chip.dataset.range;state.dashAnimated=false;$$('#dashRange .range-chip').forEach(c=>c.classList.toggle('active',c===chip));renderDashboard();});
+    $$('.mobile-nav-item[data-view]').forEach(n=>n.onclick=()=>go(n.dataset.view));
+    try{window.applyI18n&&window.applyI18n();}catch(e){}
+    setInterval(()=>{if(state.page==='users'&&Auth.can('manageUsers')&&!$('#modal')?.open&&!document.body.classList.contains('auth-locked'))renderUserManagement(true);},30000);
+    const mobileMore=$('#mobileMore');if(mobileMore)mobileMore.onclick=()=>UI.setSidebarOpen(true);
+    let gestureStart=null;
+    document.addEventListener('touchstart',e=>{
+      if(e.touches.length!==1)return;
+      const t=e.touches[0],drawer=e.target.closest('#sidebar');
+      gestureStart={x:t.clientX,y:t.clientY,inDrawer:!!drawer,drawerOpen:$('#sidebar').classList.contains('open')};
+    },{passive:true});
+    document.addEventListener('touchend',e=>{
+      if(!gestureStart||!e.changedTouches.length)return;
+      const t=e.changedTouches[0],dx=t.clientX-gestureStart.x,dy=t.clientY-gestureStart.y;
+      if(Math.abs(dx)>72&&Math.abs(dx)>Math.abs(dy)*1.3){
+        if(!gestureStart.drawerOpen&&gestureStart.x<24&&dx>0)UI.setSidebarOpen(true);
+        else if(gestureStart.drawerOpen&&gestureStart.inDrawer&&dx<0)UI.setSidebarOpen(false);
+      }
+      gestureStart=null;
+    },{passive:true});
+
+    // Keyboard shortcuts
+    document.addEventListener('keydown',(e)=>{
+      const tag=(e.target.tagName||'').toUpperCase();
+      const typing=['INPUT','TEXTAREA','SELECT'].includes(tag);
+      if(e.key==='Escape'){UI.closeModal();if(state.bulk)toggleBulk();return;}
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openGlobalSearch();return;}
+      if((e.ctrlKey||e.metaKey)&&e.key==='n'){if($('#modal')?.open)return;e.preventDefault();const ab2=$('#addBtn');if(ab2&&ab2.style.display!=='none')ab2.click();}
+      if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();const m=$('#modal');if(m&&m.open)$('#modalSave').click();}
+      if(e.key==='/'&&!typing){e.preventDefault();const map={receivables:'#rcvSearch',customers:'#custSearch',salesmen:'#salesSearch',deliverymen:'#deliSearch',payments:'#paySearch',audit:'#auditSearch'};const el=$(map[state.page]);if(el)el.focus();}
+    });
+  };
+
+  const start=()=>{
+    try{Config.load();}catch(e){console.error(e);}
+    try{Data.init();}catch(e){console.error(e);}
+    try{bind();}catch(e){UI.toast('Init error: '+e.message,'error');}
+    try{render();}catch(e){UI.toast('Render error: '+e.message,'error');console.error(e);}
+    if(Data.serverMode)Data.audit('view','page','dashboard','Opened the Dashboard page');
+    window.addEventListener('resize',UX.debounce(()=>{if(['dashboard','aging'].includes(state.page))render();},250));
+  };
+
+  const clearSessionData=()=>{
+    state.page='dashboard';state.bulk=false;state.selected.clear();state.rcvFilterKey=null;state.statementView=null;state.dashRange='all';state.dashAnimated=false;state.managedUsers=[];
+    duplicateCacheKey='';duplicateCache=[];state.customerFilter='all';state.showAllMatches=false;
+    ['dashAlert','dashDataHealth','recentTable','topCustomers','rcvTable','customerQuality','custTable','duplicateReview','salesTable','deliTable','agingTable','payTable','auditTable','auditAlertSummary','statementSummary','statementTable','usersTable','settingsDataHealth','sysDataStats','modalBody'].forEach(id=>{const el=$('#'+id);if(el)el.replaceChildren();});
+    ['kpiTotal','kpiTotalMeta','kpiCollected','kpiCollectedMeta','kpiOutstanding','kpiOutstandingMeta','kpiOverdue','kpiOverdueMeta','kpiRate','kpiRateMeta','kpiDeli','kpiDeliMeta','sessionUser','chipCompany','chipTheme'].forEach(id=>{const el=$('#'+id);if(el)el.textContent='';});
+    document.querySelectorAll('canvas').forEach(canvas=>{const context=canvas.getContext('2d');if(context)context.clearRect(0,0,canvas.width,canvas.height);});
+    document.querySelectorAll('input[type="search"]').forEach(input=>{input.value='';});
+    ['rcvFilterStatus','rcvFilterDeli','rcvFilterSalesman'].forEach(id=>{const select=$('#'+id);if(select)select.value='';});
+    state.rcvSort='newest';const rcvSort=$('#rcvSort');if(rcvSort)rcvSort.value='newest';
+  };
+
+  window.addEventListener('error',(ev)=>{try{UI.toast('Error: '+(ev.message||'unknown'),'error');}catch(e){}});
+
+  const api={
+    start,go,render,clearSessionData,
+    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,
+    editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
+    editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,
+    resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
+    openShortageForm,setShortageStatus,
+    toggleSelect,selectAllPage,clearSelection,bulkDelete,toggleBulk
+  };
+  window.App=api;
+  return api;
+})();

@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f172a">
+<title>Guled Credit Management</title>
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="src/css/style.css">
+</head>
+<body class="auth-locked">
+<noscript><div class="banner error" style="position:fixed;top:0;left:0;right:0;background:var(--danger);color:#fff;padding:16px;text-align:center;font-size:16px;z-index:9999;"><b>JavaScript is disabled.</b> Enable it in your browser settings, then refresh.</div></noscript>
+
+<section class="auth-screen" id="authScreen" aria-label="Sign in">
+  <div class="auth-card">
+    <div class="auth-brand"><div class="brand-mark"><svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="8" fill="#fff" opacity="0.2"/><path d="M10 10h12v12H10z" stroke="#fff" stroke-width="2.5"/><circle cx="22" cy="10" r="2" fill="#fff"/></svg></div><div><strong id="authBrandName">Guled Credit Management</strong><span>Secure team workspace</span></div></div>
+    <h1 id="authTitle">Sign in</h1>
+    <p id="authDescription" class="auth-description">Use the account created for your role.</p>
+    <div id="authNotice" class="auth-notice" role="status" aria-live="polite" hidden></div>
+    <form id="loginForm" autocomplete="on">
+      <label class="auth-field"><span>Username</span><input id="loginUsername" name="username" autocomplete="username" required autofocus></label>
+      <label class="auth-field"><span>Password</span><input id="loginPassword" name="password" type="password" autocomplete="current-password" required></label>
+      <button class="btn-primary auth-submit" type="submit">Sign in</button>
+    </form>
+    <form id="passwordChangeForm" autocomplete="off" hidden>
+      <label class="auth-field"><span>Temporary/current password</span><input id="currentPassword" type="password" autocomplete="current-password" required></label>
+      <label class="auth-field"><span>New password</span><input id="newPassword" type="password" autocomplete="new-password" minlength="12" required></label>
+      <label class="auth-field"><span>Confirm new password</span><input id="confirmPassword" type="password" autocomplete="new-password" minlength="12" required></label>
+      <button class="btn-primary auth-submit" type="submit">Set password</button>
+    </form>
+    <div id="firstAdminGuide" class="first-admin-guide" hidden><strong>First-time setup</strong><p>Create the initial super admin on the server device:</p><code>python3 server.py create-super-admin</code></div>
+    <div class="auth-footer">Your access and team data are controlled by your administrator.</div>
+  </div>
+</section>
+
+<aside class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-mark">
+      <svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="8" fill="#fff" opacity="0.2"/><path d="M10 10h12v12H10z" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="22" cy="10" r="2" fill="#fff"/></svg>
+    </div>
+    <div class="brand-text">
+      <div class="brand-name"><span id="brandName">Guled Credit Management</span></div>
+      <div class="brand-tier">v4.0 &bull; Secure team access</div>
+    </div>
+  </div>
+  <nav class="nav" id="nav">
+    <a class="nav-item active" data-view="dashboard" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg><span>Dashboard</span></a>
+    <a class="nav-item" data-view="receivables" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="13" y1="8" x2="13" y2="21"/><line x1="5" y1="4" x2="19" y2="4"/><line x1="5" y1="10" x2="19" y2="10"/><line x1="5" y1="16" x2="19" y2="16"/></svg><span>Receivables</span></a>
+    <a class="nav-item" data-view="customers" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Customers</span></a>
+    <a class="nav-item" data-view="salesmen" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Salesmen</span></a>
+    <a class="nav-item" data-view="deliverymen" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Delivery Men</span></a>
+    <a class="nav-item" data-view="aging" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v16"/></svg><span>Aging Analysis</span></a>
+    <a class="nav-item" data-view="payments" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg><span>Payments</span></a>
+    <a class="nav-item" data-view="statements" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg><span>Statements</span></a>
+    <a class="nav-item" data-view="audit" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg><span>Audit Log</span></a>
+    <a class="nav-item" data-view="users" href="#" data-admin-only="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/></svg><span>User Management</span></a>
+    <a class="nav-item" data-view="settings" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Settings</span></a>
+  </nav>
+  <div class="sidebar-footer">
+    <div class="user-chip">
+      <div class="chip-avatar"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></div>
+      <div class="chip-meta"><div class="chip-name" id="chipCompany">Super User</div><div class="chip-role" id="chipTheme">Theme: Light</div></div>
+      <button class="chip-btn" id="themeBtn" aria-label="Toggle theme"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+    </div>
+  </div>
+</aside>
+
+<div class="overlay" id="overlay" aria-hidden="true"></div>
+
+<main class="app" id="app">
+  <header class="appbar">
+    <button class="icon-btn" id="menuBtn" aria-label="Open menu" title="Open menu · or swipe right from the left edge"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+    <div class="appbar-title"><span id="pageTitle">Dashboard</span><span class="divider">&#8226;</span><span id="pageSub" class="page-sub">Live overview</span></div>
+    <div class="appbar-actions">
+      <div class="status-indicator" id="onlineStatus"><div class="dot"></div><span>Online</span></div>
+      <button class="icon-btn" id="notifyBtn" aria-label="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="badge" id="notifyBadge" style="display:none">0</span></button>
+      <button class="icon-btn" id="searchBtn" aria-label="Search all records" title="Search all records · Ctrl K"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
+      <button class="session-user" id="sessionUser" type="button" title="Change your password">—</button>
+      <button class="btn-outline btn-sm" id="logoutBtn" aria-label="Sign out" title="Sign out">Sign out</button>
+      <button class="btn-primary" id="addBtn" style="display:none">+ New</button>
+    </div>
+  </header>
+
+  <div class="toast" id="toast" aria-live="polite"></div>
+  <div id="globalLoader"><div class="loader-spinner"></div><div class="loader-msg"></div></div>
+
+  <!-- DASHBOARD -->
+  <section class="view" id="view-dashboard" data-view="dashboard" aria-hidden="false">
+    <div class="customer-welcome" id="customerWelcome" hidden><div><span>Customer portal</span><h2 id="customerWelcomeName">Welcome</h2><p>Review your orders, payments, returned goods and current balance.</p></div><button class="btn-primary" onclick="App.go('statements')">Open my statement</button></div>
+    <div class="dash-hero">
+      <div class="dash-hero-copy">
+        <span class="dash-hero-eyebrow" id="dashHeroDate">—</span>
+        <h2 class="dash-hero-title" id="dashHeroTitle">Welcome</h2>
+        <p class="dash-hero-sub" id="dashHeroSub">Live overview of your receivables.</p>
+      </div>
+      <div class="dash-hero-actions">
+        <button class="btn-primary" id="quickNewReceivable" onclick="App.openReceivable()">+ New Receivable</button>
+        <button class="btn-outline" id="quickNewCustomer" onclick="App.editCustomer()">+ New Customer</button>
+        <button class="btn-outline" id="quickAging" onclick="App.go('aging')">Aging</button>
+        <button class="btn-outline" id="quickPayments" onclick="App.go('payments')">Payments</button>
+      </div>
+    </div>
+    <div class="dash-tools">
+      <div class="dash-range" id="dashRange" role="tablist" aria-label="Dashboard period">
+        <button class="range-chip active" data-range="all" type="button">All time</button>
+        <button class="range-chip" data-range="30" type="button">Last 30 days</button>
+        <button class="range-chip" data-range="90" type="button">Last 3 months</button>
+      </div>
+      <span class="dash-tools-note">Period filters Billed, Collected and Rate · the rest are current.</span>
+    </div>
+    <div id="dashAlert" class="dash-alert"></div>
+    <div id="dashDataHealth" class="dash-data-health"></div>
+    <div class="kpi-grid">
+      <div class="kpi-card primary" id="kpiCardTotal">
+        <div class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg></span><span class="kpi-label">Billed</span><span class="kpi-range-tag" id="kpiTotalTag">All time</span></div>
+        <div class="kpi-value" id="kpiTotal">—</div>
+        <div class="kpi-meta" id="kpiTotalMeta">—</div>
+        <div class="kpi-trend" id="kpiTotalTrend"></div>
+      </div>
+      <div class="kpi-card success" id="kpiCardCollected">
+        <div class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></span><span class="kpi-label">Collected</span><span class="kpi-range-tag" id="kpiCollectedTag">All time</span></div>
+        <div class="kpi-value" id="kpiCollected">—</div>
+        <div class="kpi-meta" id="kpiCollectedMeta">—</div>
+        <div class="kpi-trend" id="kpiCollectedTrend"></div>
+      </div>
+      <div class="kpi-card warn" id="kpiCardOutstanding">
+        <div class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg></span><span class="kpi-label">Outstanding</span><span class="kpi-range-tag now">now</span></div>
+        <div class="kpi-value" id="kpiOutstanding">—</div>
+        <div class="kpi-meta" id="kpiOutstandingMeta">—</div>
+        <div class="kpi-progress"><div class="kpi-progress-fill" id="kpiOutstandingBar"></div></div>
+      </div>
+      <div class="kpi-card danger" id="kpiCardOverdue">
+        <div class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></span><span class="kpi-label">Overdue</span><span class="kpi-range-tag now">now</span></div>
+        <div class="kpi-value" id="kpiOverdue">—</div>
+        <div class="kpi-meta" id="kpiOverdueMeta">—</div>
+        <div class="kpi-progress"><div class="kpi-progress-fill" id="kpiOverdueBar"></div></div>
+      </div>
+      <div class="kpi-card info" id="kpiCardRate">
+        <div class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M5.5 9.5 3 12M18.5 9.5 21 12M8 21h8M12 12l3.5-3.5"/><circle cx="12" cy="12" r="1.5"/></svg></span><span class="kpi-label">Collection Rate</span><span class="kpi-range-tag" id="kpiRateTag">All time</span></div>
+        <div class="kpi-value" id="kpiRate">—</div>
+        <div class="kpi-meta" id="kpiRateMeta">—</div>
+        <div class="kpi-progress"><div class="kpi-progress-fill" id="kpiRateBar"></div></div>
+      </div>
+      <div class="kpi-card neutral" id="kpiCardDeli">
+        <div class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span><span class="kpi-label">Active Delivery Men</span><span class="kpi-range-tag now">now</span></div>
+        <div class="kpi-value" id="kpiDeli">—</div>
+        <div class="kpi-meta" id="kpiDeliMeta">—</div>
+      </div>
+    </div>
+
+    <div class="panel-wrap">
+      <div class="panel full">
+        <div class="panel-head"><span class="panel-title">Billed vs Collected</span><span class="panel-sub" id="trendLegend"></span></div>
+        <div class="panel-body"><canvas id="chartTrend" height="180"></canvas></div>
+      </div>
+    </div>
+
+    <div class="panel-wrap">
+      <div class="panel half">
+        <div class="panel-head"><span class="panel-title">Receivables by Delivery Man</span><span class="panel-sub">Top by volume</span></div>
+        <div class="panel-body"><canvas id="chartDeli" height="170"></canvas></div>
+      </div>
+      <div class="panel half">
+        <div class="panel-head"><span class="panel-title">Status Distribution</span><span class="panel-sub" id="statusLegend"></span></div>
+        <div class="panel-body"><canvas id="chartStatus" height="170"></canvas></div>
+      </div>
+    </div>
+
+    <div class="panel-wrap">
+      <div class="panel half">
+        <div class="panel-head"><span class="panel-title">Aging Summary</span><span class="panel-sub">Outstanding by age</span></div>
+        <div class="panel-body"><canvas id="chartAging" height="170"></canvas></div>
+      </div>
+      <div class="panel half">
+        <div class="panel-head"><span class="panel-title">Top Outstanding Customers</span><span class="panel-sub">Who owes the most</span></div>
+        <div class="panel-body" id="topCustomers"></div>
+      </div>
+    </div>
+
+    <div class="panel full">
+      <div class="panel-head"><span class="panel-title">Recent Receivables</span><button class="btn-outline btn-sm" id="viewAllReceivables">View All</button></div>
+      <div class="panel-body table-wrap" id="recentTable"></div>
+    </div>
+  </section>
+
+  <!-- RECEIVABLES -->
+  <section class="view hidden" id="view-receivables" data-view="receivables" aria-hidden="true">
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="rcvSearch" placeholder="Search invoices, customers…"></div>
+        <div class="filters">
+          <select id="rcvFilterStatus"><option value="">All Status</option><option value="paid">Paid</option><option value="pending">Pending</option><option value="partial">Partial</option><option value="overdue">Overdue</option></select>
+          <select id="rcvFilterDeli"><option value="">All Delivery Men</option></select>
+          <select id="rcvFilterSalesman"><option value="">All Salesmen</option></select>
+          <select id="rcvSort"><option value="newest">Sort: Newest</option><option value="oldest">Sort: Oldest</option><option value="due">Sort: Due date</option><option value="balanceHigh">Sort: Balance high to low</option><option value="balanceLow">Sort: Balance low to high</option><option value="amountHigh">Sort: Amount high to low</option><option value="customer">Sort: Customer A-Z</option><option value="invoice">Sort: Invoice</option></select>
+          <button class="btn-outline btn-sm" id="rcvClearFilters" hidden>Clear filters</button>
+        </div>
+      </div>
+      <div class="toolbar-right">
+        <button class="btn-primary" id="rcvAdd">+ New Receivable</button>
+        <button class="btn-outline" id="rcvBulk">Select</button>
+        <button class="btn-outline" id="rcvExport">Export</button>
+        <button class="btn-outline" id="rcvImport">Import</button>
+        <input type="file" id="rcvImportFile" accept=".csv" hidden>
+        <input type="file" id="rcvImportXlsx" accept=".xlsx" hidden>
+      </div>
+    </div>
+    <div id="bulkBar" class="bulk-bar">
+      <div class="bulk-info" id="bulkInfo">0 selected</div>
+      <div class="bulk-actions">
+        <button class="btn-outline btn-sm" id="bulkSelectAll">Select page</button>
+        <button class="btn-outline btn-sm" id="bulkClear">Clear</button>
+        <button class="btn-danger btn-sm" id="bulkDelete">Delete selected</button>
+      </div>
+    </div>
+    <div class="list-summary" id="rcvSummary"></div>
+    <div class="panel-body table-wrap" id="rcvTable"></div>
+    <div id="rcvPagination" class="pagination"></div>
+  </section>
+
+  <!-- CUSTOMERS -->
+  <section class="view hidden" id="view-customers" data-view="customers" aria-hidden="true">
+    <div class="toolbar">
+      <div class="toolbar-left"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="custSearch" placeholder="Search customers…"></div></div>
+      <div class="toolbar-right"><button class="btn-outline" id="custExport">Export Customers</button><button class="btn-primary" id="custAdd">+ New Customer</button></div>
+    </div>
+    <div id="customerQuality" class="quality-panel"></div>
+    <div id="duplicateReview" class="duplicate-panel"></div>
+    <div class="panel-body table-wrap" id="custTable"></div>
+    <div id="custPagination" class="pagination"></div>
+  </section>
+
+  <!-- SALESMEN -->
+  <section class="view hidden" id="view-salesmen" data-view="salesmen" aria-hidden="true">
+    <div class="toolbar">
+      <div class="toolbar-left"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="salesSearch" placeholder="Search salesmen…"></div></div>
+      <div class="toolbar-right"><button class="btn-primary" id="salesAdd">+ New Salesman</button></div>
+    </div>
+    <div class="panel-body table-wrap" id="salesTable"></div>
+    <div id="salesPagination" class="pagination"></div>
+  </section>
+
+  <!-- DELIVERY MEN -->
+  <section class="view hidden" id="view-deliverymen" data-view="deliverymen" aria-hidden="true">
+    <div class="toolbar">
+      <div class="toolbar-left"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="deliSearch" placeholder="Search delivery men…"></div></div>
+      <div class="toolbar-right"><button class="btn-primary" id="deliAdd">+ New Delivery Man</button></div>
+    </div>
+    <div class="panel-body table-wrap" id="deliTable"></div>
+    <div id="deliPagination" class="pagination"></div>
+  </section>
+
+  <!-- AGING -->
+  <section class="view hidden" id="view-aging" data-view="aging" aria-hidden="true">
+    <div class="toolbar">
+      <div class="toolbar-left"><div class="filters"><select id="agingRange"><option value="all">All Time</option><option value="30d">Last 30 Days</option><option value="90d">Last 90 Days</option><option value="1y">Last Year</option></select><button class="btn-outline" id="agingExport">Export Aging CSV</button></div></div>
+    </div>
+    <div class="panel-wrap">
+      <div class="panel full">
+        <div class="panel-head"><span class="panel-title">Aging Buckets</span><span class="panel-sub">Outstanding receivables by age</span></div>
+        <div class="panel-body"><canvas id="chartAgingBuckets" height="160"></canvas></div>
+      </div>
+    </div>
+    <div class="panel full">
+      <div class="panel-head"><span class="panel-title">Customer Aging Detail</span></div>
+      <div class="panel-body table-wrap" id="agingTable"></div>
+    </div>
+  </section>
+
+  <!-- PAYMENTS -->
+  <section class="view hidden" id="view-payments" data-view="payments" aria-hidden="true">
+    <div class="toolbar">
+      <div class="toolbar-left"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="paySearch" placeholder="Search payments…"></div></div>
+      <div class="toolbar-right"><button class="btn-primary" id="payAdd">+ Record Payment</button><button class="btn-outline" id="shortAdd">Record Shortage</button><button class="btn-outline" id="payExport">Export CSV</button></div>
+    </div>
+    <div class="panel full payments-panel">
+      <div class="panel-head"><span class="panel-title">Collections</span><span class="panel-sub">Cash received and returned goods</span></div>
+      <div class="panel-body table-wrap" id="payTable"></div>
+    </div>
+    <div class="panel full payments-panel" id="shortageBlock">
+      <div class="panel-head"><span class="panel-title">Worker shortages</span><span class="panel-sub">Customer paid — money held by a delivery man or DSR</span></div>
+      <div class="list-summary" id="shortSummary"></div>
+      <div class="panel-body table-wrap" id="shortTable"></div>
+      <div class="panel-foot-row"><button class="btn-outline btn-sm" id="shortExport">Export Shortages CSV</button></div>
+    </div>
+  </section>
+
+  <section class="view hidden" id="view-statements" data-view="statements" aria-hidden="true">
+    <div class="toolbar statement-toolbar">
+      <div class="toolbar-left"><div><strong id="statementHeading">Account statement</strong><div class="desc" id="statementHint">Orders, payments, returned goods and running balance.</div></div></div>
+      <div class="toolbar-right" id="statementControls">
+        <select id="statementType" aria-label="Statement type"><option value="customer">Customer</option><option value="salesman">DSR Salesman</option><option value="deliveryman">Delivery Man</option></select>
+        <select id="statementProfile" aria-label="Statement profile"></select>
+        <select id="statementRange" aria-label="Statement date range"><option value="all">All available history</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 3 months</option></select>
+        <button class="btn-outline" id="statementExport">Export CSV</button><button class="btn-primary" id="statementPrint">Print / Save PDF</button>
+      </div>
+    </div>
+    <div class="statement-summary" id="statementSummary"></div>
+    <div class="panel-body table-wrap" id="statementTable"></div>
+  </section>
+
+  <!-- AUDIT -->
+  <section class="view hidden" id="view-audit" data-view="audit" aria-hidden="true">
+    <div id="auditAlertSummary" class="audit-alert-summary"></div>
+    <div class="toolbar">
+      <div class="toolbar-left"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="auditSearch" placeholder="Search audit log…"></div></div>
+      <div class="toolbar-right"><button class="btn-outline" id="auditExport">Export Log</button></div>
+    </div>
+    <div class="panel-body table-wrap" id="auditTable"></div>
+  </section>
+
+  <!-- USER MANAGEMENT -->
+  <section class="view hidden" id="view-users" data-view="users" aria-hidden="true">
+    <div class="toolbar"><div class="toolbar-left"><div><strong>Accounts, roles and team scope</strong><div class="desc">Roles control data and pages. <span id="userPresence"></span> <span class="live-badge" id="userLive"><i></i>Live</span></div></div><div class="users-filters"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="userSearch" placeholder="Search name, username, profile…"></div><select id="userRoleFilter" aria-label="Filter by role"><option value="all">All roles</option><option value="super_admin">Super Admin</option><option value="admin">Admin</option><option value="supervisor">Supervisor</option><option value="deliveryman">Delivery Man</option><option value="salesman">DSR Salesman</option><option value="customer">Customer</option></select><select id="userStatusFilter" aria-label="Filter by status"><option value="all">All statuses</option><option value="online">Online now</option><option value="active">Enabled</option><option value="disabled">Disabled</option><option value="password">Password reset pending</option></select></div></div><div class="toolbar-right"><button class="btn-outline" id="usersRefresh">Refresh</button><button class="btn-primary" id="userAdd">+ New User</button></div></div>
+    <div class="role-overview" id="roleOverview"></div>
+    <div class="panel-body table-wrap" id="usersTable"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section class="view hidden" id="view-settings" data-view="settings" aria-hidden="true">
+    <div class="settings"><details class="settings-group" open>
+        <summary class="settings-head">Appearance<span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings-row"><label>Language / Lugha</label><select id="setLanguage"><option value="en">English</option><option value="sw">Kiswahili</option></select></div>
+        <div class="settings-row"><label>Theme</label><select id="setTheme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></div>
+        <div class="settings-row"><label>Accent Color</label><div id="accentSwatches" class="swatches"></div></div>
+        <div class="settings-row"><label>UI Scale<span class="desc" id="uiScaleLabel"></span></label><input type="range" id="setUiScale" min="60" max="130" step="1"></div>
+        <div class="settings-row"><label>Density</label><select id="setDensity"><option value="ultra">Ultra compact (tiniest)</option><option value="compact">Compact</option><option value="standard">Standard</option><option value="comfortable">Comfortable</option><option value="spacious">Spacious</option></select></div>
+        <div class="settings-row"><label>Touch targets</label><select id="setTouchTarget"><option value="compact">Compact</option><option value="default">Default</option><option value="large">Large</option></select></div>
+        <div class="settings-row"><label>Corner Radius</label><input type="range" id="setRadius" min="0" max="24" step="2"></div>
+        <div class="settings-row"><label>Interface Font</label><select id="setFontFamily"><option value="system">System</option><option value="arial">Arial</option><option value="serif">Serif</option><option value="mono">Monospace</option></select></div>
+        <div class="settings-row"><label>Interface Text Size</label><select id="setFontSize"><option value="11">11 px</option><option value="12">12 px</option><option value="13">13 px</option><option value="14">14 px (standard)</option><option value="15">15 px</option><option value="16">16 px</option><option value="18">18 px</option><option value="20">20 px</option></select></div>
+        <div class="settings-row"><label>Table Density</label><select id="setTableDensity"><option value="tiny">Tiny</option><option value="compact">Compact</option><option value="standard">Standard</option><option value="comfortable">Comfortable</option><option value="spacious">Spacious</option></select></div>
+        <div class="settings-row"><label>Table Text Size</label><input type="range" id="setTableFontSize" min="11" max="16" step="1"></div>
+        <div class="settings-row"><label>Sticky table headers</label><label class="toggle"><input type="checkbox" id="setStickyTables"><span class="track"></span></label></div>
+        <div class="settings-row"><label>Striped table rows</label><label class="toggle"><input type="checkbox" id="setStripedTables"><span class="track"></span></label></div>
+        <div class="settings-row"><label>Content Width</label><select id="setContentWidth"><option value="comfortable">Comfortable</option><option value="wide">Wide</option><option value="full">Full width</option></select></div>
+        <div class="settings-row"><label>Sidebar width<span class="desc" id="sidebarWidthLabel"></span></label><input type="range" id="setSidebarWidth" min="200" max="340" step="10"></div>
+        <div class="settings-row"><label>Mobile layout</label><select id="setMobileLayout"><option value="auto">Auto</option><option value="compact">Compact</option><option value="spacious">Spacious</option></select></div>
+        <div class="settings-row"><label>Reduce motion</label><label class="toggle"><input type="checkbox" id="setReduceMotion"><span class="track"></span></label></div>
+        <div class="settings-row wrap"><button class="btn-outline" id="resetDisplay">Reset display settings</button><span class="desc">Layout and theme only.</span></div>
+      </details>
+      <details class="settings-group" open>
+        <summary class="settings-head">Format &amp; Localization <span class="sync-badge"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><polyline points="21 3 21 9 15 9"/></svg>Synced to all devices</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings-row"><label>Currency</label><select id="setCurrency"></select></div>
+        <div class="settings-row"><label>Number &amp; language format</label><select id="setLocale"></select></div>
+        <div class="settings-row"><label>Date Format</label><select id="setDateFormat"></select></div>
+        <div class="settings-row"><label>Rows per page</label><select id="setPerPage"></select></div>
+        <div class="settings-row"><label>Show decimals</label><label class="toggle"><input type="checkbox" id="setDecimals"><span class="track"></span></label></div>
+        <div class="settings-row"><span class="desc" id="formatSyncNote">Applies to every signed-in device automatically; staff see them read-only.</span></div>
+      </details>
+      <details class="settings-group" id="businessProfileSettings">
+        <summary class="settings-head">Business Profile <span class="sync-badge"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><polyline points="21 3 21 9 15 9"/></svg>Synced to all devices</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings-row"><label>Company Name</label><input type="text" id="setCompany"></div>
+        <div class="settings-row"><label>Tagline</label><input type="text" id="setTagline"></div>
+        <div class="settings-row"><label>Company Phone</label><input type="text" id="setCompanyPhone"></div>
+        <div class="settings-row"><label>Company Email</label><input type="email" id="setCompanyEmail"></div>
+        <div class="settings-row"><label>Company Address</label><input type="text" id="setCompanyAddress"></div>
+        <div class="settings-row"><label>Default Payment Terms (days)</label><input type="number" id="setTerms" min="0"></div>
+      </details>
+      <details class="settings-group" id="optionListSettings">
+        <summary class="settings-head">Option Lists <span class="sync-badge"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><polyline points="21 3 21 9 15 9"/></svg>Synced to all devices</span><span class="chev" aria-hidden="true"></span></summary>
+        <div id="optionLists"></div>
+      </details>
+      <details class="settings-group" id="dataManagementSettings">
+        <summary class="settings-head">Data Management<span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings-row wrap">
+          <button class="btn-outline" id="dataImportExcel">Import Excel Workbook</button>
+          <button class="btn-outline" id="dataTemplate">Download Excel Template</button>
+          <button class="btn-outline" id="dataMasterTemplate">Download Master Data Template</button>
+          <button class="btn-outline" id="dataDemo">Load Demo Data</button>
+          <button class="btn-outline" id="dataBackup">Backup JSON</button>
+          <button class="btn-outline" id="dataRestore">Restore JSON</button>
+          <input type="file" id="dataRestoreFile" accept=".json" hidden>
+          <button class="btn-outline" id="dataLoadCredits">Load Opening Sheet Snapshot</button>
+          <button class="btn-outline" id="dataExportAll">Export All CSV</button>
+          <button class="btn-outline danger" id="dataClear">Clear All Data</button>
+        </div>
+        <div class="settings-row"><span class="desc">Fill the template once, import it, and every device sees the result immediately.</span></div>
+      </details>
+      <details class="settings-group">
+        <summary class="settings-head">Data Health &amp; Storage<span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings-row"><div id="settingsDataHealth" class="desc">—</div></div>
+        <div class="settings-row"><span class="desc">Records live in the server database and sync to every device. Download a JSON backup before restoring or clearing.</span></div>
+      </details>
+      <details class="settings-group">
+        <summary class="settings-head">Access Control<span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings-row"><span class="desc">Accounts, profiles and permissions are enforced by the server. Manage them in User Management.</span></div>
+      </details>
+      <details class="settings-group" id="rolePolicySettings">
+        <summary class="settings-head">Role History &amp; Editing Rules<span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings-row"><span class="desc">Per-role edit rights, edit window and visible history. Zero means unlimited; per-account settings can override.</span></div>
+        <div class="panel-body table-wrap" id="rolePolicyTable"></div>
+        <div class="settings-row"><button class="btn-primary" id="saveRolePolicies">Save Role Rules</button><span class="desc" id="rolePolicyStatus"></span></div>
+      </details>
+      <details class="settings-group">
+        <summary class="settings-head">System<span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings-row"><span id="sysDataStats" class="desc">—</span></div>
+        <div class="settings-row"><span class="desc">Guled Credit Management v4.0 &bull; SQLite server &bull; Role-scoped access &bull; Session sign-in</span></div>
+      </details>
+      </div>
+  </section>
+
+  <nav class="mobile-nav" id="mobileNav" aria-label="Quick navigation">
+    <button class="mobile-nav-item active" data-view="dashboard" aria-label="Dashboard"><span class="mobile-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1z"/></svg></span><span>Home</span></button>
+    <button class="mobile-nav-item" data-view="receivables" aria-label="Receivables"><span class="mobile-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14M5 9h14M5 14h9M5 19h9"/><path d="M3 2h18v20H3z"/></svg></span><span>Debts</span></button>
+    <button class="mobile-nav-item" data-view="statements" aria-label="Statements"><span class="mobile-nav-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg></span><span>Statements</span></button>
+    <button class="mobile-nav-item" id="mobileMore" aria-label="Open full menu" title="More sections; swipe left in the menu to close"><span class="mobile-nav-icon"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></span><span>More</span></button>
+  </nav>
+
+  <dialog class="modal" id="modal" aria-hidden="true">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-panel">
+      <div class="modal-head"><h3 id="modalTitle">Form</h3><button class="modal-close" id="modalClose" aria-label="Close"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button></div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-foot"><button class="btn-outline" id="modalCancel">Cancel</button><button class="btn-primary" id="modalSave">Save</button></div>
+    </div>
+  </dialog>
+</main>
+
+<script src="src/js/config.js"></script>
+<script src="src/js/i18n.js"></script>
+<script src="src/js/auth.js"></script>
+<script src="src/js/data.js"></script>
+<script src="src/js/ui.js"></script>
+<script src="src/js/ux.js"></script>
+<script src="src/js/app.js"></script>
+</body>
+</html>

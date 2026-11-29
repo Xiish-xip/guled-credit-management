@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: guled-credit-management
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/status
+    envVars:
+      - key: GCM_ALLOW_PLAIN
+        value: "1"
+      - key: GCM_SKIP_AUTOSEED
+        value: "1"
+      # Data durability on the free plan (disk is wiped on each deploy):
+      # create a fine-grained GitHub PAT with Contents read+write on your private repo.
+      - key: GCM_SEED_URL
+        sync: false   # e.g. https://api.github.com/repos/<you>/<repo>/contents/backups/guled_backup.json
+      - key: GCM_SEED_TOKEN
+        sync: false
+      - key: GCM_BACKUP_REPO
+        sync: false   # e.g. yourname/guled-credit-management
+      - key: GCM_BACKUP_TOKEN
+        sync: false
+      - key: GCM_BACKUP_SECONDS
+        value: "300"
+      # Hands-off first boot: create the super admin automatically.
+      - key: GCM_ADMIN_USERNAME
+        sync: false
+      - key: GCM_ADMIN_PASSWORD
+        sync: false   # at least 12 characters; change it in the app after first sign-in

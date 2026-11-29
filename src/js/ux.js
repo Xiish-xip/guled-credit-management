@@ -1,0 +1,178 @@
+const UX = (()=>{
+  const $ = UI.$;
+  let timers = {};
+  let undoTimer = null;
+  let undoFn = null;
+
+  const debounce=(fn,delay)=>{
+    const key=fn.__key||(fn.__key='db'+Math.random().toString(36).slice(2));
+    return (...args)=>{clearTimeout(timers[key]);timers[key]=setTimeout(()=>fn(...args),delay);};
+  };
+
+  const required=(msg='This field is required')=>(v)=>v!=null&&String(v).trim()!==''?true:msg;
+  const positive=(msg='Must be greater than zero')=>(v)=>parseFloat(v)>0?true:msg;
+  const nonNegative=(msg='Must not be negative')=>(v)=>parseFloat(v)>=0?true:msg;
+  const email=(msg='Invalid email address')=>(v)=>!v||/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)?true:msg;
+  const maxLength=(len,msg)=>(v)=>!v||String(v).length<=len?true:(msg||`Maximum ${len} characters`);
+
+  const validate=(rules,data)=>{
+    const errors={};
+    Object.keys(rules).forEach(field=>{
+      for(const rule of rules[field]){
+        const result=rule(data[field],data);
+        if(result!==true){errors[field]=result;break;}
+      }
+    });
+    return {valid:Object.keys(errors).length===0,errors};
+  };
+
+  const confirmModal=(title,message,onConfirm,opts={})=>{
+    const html=`<div class="confirm-body">
+      <div class="confirm-icon ${opts.danger===false?'info':'danger'}">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+      </div>
+      <div><div class="confirm-title">${UI.escapeHtml(title)}</div><div class="confirm-msg">${UI.escapeHtml(message)}</div></div>
+    </div>`;
+    UI.openModal(title,html,()=>{onConfirm&&onConfirm();return true;},opts.cancelLabel||'Cancel',opts.confirmLabel||'Confirm',{danger:opts.danger!==false});
+  };
+
+  const toastUndo=(message,undo,label='Undo')=>{
+    if(undoTimer)clearTimeout(undoTimer);
+    undoFn=undo;
+    const el=$('#toast');if(!el)return;
+    el.innerHTML=`<span style="flex:1">${UI.escapeHtml(message)}</span><button class="toast-undo" id="toastUndoBtn">${UI.escapeHtml(label)}</button>`;
+    el.className='toast show info';
+    const btn=$('#toastUndoBtn');if(btn)btn.onclick=()=>performUndo();
+    undoTimer=setTimeout(()=>{el.classList.remove('show');undoFn=null;},4500);
+  };
+  const performUndo=()=>{if(undoFn){undoFn();undoFn=null;}const el=$('#toast');if(el)el.classList.remove('show');};
+
+  const loading=(show,msg='Loading…')=>{
+    let el=$('#globalLoader');
+    if(!el){el=document.createElement('div');el.id='globalLoader';el.innerHTML='<div class="loader-spinner"></div><div class="loader-msg"></div>';document.body.appendChild(el);}
+    const m=el.querySelector('.loader-msg');if(m)m.textContent=msg;
+    el.classList.toggle('show',!!show);
+  };
+
+  const printReceipt=(data)=>{
+    const company=Config.get('companyName')||'Guled Credit Management';
+    const money=UI.formatMoney, date=UI.formatDate, esc=UI.escapeHtml;
+    const win=window.open('','_blank');
+    if(!win){UI.toast('Allow pop-ups to print receipts','warn');return;}
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt ${esc(data.invoice)}</title>
+      <style>
+        *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:40px;color:#0f172a;margin:0}
+        .receipt{max-width:640px;margin:0 auto;border:2px solid #0f172a;padding:32px;border-radius:18px}
+        .header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;border-bottom:2px solid #0f172a;padding-bottom:18px}
+        .logo{font-size:22px;font-weight:900;letter-spacing:-.5px}.tag{font-size:11px;color:#64748b;margin-top:2px}
+        .rno{text-align:right;font-size:13px;font-weight:700}
+        .details{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px;font-size:13px;line-height:1.8}
+        .line{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:10px 0;font-size:14px}
+        .total{display:flex;justify-content:space-between;font-size:20px;font-weight:900;margin-top:18px;padding-top:16px;border-top:2px solid #0f172a}
+        .footer{margin-top:28px;font-size:11px;color:#64748b;text-align:center;border-top:1px dashed #cbd5e1;padding-top:14px}
+        @media print{body{padding:0}.receipt{border:none}}
+      </style></head><body onload="window.print()">
+      <div class="receipt">
+        <div class="header"><div><div class="logo">${esc(company)}</div><div class="tag">${esc(Config.get('companyTagline')||'Receivables Management')}</div></div><div class="rno">Receipt<br>${esc(data.invoice)}</div></div>
+        <div class="details">
+          <div><strong>Customer:</strong> ${esc(data.customer||'—')}<br><strong>Salesman:</strong> ${esc(data.salesman||'—')}<br><strong>Delivery:</strong> ${esc(data.delivery||'—')}</div>
+          <div><strong>Date:</strong> ${date(data.created)}<br><strong>Due:</strong> ${date(data.dueDate)}<br><strong>Reference:</strong> ${esc(data.reference||'—')}</div>
+        </div>
+        <div class="line"><span>Amount</span><span>${money(data.amount)}</span></div>
+        <div class="line"><span>Paid</span><span>${money(data.paid)}</span></div>
+        <div class="line"><span>Balance Due</span><span>${money(data.balance)}</span></div>
+        <div class="total"><span>Total Due</span><span>${money(data.balance)}</span></div>
+        <div class="footer">Thank you for your business. Generated by ${esc(company)}.</div>
+      </div></body></html>`);
+    win.document.close();
+  };
+
+  const printStatement=(view)=>{
+    const company=Config.get('companyName')||'Guled Credit Management';
+    const esc=UI.escapeHtml,money=UI.formatMoney,date=UI.formatDate;
+    const rows=Array.isArray(view?.rows)?view.rows:[];
+    const columns=Array.isArray(view?.columns)?view.columns:[];
+    const win=window.open('','_blank');
+    if(!win){UI.toast('Allow pop-ups to print statements','warn');return;}
+    const companyMeta=[Config.get('companyPhone'),Config.get('companyEmail'),Config.get('companyAddress')].filter(Boolean).map(esc).join(' · ');
+    const summary=(view.summary||[]).map(item=>`<div class="metric${item.accent?' accent':''}${item.danger?' metric-danger':''}"><span>${esc(item.label)}</span><strong>${esc(item.value)}</strong></div>`).join('');
+    const head=columns.map(c=>`<th class="${c.align==='right'?'num':''}">${esc(c.label)}</th>`).join('');
+    const body=rows.map(row=>{
+      const kind=String(row.kind||'');
+      const cls=/payment|cash collected/i.test(kind)?'credit':/opening balance/i.test(kind)?'opening':/goods returned/i.test(kind)?'return':/order|receivable/i.test(kind)?'debit':'';
+      const cells=columns.map(c=>{
+        let value=row[c.key];
+        if(c.type==='money'){
+          const amount=Number(value||0);
+          if(!amount&&['debit','cash','returned','orderAmount'].includes(c.key))return '<td class="num">—</td>';
+          return `<td class="num">${esc(money(amount))}</td>`;
+        }
+        if(c.type==='date')return `<td>${esc(date(value))}</td>`;
+        return `<td>${esc(value==null||value===''?'—':value)}</td>`;
+      }).join('');
+      return `<tr class="${cls}">${cells}</tr>`;
+    }).join('');
+    const generated=new Date().toLocaleString();
+    const title=esc(view.title||'Account statement');
+    win.document.open();
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title} — ${esc(view.profileName||'')}</title>
+      <style>
+        @page{size:A4 landscape;margin:10mm}
+        *{box-sizing:border-box}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
+        .toolbar{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;background:#0f172a}
+        .toolbar button{border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff}
+        .toolbar button.ghost{background:#334155;color:#e2e8f0}
+        .sheet{width:min(1120px,100%);margin:16px auto;background:#fff;padding:28px 30px;border-radius:12px;box-shadow:0 8px 30px rgba(15,23,42,.12)}
+        .head{display:flex;justify-content:space-between;gap:24px;border-bottom:3px solid #0f172a;padding-bottom:16px}
+        .brand h1{margin:0;font-size:24px;letter-spacing:-.4px}
+        .brand p{margin:4px 0 0;color:#64748b;font-size:11px;line-height:1.5}
+        .doc{text-align:right;min-width:230px}
+        .doc strong{display:block;font-size:18px;text-transform:uppercase;letter-spacing:.6px}
+        .doc span{display:block;color:#475569;font-size:11px;margin-top:3px}
+        .profile{display:flex;justify-content:space-between;gap:20px;margin:18px 0 16px;padding:14px 16px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc}
+        .profile h2{margin:0;font-size:17px}
+        .profile p{margin:4px 0 0;color:#475569;font-size:11px;line-height:1.5}
+        .profile .period{text-align:right;font-size:11px;color:#475569;white-space:nowrap}
+        .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:16px}
+        .metric{border:1px solid #e2e8f0;border-radius:9px;padding:9px 11px;background:#fff}
+        .metric span{display:block;color:#64748b;font-size:9px;text-transform:uppercase;letter-spacing:.5px;font-weight:800}
+        .metric strong{display:block;margin-top:3px;font-size:13px;font-variant-numeric:tabular-nums}
+        .metric.accent{background:#0f172a;border-color:#0f172a;color:#fff}
+        .metric.accent span{color:#cbd5e1}
+        .metric.metric-danger{background:#fef2f2;border-color:#fecaca}
+        .metric.metric-danger span{color:#b91c1c}
+        table{width:100%;border-collapse:collapse;font-size:9.5px}
+        thead{display:table-header-group}
+        th{background:#0f172a;color:#fff;text-align:left;padding:7px 8px;font-size:8.5px;text-transform:uppercase;letter-spacing:.45px;white-space:nowrap}
+        td{padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+        tbody tr:nth-child(even) td{background:#f8fafc}
+        tbody tr.credit td{background:#f0fdf4}
+        tbody tr.return td{background:#fff7ed}
+        tbody tr.opening td{background:#eef2ff;font-weight:700}
+        td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+        td:last-child{overflow-wrap:anywhere}
+        tr{break-inside:avoid}
+        .note{margin-top:14px;color:#64748b;font-size:9.5px;line-height:1.5}
+        .signatures{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px}
+        .signatures div{border-top:1px solid #94a3b8;padding-top:6px;color:#64748b;font-size:10px}
+        .footer{margin-top:16px;padding-top:10px;border-top:1px dashed #cbd5e1;display:flex;justify-content:space-between;gap:20px;color:#64748b;font-size:9px}
+        @media print{body{background:#fff}.toolbar{display:none}.sheet{width:auto;margin:0;padding:0;box-shadow:none;border-radius:0}}
+        @media (max-width:700px){.summary{grid-template-columns:repeat(2,1fr)}.head,.profile{flex-direction:column}.doc,.profile .period{text-align:left}}
+      </style></head><body>
+      <div class="toolbar"><button onclick="window.print()">Print / Save PDF</button><button class="ghost" onclick="window.close()">Close</button></div>
+      <div class="sheet">
+        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${companyMeta?'<br>'+companyMeta:''}</p></div><div class="doc"><strong>${title}</strong><span>${esc(view.profileName||'')}</span><span>Generated ${esc(generated)}</span></div></div>
+        <div class="profile"><div><h2>${esc(view.profileName||'Account')}</h2><p>${esc(view.profileMeta||'Account activity and balance')}</p></div><div class="period"><strong>Period:</strong> ${esc(view.rangeLabel||'All available history')}<br><strong>Rows:</strong> ${rows.length}</div></div>
+        <div class="summary">${summary}</div>
+        <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+        <div class="note">Payments are credited to the invoice when recorded by the delivery team, DSR or office. Returned goods are shown as a separate credit. The running balance is calculated from the statement opening balance.</div>
+        <div class="signatures"><div>Prepared by / Date</div><div>Customer or receiver / Date</div></div>
+        <div class="footer"><span>${esc(company)} · ${esc(Config.get('companyPhone')||'')} · ${esc(Config.get('companyEmail')||'')}</span><span>Computer-generated statement</span></div>
+      </div></body></html>`);
+    win.document.close();
+    win.focus();
+  };
+
+  return{debounce,validate,required,positive,nonNegative,email,maxLength,confirmModal,toastUndo,performUndo,loading,printReceipt,printStatement};
+})();

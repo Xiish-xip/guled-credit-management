@@ -1,0 +1,19 @@
+{
+  "theme": "light",
+  "accent": "#0f172a",
+  "compact": false,
+  "offline": false,
+  "currency": "TZS",
+  "locale": "en-TZ",
+  "dateFormat": "MMM d, yyyy",
+  "itemsPerPage": 10,
+  "appName": "Guled Credit Management",
+  "version": "4.0.0",
+  "roles": {
+    "super_admin": ["all"],
+    "admin": ["manage_data", "manage_users"],
+    "supervisor": ["assigned_team:view"],
+    "deliveryman": ["assigned_route:view", "payments:create"],
+    "salesman": ["own_dsr:view", "receivables:create", "payments:create"]
+  }
+}
