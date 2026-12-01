@@ -240,6 +240,30 @@ DEMO_CUSTOMERS: list[list] = [
     ["Temeke Timber", "+255 768 200 1013", "", "Temeke, Dar es Salaam", "Wholesale", 1000000, 30, "Nyerere Road, Temeke", "Rajabu Mkumbo", "Asha Mrisho"],
     ["Mbagala Salon Supplies", "+255 714 200 1014", "mbagala@example.com", "Temeke, Dar es Salaam", "Retail", 180000, 30, "Mandela Road, Mbagala", "Rajabu Mkumbo", "Asha Mrisho"],
     ["Kurasini Fuel Depot", "+255 713 200 1015", "", "Temeke, Dar es Salaam", "Distributor", 3000000, 45, "Kurasini Port Road", "Rajabu Mkumbo", "Asha Mrisho"],
+    # --- Route A additions (Daudi Mnyika)
+    ["Mchikichini Fabrics", "+255 713 300 2001", "fabrics@example.com", "Ilala, Dar es Salaam", "Retail", 350000, 30, "Mchikichini Street", "Daudi Mnyika", "Juma Mwakalinga"],
+    ["Kariakoo Spare Parts", "+255 713 300 2002", "", "Ilala, Dar es Salaam", "Wholesale", 900000, 30, "India Street, Kariakoo", "Daudi Mnyika", "Juma Mwakalinga"],
+    ["Congo Street Electronics", "+255 765 300 2003", "congo@example.com", "Ilala, Dar es Salaam", "Retail", 600000, 30, "Congo Street", "Daudi Mnyika", "Asha Mrisho"],
+    ["Kisutu Butchery", "+255 714 300 2004", "", "Ilala, Dar es Salaam", "Retail", 250000, 15, "Kisutu Street", "Daudi Mnyika", "Juma Mwakalinga"],
+    ["Rwesco Appliances", "+255 713 300 2005", "rwesco@example.com", "Ilala, Dar es Salaam", "Distributor", 1500000, 45, "Swahili Street, Kariakoo", "Daudi Mnyika", "Asha Mrisho"],
+    ["Mchikichini Salon", "+255 768 300 2006", "", "Ilala, Dar es Salaam", "Retail", 180000, 30, "Mchikichini", "Daudi Mnyika", "Asha Mrisho"],
+    ["Kariakoo Hardware Depot", "+255 754 300 2007", "hardware@example.com", "Ilala, Dar es Salaam", "Wholesale", 1100000, 30, "Tenkel Street, Kariakoo", "Daudi Mnyika", "Juma Mwakalinga"],
+    # --- Route B additions (Zainab Kilimo)
+    ["Sinza Pharmacy Plus", "+255 754 300 2008", "", "Kinondoni, Dar es Salaam", "Retail", 400000, 30, "Sinza Mori", "Zainab Kilimo", "Neema Mushi"],
+    ["Mbezi Furniture Centre", "+255 765 300 2009", "furniture@example.com", "Kinondoni, Dar es Salaam", "Wholesale", 1000000, 30, "Mbezi Beach Road", "Zainab Kilimo", "Neema Mushi"],
+    ["Ubungo Light Industries", "+255 713 300 2010", "uli@example.com", "Kinondoni, Dar es Salaam", "Distributor", 2000000, 45, "Ubungo Industrial Area", "Zainab Kilimo", "Asha Mrisho"],
+    ["Sinza Milk Distributors", "+255 714 300 2011", "", "Kinondoni, Dar es Salaam", "Retail", 320000, 15, "Sinza Kiburugwa", "Zainab Kilimo", "Neema Mushi"],
+    ["Mbezi Construction Supply", "+255 768 300 2012", "mcs@example.com", "Kinondoni, Dar es Salaam", "Wholesale", 1200000, 30, "New Bagamoyo Road", "Zainab Kilimo", "Asha Mrisho"],
+    ["Kinondoni Flower Shop", "+255 713 300 2013", "", "Kinondoni, Dar es Salaam", "Retail", 150000, 30, "Kinondoni Road", "Zainab Kilimo", "Neema Mushi"],
+    ["Ubungo Electronics Plaza", "+255 765 300 2014", "uep@example.com", "Kinondoni, Dar es Salaam", "Retail", 550000, 30, "Sam Nujoma Road", "Zainab Kilimo", "Neema Mushi"],
+    # --- Route C additions (Rajabu Mkumbo)
+    ["Tegeta Auto Spares", "+255 765 300 2015", "", "Kinondoni, Dar es Salaam", "Retail", 450000, 30, "Bagamoyo Road, Tegeta", "Rajabu Mkumbo", "Salum Juma"],
+    ["Kigamboni Fish Suppliers", "+255 768 300 2016", "fish@example.com", "Kigamboni, Dar es Salaam", "Wholesale", 700000, 30, "Kigamboni Ferry", "Rajabu Mkumbo", "Salum Juma"],
+    ["Temeke Steel Works", "+255 713 300 2017", "steel@example.com", "Temeke, Dar es Salaam", "Wholesale", 1800000, 30, "Nyerere Road, Temeke", "Rajabu Mkumbo", "Asha Mrisho"],
+    ["Tegeta Poultry Farm", "+255 754 300 2018", "", "Kinondoni, Dar es Salaam", "Retail", 280000, 15, "Tegeta", "Rajabu Mkumbo", "Salum Juma"],
+    ["Kurasini Packaging Co", "+255 714 300 2019", "pack@example.com", "Temeke, Dar es Salaam", "Distributor", 1600000, 45, "Kurasini Port Road", "Rajabu Mkumbo", "Asha Mrisho"],
+    ["Temeke Footwear Centre", "+255 713 300 2020", "", "Temeke, Dar es Salaam", "Retail", 220000, 30, "Temeke Street", "Rajabu Mkumbo", "Salum Juma"],
+    ["Kigamboni Ferry Mart", "+255 768 300 2021", "", "Kigamboni, Dar es Salaam", "Retail", 130000, 30, "Kigamboni Ferry Road", "Rajabu Mkumbo", "Salum Juma"],
 ]
 DEMO_SALESMEN: list[list] = [
     ["Juma Mwakalinga", "+255 713 111 2201", "Kariakoo", 5],
@@ -277,6 +301,15 @@ DEMO_RECEIVABLES: list[list] = [
     ["INV-1011", "Temeke Timber", "Salum Juma", "Rajabu Mkumbo", 200000, 50000, 150000, "2026-12-18", "2026-11-21", "", "", "No", ""],
     ["INV-1012", "Mbagala Salon Supplies", "Asha Mrisho", "Zainab Kilimo", 120000, 120000, 0, "2026-12-06", "2026-11-08", "", "Fully paid", "No", ""],
     ["INV-1013", "Kurasini Fuel Depot", "Juma Mwakalinga", "Daudi Mnyika", 680000, 300000, 380000, "2026-12-22", "2026-11-24", "PO-90", "Fuel drums", "No", ""],
+    ["INV-1014", "Mchikichini Fabrics", "Juma Mwakalinga", "Daudi Mnyika", 180000, 80000, 100000, "2026-12-10", "2026-11-12", "", "Fabric order", "No", ""],
+    ["INV-1015", "Kariakoo Spare Parts", "Juma Mwakalinga", "Daudi Mnyika", 420000, 420000, 0, "2026-12-02", "2026-11-08", "PO-91", "Fully paid", "No", ""],
+    ["INV-1016", "Sinza Pharmacy Plus", "Neema Mushi", "Zainab Kilimo", 260000, 260000, 0, "2026-12-14", "2026-11-16", "", "Fully paid", "No", ""],
+    ["INV-1017", "Mbezi Furniture Centre", "Neema Mushi", "Zainab Kilimo", 540000, 190000, 350000, "2026-11-24", "2026-10-30", "PO-92", "Overdue partial", "No", ""],
+    ["INV-1018", "Tegeta Auto Spares", "Salum Juma", "Rajabu Mkumbo", 330000, 0, 330000, "2026-11-18", "2026-10-28", "", "Overdue unpaid", "No", ""],
+    ["INV-1019", "Kigamboni Fish Suppliers", "Salum Juma", "Rajabu Mkumbo", 150000, 150000, 0, "2026-12-16", "2026-11-17", "", "Fully paid", "No", ""],
+    ["INV-1020", "Temeke Steel Works", "Asha Mrisho", "Rajabu Mkumbo", 780000, 250000, 530000, "2026-11-15", "2026-10-22", "PO-93", "Overdue partial", "No", ""],
+    ["INV-1021", "Rwesco Appliances", "Asha Mrisho", "Daudi Mnyika", 95000, 0, 95000, "2026-12-19", "2026-11-19", "", "Fresh order", "No", ""],
+    ["INV-1022", "Congo Street Electronics", "Asha Mrisho", "Daudi Mnyika", 120000, 120000, 0, "2026-12-07", "2026-11-09", "", "Fully paid", "No", ""],
 ]
 
 DEMO_SHEETS: list = [
