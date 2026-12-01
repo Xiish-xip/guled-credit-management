@@ -1,7 +1,7 @@
 const App=(()=>{
   const $=UI.$, $$=UI.$$;
   const KEYS=Data.KEYS;
-  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',showAllMatches:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false};
+  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',showAllMatches:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false,pendingRcvStatus:null,statementTypeOverride:null};
 
   const PAGE_META={
     dashboard:['Dashboard','Live overview'],
@@ -261,7 +261,7 @@ const App=(()=>{
       const issues=health.missingNames+health.brokenLinks+health.unassignedSalesmen+health.duplicateSuggestions;
       healthEl.innerHTML=issues?`<div class="health-banner"><div class="health-icon">!</div><div class="health-copy"><strong>Records need review</strong><span>${health.missingNames} unnamed customer rows · ${health.brokenLinks} missing customer links · ${health.unassignedSalesmen} without a DSR · ${health.duplicateSuggestions} possible spelling matches</span></div><button class="btn-outline btn-sm" id="healthReviewBtn">Review customers</button></div>`:`<div class="health-banner healthy"><div class="health-icon">✓</div><div class="health-copy"><strong>Customer records tidy</strong><span>No missing names or broken links.</span></div></div>`;
       const review=$('#healthReviewBtn');if(review)review.onclick=()=>{
-        if(health.brokenLinks||health.unassignedSalesmen){go('receivables');const filter=$('#rcvFilterStatus');filter.value=health.brokenLinks?'missing-customer':'unassigned';state.pages.receivables=1;renderReceivables();}
+        if(health.brokenLinks||health.unassignedSalesmen){state.pages.receivables=1;state.selected.clear();state.pendingRcvStatus=health.brokenLinks?'missing-customer':'unassigned';go('receivables');}
         else go('customers');
       };
     }
@@ -271,7 +271,7 @@ const App=(()=>{
     if(alert){
       if(a.overdue>0){
         alert.innerHTML=`<div class="alert-banner danger"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span><strong>${a.overdue}</strong> overdue invoice${a.overdue===1?'':'s'} worth <strong>${UI.formatMoney(a.overdueAmount)}</strong>${securityAlerts?` · <strong>${securityAlerts}</strong> security alerts`:''}</span><button class="btn-outline btn-sm" id="alertViewBtn">Review</button></div>`;
-        const b=$('#alertViewBtn');if(b)b.onclick=()=>{state.pages.receivables=1;const f=$('#rcvFilterStatus');go('receivables');if(f){f.value='overdue';}renderReceivables();};
+        const b=$('#alertViewBtn');if(b)b.onclick=()=>{state.pages.receivables=1;state.selected.clear();state.pendingRcvStatus='overdue';go('receivables');};
       } else if(securityAlerts){alert.innerHTML=`<div class="alert-banner danger"><span><strong>${securityAlerts}</strong> security or high-impact activity alert${securityAlerts===1?'':'s'} need review.</span><button class="btn-outline btn-sm" id="securityAlertBtn">Open Audit Log</button></div>`;const b=$('#securityAlertBtn');if(b)b.onclick=()=>go('audit');}
       else alert.innerHTML='';
     }
@@ -306,32 +306,62 @@ const App=(()=>{
       if(!a.topCustomers.length||a.topCustomers.every(c=>c.outstanding<=0)){
         tc.innerHTML='<div class="empty small"><h3>No outstanding balances</h3><p>Every customer is settled up.</p></div>';
       } else {
-        tc.innerHTML=a.topCustomers.map((c,i)=>`<div class="rank-row"><span class="rank-no">${i+1}</span><div class="rank-main"><div class="rank-name">${UI.escapeHtml(c.name)}</div><div class="rank-sub">${c.invoices} invoice${c.invoices===1?'':'s'}${c.routes?.length?' · '+UI.escapeHtml(c.routes.slice(0,2).join(', ')):''}</div></div><div class="rank-val">${UI.formatMoney(c.outstanding)}</div></div>`).join('');
+        tc.innerHTML=a.topCustomers.map((c,i)=>`<button type="button" class="rank-row" ${c.id?`onclick="App.openEntity('customer','${c.id}')"`:''}><span class="rank-no">${i+1}</span><div class="rank-main"><div class="rank-name">${UI.escapeHtml(c.name)}</div><div class="rank-sub">${c.invoices} invoice${c.invoices===1?'':'s'}${c.routes?.length?' · '+UI.escapeHtml(c.routes.slice(0,2).join(', ')):''}</div></div><div class="rank-val">${UI.formatMoney(c.outstanding)}</div></button>`).join('');
       }
     }
 
     // Recent
     UI.table($('#recentTable'),[
-      {key:'invoice',label:'Invoice'},
+      {key:'invoice',label:'Invoice',type:'html',render:r=>entityLink('receivable',r.id,r.invoice)},
       {key:'created',label:'Date',type:'date'},
-      {key:'customer',label:'Customer',type:'html',render:r=>r.missingCustomer?`<span class="unknown-link">Unknown customer link</span>`:UI.escapeHtml(r.customer)},
+      {key:'customer',label:'Customer',type:'html',render:r=>r.missingCustomer?`<span class="unknown-link">Unknown customer link</span>`:entityLink('customer',r.customerId,r.customer)},
       {key:'amount',label:'Amount',type:'money',align:'right'},
       {key:'balance',label:'Balance',type:'money',align:'right'},
       {key:'status',label:'Status',type:'status'},
       {key:'dueDate',label:'Due',type:'date'}
     ],a.recent,{
       empty:{title:'No receivables yet',text:'Create your first invoice to see it here.',action:{label:'+ New Receivable',onClick:()=>openReceivableForm()}},
+      onRowClick:(r)=>viewReceivable(r.id),
       rowActions:(r)=>`<div class="row-actions">${Auth.can('collectPayment')?`<button class="btn-success btn-sm" onclick="App.collectPayment('${r.id}')">Collect</button>`:''}${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${r.id}')">Edit</button>`:''}</div>`
     });
 
+    // Team performance panel (supervisor + admin roles; data is already role-scoped)
+    const teamPanel=$('#dashTeamPanel');
+    if(teamPanel&&current?.role!=='customer'){
+      const routes=Data.list(KEYS.deli);
+      const body=$('#dashTeamBody');
+      if(body){
+        const rcvAll=Data.list(KEYS.rcv),shorts=Data.list(KEYS.short)||[];
+        const rows=routes.map(d=>{
+          const routeRcv=rcvAll.filter(r=>r.deliveryManId===d.id);
+          const outstanding=routeRcv.reduce((a,r)=>a+(r.balance||0),0);
+          const collected=routeRcv.reduce((a,r)=>a+(r.paid||0),0);
+          const overdueN=routeRcv.filter(r=>(r.balance||0)>0&&Data.effectiveStatus(r)==='overdue').length;
+          const openShorts=shorts.filter(x=>x.workerProfileId===d.id&&(x.status||'open')==='open');
+          return `<button type="button" class="team-route-row" onclick="App.openEntity('deliveryman','${d.id}')">
+            <div class="tr-main"><strong>${UI.escapeHtml(d.name)}</strong><span>${UI.escapeHtml(d.zone||'Route')}</span></div>
+            <div class="tr-stats">
+              <span class="tr-stat"><b>${UI.formatMoney(outstanding)}</b><small>Outstanding</small></span>
+              <span class="tr-stat"><b>${UI.formatMoney(collected)}</b><small>Collected</small></span>
+              <span class="tr-stat${overdueN?' danger-text':''}"><b>${overdueN}</b><small>Overdue</small></span>
+              <span class="tr-stat${openShorts.length?' danger-text':''}"><b>${openShorts.length?UI.formatMoney(openShorts.reduce((a,x)=>a+(x.amount||0),0)):'—'}</b><small>Short</small></span>
+            </div>
+          </button>`;
+        }).join('');
+        body.innerHTML=rows||'<div class="empty small"><h3>No routes assigned</h3></div>';
+        teamPanel.hidden=routes.length===0;
+      }
+    } else if(teamPanel){teamPanel.hidden=true;}
+
     // KPI drill-down
     const bindCard=(id,fn)=>{const e=$('#'+id);if(e){e.classList.add('clickable');e.onclick=fn;}};
-    bindCard('kpiCardTotal',()=>{state.pages.receivables=1;go('receivables');});
-    bindCard('kpiCardOverdue',()=>{const f=$('#rcvFilterStatus');go('receivables');if(f)f.value='overdue';renderReceivables();});
-    bindCard('kpiCardCollected',()=>{const f=$('#rcvFilterStatus');go('receivables');if(f)f.value='paid';renderReceivables();});
-    bindCard('kpiCardOutstanding',()=>{const f=$('#rcvFilterStatus');go('receivables');if(f)f.value='';renderReceivables();});
+    const goRcv=(status='')=>{state.pages.receivables=1;state.selected.clear();if(status)state.pendingRcvStatus=status;go('receivables');};
+    bindCard('kpiCardTotal',()=>goRcv(''));
+    bindCard('kpiCardOverdue',()=>goRcv('overdue'));
+    bindCard('kpiCardCollected',()=>goRcv('paid'));
+    bindCard('kpiCardOutstanding',()=>goRcv(''));
     bindCard('kpiCardDeli',()=>{state.pages.deliverymen=1;go('deliverymen');});
-    bindCard('kpiCardRate',()=>{state.pages.receivables=1;go('receivables');});
+    bindCard('kpiCardRate',()=>goRcv('paid'));
   };
 
   // ---------------- Receivables ----------------
@@ -356,7 +386,7 @@ const App=(()=>{
     const prepared=filtered.map(r=>{
       const c=cust.find(y=>y.id===r.customerId),s=sales.find(y=>y.id===r.salesmanId),d=deli.find(y=>y.id===r.deliveryManId);
       const deliveryState=r.deliveryStatus||(r.isOpeningBalance?'delivered':'pending');
-      return{_id:r.id,invoice:r.invoice,created:r.created,customer:c?c.name:'Unknown Customer',salesman:s?s.name:'—',delivery:d?d.name:'—',deliveryStatus:({pending:'Awaiting delivery',out_for_delivery:'Out for delivery',delivered:'Delivered',partially_delivered:'Part delivered',returned:'Returned'})[deliveryState]||deliveryState,amount:r.amount,balance:r.balance,status:Data.effectiveStatus(r),dueDate:r.dueDate,missingCustomer:!c};
+      return{_id:r.id,invoice:r.invoice,created:r.created,customerId:r.customerId,customer:c?c.name:'Unknown Customer',salesmanId:r.salesmanId,salesman:s?s.name:'—',deliveryManId:r.deliveryManId,delivery:d?d.name:'—',deliveryStatus:({pending:'Awaiting delivery',out_for_delivery:'Out for delivery',delivered:'Delivered',partially_delivered:'Part delivered',returned:'Returned'})[deliveryState]||deliveryState,amount:r.amount,balance:r.balance,status:Data.effectiveStatus(r),dueDate:r.dueDate,missingCustomer:!c};
     });
     const sorters={
       newest:(a,b)=>String(b.created||'').localeCompare(String(a.created||''))||String(b.invoice||'').localeCompare(String(a.invoice||'')),
@@ -379,6 +409,33 @@ const App=(()=>{
     state.pages.receivables=1;state.selected.clear();renderReceivables();
   };
 
+  // Cross-navigation: click any entity name to jump to its statement/details.
+  const entityLink=(type,id,label,cls='')=>{
+    if(!id||!label)return '<span class="muted">—</span>';
+    return `<a href="#" class="entity-link ${cls}" onclick="event.stopPropagation();App.openEntity('${type}','${id}');return false;">${UI.escapeHtml(label)}</a>`;
+  };
+
+  const openEntity=(type,id)=>{
+    if(!type||!id)return;
+    if(type==='receivable'){viewReceivable(id);return;}
+    if(type==='payment'){const pay=(Data.list(KEYS.pay)||[]).find(x=>x.id===id);if(pay&&pay.receivableId)viewReceivable(pay.receivableId);return;}
+    if(type==='shortage'){go('payments');return;}
+    if(type==='customer'){
+      const c=findById(KEYS.cust,id);if(!c)return;
+      if(Auth.can('viewCustomerStatements')){
+        state.statementTypeOverride='customer';state.statementProfileId=id;go('statements');
+      }else{
+        const search=$('#rcvSearch');if(search)search.value=c.name;
+        state.pages.receivables=1;go('receivables');
+      }
+      return;
+    }
+    if(type==='salesman'||type==='deliveryman'){
+      state.statementTypeOverride=type;state.statementProfileId=id;go('statements');
+      return;
+    }
+  };
+
   const lastActivityMap=()=>{
     const map={};
     (Data.list(KEYS.audit)||[]).forEach(a=>{const id=String(a.entityId||'');if(id&&(!map[id]||String(a.timestamp)>String(map[id].timestamp)))map[id]={action:a.action,user:a.user,timestamp:a.timestamp};});
@@ -399,6 +456,7 @@ const App=(()=>{
       (hasUnassigned?'<option value="unassigned">Unassigned DSR</option>':'')+
       (hasMissingCustomer?'<option value="missing-customer">Missing Customer Link</option>':'');
     dSel.value=cd;sSel.value=cs;stSel.value=cst;
+    if(state.pendingRcvStatus){stSel.value=state.pendingRcvStatus;stSel.dispatchEvent(new Event('change',{bubbles:true}));state.pendingRcvStatus=null;}
 
     const sortSel=$('#rcvSort');if(sortSel)sortSel.value=state.rcvSort||'newest';
     const{filtered,prepared,f}=receivableData(arr,cust,sales,deli);
@@ -425,7 +483,7 @@ const App=(()=>{
 
     const cols=[];
     if(state.bulk)cols.push({key:'__sel',label:'',type:'html',width:'2.125rem',render:r=>`<input type="checkbox" class="row-check" ${state.selected.has(r._id)?'checked':''} onchange="App.toggleSelect('${r._id}',this.checked)">`});
-    cols.push({key:'invoice',label:'Invoice'},{key:'created',label:'Date',type:'date'},{key:'customer',label:'Customer',type:'html',render:r=>r.missingCustomer?`<span class="unknown-link">Unknown customer link</span>`:UI.escapeHtml(r.customer)},{key:'salesman',label:'Salesman'},{key:'delivery',label:'Delivery'},{key:'deliveryStatus',label:'Delivery progress',type:'badge'},{key:'amount',label:'Amount',type:'money',align:'right'},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'status',label:'Balance status',type:'status'},{key:'dueDate',label:'Due',type:'date'},{key:'activity',label:'Last change',type:'html',render:r=>{const m=act[r._id];return m?`<span class="act-cell"><b>${UI.escapeHtml(m.action)}</b><span>${UI.escapeHtml(m.user||'—')} · ${UI.escapeHtml(UI.formatDate(m.timestamp))}</span></span>`:'<span class="muted">—</span>';}});
+    cols.push({key:'invoice',label:'Invoice'},{key:'created',label:'Date',type:'date'},{key:'customer',label:'Customer',type:'html',render:r=>r.missingCustomer?`<span class="unknown-link">Unknown customer link</span>`:entityLink('customer',r.customerId,r.customer)},{key:'salesman',label:'Salesman',type:'html',render:r=>entityLink('salesman',r.salesmanId,r.salesman)},{key:'delivery',label:'Delivery',type:'html',render:r=>entityLink('deliveryman',r.deliveryManId,r.delivery)},{key:'deliveryStatus',label:'Delivery progress',type:'badge'},{key:'amount',label:'Amount',type:'money',align:'right'},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'status',label:'Balance status',type:'status'},{key:'dueDate',label:'Due',type:'date'},{key:'activity',label:'Last change',type:'html',render:r=>{const m=act[r._id];return m?`<span class="act-cell"><b>${UI.escapeHtml(m.action)}</b><span>${UI.escapeHtml(m.user||'—')} · ${UI.escapeHtml(UI.formatDate(m.timestamp))}</span></span>`:'<span class="muted">—</span>';}});
 
     const rows=page;
     const nothingMatches=arr.length&&!filtered.length;
@@ -677,8 +735,9 @@ const App=(()=>{
       $$('[data-rcvfilter]',quality).forEach(button=>button.onclick=()=>{const filter=button.dataset.rcvfilter;go('receivables');$('#rcvFilterStatus').value=filter;state.pages.receivables=1;renderReceivables();});
     }
     UI.table($('#custTable'),[
-      {key:'name',label:'Customer',type:'html',render:c=>`<div class="customer-name-cell"><strong>${UI.escapeHtml(c.name)}</strong>${missingCustomerName(c.name)?'<span class="needs-review">Needs a name</span>':''}</div>`},{key:'phone',label:'Phone'},{key:'route',label:'Route',type:'badge'},{key:'city',label:'City'},{key:'group',label:'Group',type:'badge'},{key:'owes',label:'Outstanding',type:'money',align:'right'},{key:'status',label:'Status',type:'active'}
+      {key:'name',label:'Customer',type:'html',render:c=>`<div class="customer-name-cell">${entityLink('customer',c.id,c.name)}${missingCustomerName(c.name)?'<span class="needs-review">Needs a name</span>':''}</div>`},{key:'phone',label:'Phone'},{key:'route',label:'Route',type:'html',render:c=>entityLink('deliveryman',c.deliveryManId,c.route)},{key:'city',label:'City'},{key:'group',label:'Group',type:'badge'},{key:'owes',label:'Outstanding',type:'money',align:'right'},{key:'status',label:'Status',type:'active'}
     ],page.map(c=>({...c,route:Data.list(KEYS.deli).find(d=>d.id===c.deliveryManId)?.name||'—',owes:rcv.filter(r=>r.customerId===c.id).reduce((a,r)=>a+(r.balance||0),0),status:c.status||'active'})),{
+      onRowClick:(c)=>openEntity('customer',c.id),
       empty:{title:'No customers yet',text:'Add the people and businesses that owe you money.',action:(Auth.can('manageCustomers')||Auth.can('createCustomers'))?{label:'+ New Customer',onClick:()=>openCustomerForm()}:null},
       rowActions:(c)=>Auth.can('manageCustomers')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editCustomer('${c.id}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deleteCustomer('${c.id}')">Del</button></div>`:''
     });
@@ -782,7 +841,7 @@ const App=(()=>{
     const filtered=arr.filter(x=>`${x.name} ${x.phone} ${x.region}`.toLowerCase().includes(search));
     const per=Config.get('itemsPerPage')||10;const start=(state.pages.salesmen-1)*per;const page=filtered.slice(start,start+per);
     UI.table($('#salesTable'),[
-      {key:'name',label:'Name'},{key:'phone',label:'Phone'},{key:'region',label:'Region',type:'badge'},{key:'commissionRate',label:'Commission',type:'html',render:(s)=>`<span class="badge-soft">${s.commissionRate||0}%</span>`},{key:'active',label:'Active',type:'active'}
+      {key:'name',label:'Name',type:'html',render:x=>entityLink('salesman',x.id,x.name)},{key:'phone',label:'Phone'},{key:'region',label:'Region',type:'badge'},{key:'commissionRate',label:'Commission',type:'html',render:(s)=>`<span class="badge-soft">${s.commissionRate||0}%</span>`},{key:'active',label:'Active',type:'active'}
     ],page,{
       empty:{title:'No salesmen yet',text:'Add your field sales team.',action:Auth.can('manageRoutes')?{label:'+ New Salesman',onClick:()=>openSalesmanForm()}:null},
       rowActions:(s)=>Auth.can('manageRoutes')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editSalesman('${s.id}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deleteSalesman('${s.id}')">Del</button></div>`:''
@@ -825,7 +884,7 @@ const App=(()=>{
     const filtered=deli.filter(x=>`${x.name} ${x.phone} ${x.zone} ${x.vehicleType}`.toLowerCase().includes(search));
     const per=Config.get('itemsPerPage')||10;const start=(state.pages.deliverymen-1)*per;const page=filtered.slice(start,start+per);
     UI.table($('#deliTable'),[
-      {key:'name',label:'Delivery Man'},{key:'phone',label:'Phone'},{key:'zone',label:'Zone'},{key:'vehicleType',label:'Vehicle',type:'badge'},{key:'active',label:'Active',type:'active'},{key:'covered',label:'Salesmen Covered',type:'html',render:(d)=>{const names=assign.filter(a=>a.deliveryManId===d.id).map(a=>{const s=sales.find(x=>x.id===a.salesmanId);return s?UI.escapeHtml(s.name):null;}).filter(Boolean);return names.length?names.map(n=>`<span class="badge-soft">${n}</span>`).join(' '):'<span class="muted">None</span>';}}
+      {key:'name',label:'Delivery Man',type:'html',render:x=>entityLink('deliveryman',x.id,x.name)},{key:'phone',label:'Phone'},{key:'zone',label:'Zone'},{key:'vehicleType',label:'Vehicle',type:'badge'},{key:'active',label:'Active',type:'active'},{key:'covered',label:'Salesmen Covered',type:'html',render:(d)=>{const names=assign.filter(a=>a.deliveryManId===d.id).map(a=>{const s=sales.find(x=>x.id===a.salesmanId);return s?UI.escapeHtml(s.name):null;}).filter(Boolean);return names.length?names.map(n=>`<span class="badge-soft">${n}</span>`).join(' '):'<span class="muted">None</span>';}}
     ],page,{
       empty:{title:'No delivery men yet',text:'Add the people who deliver to your customers.',action:Auth.can('manageRoutes')?{label:'+ New Delivery Man',onClick:()=>openDeliveryForm()}:null},
       rowActions:(d)=>Auth.can('manageRoutes')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editDelivery('${d.id}')">Edit</button><button class="btn-outline btn-sm" onclick="App.assignDelivery('${d.id}')">Assign</button><button class="btn-danger btn-sm" onclick="App.deleteDelivery('${d.id}')">Del</button></div>`:''
@@ -889,10 +948,10 @@ const App=(()=>{
     const order=Data.agingLabels();
     const keys=Object.keys(buckets).sort((a,b)=>{const ia=order.indexOf(a),ib=order.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib);});
     UI.renderChart('chartAgingBuckets',keys.length?keys:['current'],keys.length?keys.map(k=>buckets[k]):[0],cssVar('--accent','#2563eb'));
-    const detail=rcv.filter(x=>(x.balance||0)>0).map(x=>{const c=cust.find(y=>y.id===x.customerId),s=sales.find(y=>y.id===x.salesmanId);return{_id:x.id,invoice:x.invoice,customer:c?c.name:'—',salesman:s?s.name:'—',balance:x.balance,bucket:x.agingBucket||Data.agingBucket(x.dueDate),dueDate:x.dueDate,status:x.status};}).sort((a,b)=>b.balance-a.balance);
+    const detail=rcv.filter(x=>(x.balance||0)>0).map(x=>{const c=cust.find(y=>y.id===x.customerId),s=sales.find(y=>y.id===x.salesmanId);return{_id:x.id,invoice:x.invoice,customerId:x.customerId,customer:c?c.name:'—',salesmanId:x.salesmanId,salesman:s?s.name:'—',balance:x.balance,bucket:x.agingBucket||Data.agingBucket(x.dueDate),dueDate:x.dueDate,status:x.status};}).sort((a,b)=>b.balance-a.balance);
     state.agingDetail=detail;
     UI.table($('#agingTable'),[
-      {key:'invoice',label:'Invoice'},{key:'customer',label:'Customer'},{key:'salesman',label:'Salesman'},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'bucket',label:'Bucket',type:'badge'},{key:'dueDate',label:'Due',type:'date'},{key:'status',label:'Status',type:'status'}
+      {key:'invoice',label:'Invoice',type:'html',render:r=>entityLink('receivable',r._id,r.invoice)},{key:'customer',label:'Customer',type:'html',render:r=>entityLink('customer',r.customerId,r.customer)},{key:'salesman',label:'Salesman',type:'html',render:r=>entityLink('salesman',r.salesmanId,r.salesman)},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'bucket',label:'Bucket',type:'badge'},{key:'dueDate',label:'Due',type:'date'},{key:'status',label:'Status',type:'status'}
     ],detail,{
       empty:{title:'No outstanding balances',text:'Nothing is owed in this period.'},
       rowActions:(r)=>`<div class="row-actions">${Auth.can('collectPayment')?`<button class="btn-success btn-sm" onclick="App.collectPayment('${r._id}')">Collect</button>`:''}<button class="btn-outline btn-sm" onclick="App.printReceipt('${r._id}')">Print</button></div>`
@@ -911,10 +970,11 @@ const App=(()=>{
     const start=(state.pages.payments-1)*per;
     const page=filtered.slice(start,start+per);
     UI.table($('#payTable'),[
-      {key:'date',label:'Date',type:'date'},{key:'reference',label:'Reference'},{key:'invoice',label:'Invoice'},{key:'customer',label:'Customer'},{key:'amount',label:'Amount / credit',type:'money',align:'right'},{key:'method',label:'Type',type:'badge'},{key:'collector',label:'Collected by'},{key:'notes',label:'Details'}
-    ],page.map(p=>{const r=rcv.find(y=>y.id===p.receivableId);const c=r?cust.find(y=>y.id===r.customerId):null;const isReturn=p.type==='goods_return';return{_id:r?r.id:'',date:p.date,reference:p.reference||'—',invoice:r?r.invoice:'—',customer:c?c.name:'—',amount:p.amount,method:isReturn?'Goods return · '+(p.returnItem||'item'):(p.method||'Cash'),collector:p.collectorName||'—',notes:isReturn?`${p.returnQuantity||''} × ${p.returnItem||'item'} · ${p.returnReason||''}`:(p.notes||'—')};}),{
+      {key:'date',label:'Date',type:'date'},{key:'reference',label:'Reference'},{key:'invoice',label:'Invoice',type:'html',render:p=>p.receivableId?entityLink('receivable',p.receivableId,p.invoice):'<span class="muted">—</span>'},{key:'customer',label:'Customer',type:'html',render:p=>entityLink('customer',p.customerId,p.customer)},{key:'amount',label:'Amount / credit',type:'money',align:'right'},{key:'method',label:'Type',type:'badge'},{key:'collector',label:'Collected by',type:'html',render:p=>entityLink(p.collectorRole==='salesman'?'salesman':'deliveryman',p.collectorProfileId,p.collector)},{key:'notes',label:'Details'}
+    ],page.map(p=>{const r=rcv.find(y=>y.id===p.receivableId);const c=r?cust.find(y=>y.id===r.customerId):null;const isReturn=p.type==='goods_return';return{_id:r?r.id:'',receivableId:r?r.id:'',customerId:r?r.customerId:'',date:p.date,reference:p.reference||'—',invoice:r?r.invoice:'—',customer:c?c.name:'—',amount:p.amount,method:isReturn?'Goods return · '+(p.returnItem||'item'):(p.method||'Cash'),collector:p.collectorName||'—',collectorProfileId:p.collectorProfileId||'',collectorRole:p.collectorRole||'',notes:isReturn?`${p.returnQuantity||''} × ${p.returnItem||'item'} · ${p.returnReason||''}`:(p.notes||'—')};}),{
       empty:{title:'No payments recorded',text:'Use + Record Payment to collect cash or record returned goods.'},
       totals:filtered.length?{invoice:filtered.length+' shown',amount:filtered.reduce((a,p)=>a+(p.amount||0),0)}:null,
+      onRowClick:(p)=>p._id?viewReceivable(p._id):null,
       rowActions:(r)=>r._id?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewReceivable('${r._id}')">View</button></div>`:''
     });
     UI.pagination($('#payPagination'),filtered.length,state.pages.payments,per,(p)=>{state.pages.payments=p;renderPayments();});
@@ -946,8 +1006,8 @@ const App=(()=>{
     ].join(''):`<span class="ls-item"><span>Worker shortages</span><b>None recorded</b></span>`;
     UI.table($('#shortTable'),[
       {key:'date',label:'Date',type:'date'},
-      {key:'worker',label:'Worker',type:'html',render:s=>`<strong>${UI.escapeHtml(s.workerName||'—')}</strong><span class="badge-role badge-role-${s.workerRole||'deliveryman'}">${s.workerRole==='salesman'?'DSR':'Delivery'}</span>`},
-      {key:'invoice',label:'Invoice'},
+      {key:'worker',label:'Worker',type:'html',render:s=>`<div class="worker-cell">${entityLink(s.workerRole==='salesman'?'salesman':'deliveryman',s.workerProfileId,s.workerName||'—')}<span class="badge-role badge-role-${s.workerRole||'deliveryman'}">${s.workerRole==='salesman'?'DSR':'Delivery'}</span></div>`},
+      {key:'invoice',label:'Invoice',type:'html',render:s=>s.receivableId?entityLink('receivable',s.receivableId,s.invoice):'<span class="muted">Float</span>'},
       {key:'amount',label:'Shortage',type:'money',align:'right'},
       {key:'categoryLabel',label:'Reason',type:'badge'},
       {key:'statusLabel',label:'Status',type:'html',render:s=>`<span class="badge-status ${s.status==='recovered'?'status-paid':s.status==='written_off'?'status-pending':'status-partial'}">${UI.escapeHtml(s.statusLabel)}</span>`},
@@ -1048,7 +1108,10 @@ const App=(()=>{
         .filter(([value])=>value!=='customer'||canCustomer)
         .map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
       typeSelect.disabled=customerOnly;
-      if(customerOnly)typeSelect.value='customer';
+      if(state.statementTypeOverride&&[...typeSelect.options].some(option=>option.value===state.statementTypeOverride)){
+        typeSelect.value=state.statementTypeOverride;state.statementTypeOverride=null;
+      }
+      else if(customerOnly)typeSelect.value='customer';
       else if(!typeSelect.value||![...typeSelect.options].some(option=>option.value===typeSelect.value))typeSelect.value=canCustomer?'customer':'salesman';
     }
     const type=customerOnly?'customer':(typeSelect?.value||'salesman');
@@ -1665,7 +1728,7 @@ const App=(()=>{
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
-    openShortageForm,setShortageStatus,
+    openShortageForm,setShortageStatus,openEntity,
     toggleSelect,selectAllPage,clearSelection,bulkDelete,toggleBulk
   };
   window.App=api;

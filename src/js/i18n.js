@@ -137,6 +137,15 @@ const SW = {
   'Password must be at least 12 characters.': 'Nenosiri linahitaji herufi 12 au zaidi.',
   'The new passwords do not match.': 'Nenosiri mpya hazifanani.',
   'Username or password is incorrect.': 'Jina la mtumiaji au nenosiri si sahihi.',
+  'Team routes': 'Njia za timu',
+  'Click a route to open its statement': 'Bofya njia kuona taarifa yake',
+  'Short': 'Upungufu',
+  'Float': 'Taslimu ya ofisi',
+  'No routes assigned': 'Hakuna njia zilizopangwa',
+  'Review customers': 'Kagua wateja',
+  'Review': 'Kagua',
+  'Records need review': 'Rekodi zinahitaji ukaguzi',
+  'No routes assigned yet.': 'Hakuna njia zilizopangwa bado.',
 };
 
 const SW_PLACEHOLDER = {

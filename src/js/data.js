@@ -240,7 +240,7 @@ const Data = (()=>{
 
     const topCustomers=Object.values(rcv.reduce((acc,x)=>{
       const c=cust.find(y=>y.id===x.customerId),key=c?c.id:'missing:'+x.id,name=c?c.name:'Unknown customer link';
-      acc[key]=acc[key]||{name,outstanding:0,invoices:0,routes:new Set()};
+      acc[key]=acc[key]||{id:key.startsWith('missing:')?'':key,name,outstanding:0,invoices:0,routes:new Set()};
       acc[key].outstanding+=(x.balance||0);acc[key].invoices+=1;
       const route=deli.find(y=>y.id===x.deliveryManId);if(route)acc[key].routes.add(route.name);
       return acc;

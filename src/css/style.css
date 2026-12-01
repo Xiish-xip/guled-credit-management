@@ -732,3 +732,20 @@ body[data-table-density="spacious"] th,body[data-table-density="spacious"] td{pa
 .ls-item.danger b{color:var(--danger)}
 @media (max-width:900px){.list-summary{margin:calc(.875rem * var(--density)) calc(1rem * var(--density)) 0}}
 @media (max-width:520px){.list-summary{margin:calc(.75rem * var(--density)) calc(1rem * var(--density)) 0;font-size:.6875rem;gap:calc(.3125rem * var(--density))} #view-receivables .filters{display:grid;grid-template-columns:1fr 1fr;width:100%} #view-receivables .filters select{min-width:0;width:100%} #view-receivables .filters #rcvClearFilters{grid-column:1/-1;width:100%}}
+
+/* Cross-navigation entity links + team panel */
+.entity-link{color:var(--accent);text-decoration:none;font-weight:600;border-bottom:1px dashed color-mix(in srgb,var(--accent) 40%,transparent);cursor:pointer}
+.entity-link:hover{border-bottom-style:solid}
+.entity-link.muted{color:var(--muted)}
+.worker-cell{display:flex;align-items:center;gap:.375rem;flex-wrap:wrap}
+.team-route-row{display:flex;justify-content:space-between;align-items:center;gap:1rem;width:100%;padding:calc(.625rem * var(--density)) calc(1rem * var(--density));border:0;border-bottom:1px solid var(--border);background:transparent;font:inherit;cursor:pointer;text-align:left;transition:background var(--transition)}
+.team-route-row:hover{background:var(--panel)}
+.team-route-row:last-child{border-bottom:none}
+.tr-main{display:flex;flex-direction:column;gap:.125rem;min-width:0}
+.tr-main strong{font-size:.8125rem}
+.tr-main span{font-size:.6875rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:16rem}
+.tr-stats{display:flex;gap:calc(1.25rem * var(--density));flex-shrink:0}
+.tr-stat{display:flex;flex-direction:column;align-items:flex-end;gap:.125rem}
+.tr-stat b{font-size:.75rem;font-variant-numeric:tabular-nums}
+.tr-stat small{font-size:.5625rem;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;font-weight:700}
+@media(max-width:700px){.team-route-row{flex-direction:column;align-items:flex-start}.tr-stats{width:100%;justify-content:space-between}.tr-stat{align-items:flex-start}}
