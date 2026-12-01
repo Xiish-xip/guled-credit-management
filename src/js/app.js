@@ -905,13 +905,19 @@ const App=(()=>{
     const add=$('#payAdd');if(add)add.hidden=!Auth.can('collectPayment');
     const search=($('#paySearch').value||'').toLowerCase();
     const filtered=pay.filter(p=>{const r=rcv.find(y=>y.id===p.receivableId);const c=r?cust.find(y=>y.id===r.customerId):null;return `${p.amount} ${p.method} ${p.reference} ${p.collectorName||''} ${p.returnItem||''} ${p.returnReason||''} ${r?r.invoice:''} ${c?c.name:''}`.toLowerCase().includes(search);});
+    const per=Config.get('itemsPerPage')||10;
+    const totalPages=Math.max(1,Math.ceil(filtered.length/per));
+    if(state.pages.payments>totalPages)state.pages.payments=totalPages;
+    const start=(state.pages.payments-1)*per;
+    const page=filtered.slice(start,start+per);
     UI.table($('#payTable'),[
       {key:'date',label:'Date',type:'date'},{key:'reference',label:'Reference'},{key:'invoice',label:'Invoice'},{key:'customer',label:'Customer'},{key:'amount',label:'Amount / credit',type:'money',align:'right'},{key:'method',label:'Type',type:'badge'},{key:'collector',label:'Collected by'},{key:'notes',label:'Details'}
-    ],filtered.map(p=>{const r=rcv.find(y=>y.id===p.receivableId);const c=r?cust.find(y=>y.id===r.customerId):null;const isReturn=p.type==='goods_return';return{_id:r?r.id:'',date:p.date,reference:p.reference||'—',invoice:r?r.invoice:'—',customer:c?c.name:'—',amount:p.amount,method:isReturn?'Goods return · '+(p.returnItem||'item'):(p.method||'Cash'),collector:p.collectorName||'—',notes:isReturn?`${p.returnQuantity||''} × ${p.returnItem||'item'} · ${p.returnReason||''}`:(p.notes||'—')};}),{
+    ],page.map(p=>{const r=rcv.find(y=>y.id===p.receivableId);const c=r?cust.find(y=>y.id===r.customerId):null;const isReturn=p.type==='goods_return';return{_id:r?r.id:'',date:p.date,reference:p.reference||'—',invoice:r?r.invoice:'—',customer:c?c.name:'—',amount:p.amount,method:isReturn?'Goods return · '+(p.returnItem||'item'):(p.method||'Cash'),collector:p.collectorName||'—',notes:isReturn?`${p.returnQuantity||''} × ${p.returnItem||'item'} · ${p.returnReason||''}`:(p.notes||'—')};}),{
       empty:{title:'No payments recorded',text:'Use + Record Payment to collect cash or record returned goods.'},
       totals:filtered.length?{invoice:filtered.length+' shown',amount:filtered.reduce((a,p)=>a+(p.amount||0),0)}:null,
       rowActions:(r)=>r._id?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewReceivable('${r._id}')">View</button></div>`:''
     });
+    UI.pagination($('#payPagination'),filtered.length,state.pages.payments,per,(p)=>{state.pages.payments=p;renderPayments();});
     renderShortages();
   };
 
@@ -1348,7 +1354,6 @@ const App=(()=>{
     const b1=$('#dataBackup');if(b1)b1.onclick=async()=>{try{const backup=await Auth.downloadBackup();download('guled_credit_management_backup_'+Data.today()+'.json',JSON.stringify(backup,null,2),'application/json');UI.toast('Backup downloaded','success');}catch(error){UI.toast(error.message,'error');}};
     const r1=$('#dataRestore');const rf=$('#dataRestoreFile');
     if(r1&&rf){r1.onclick=()=>rf.click();rf.onchange=e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=ev=>{try{const obj=JSON.parse(ev.target.result);UX.confirmModal('Restore this backup?','Restoring replaces the included business record lists. A copy of current business records will download first. User accounts and supervisor teams are managed separately.',()=>{(async()=>{try{const current=await Auth.downloadBackup();download('gcm_before_restore_'+Data.today()+'.json',JSON.stringify(current,null,2),'application/json');const result=await Auth.restoreBackup(obj);await Data.refreshServerData();UI.toast('Restored '+result.count+' records','success');render();}catch(error){UI.toast(error.message,'error');}})();},{confirmLabel:'Back up & restore',danger:false});}catch(err){UI.toast('Invalid JSON: '+err.message,'error');}};rd.readAsText(f);rf.value='';};}
-    const lc=$('#dataLoadCredits');if(lc)lc.onclick=()=>UX.confirmModal('Load Opening Sheet Snapshot','This replaces the current server receivables, customers, salesmen and delivery men with the bundled Google Sheet snapshot and clears payment history. User accounts and supervisor teams remain. A copy of current business records will download first. The snapshot does not sync later sheet changes.',()=>{(async()=>{try{const current=await Auth.downloadBackup();download('gcm_before_sheet_reload_'+Data.today()+'.json',JSON.stringify(current,null,2),'application/json');const result=await Auth.serverSeedReload();await Data.refreshServerData();UI.toast(`Loaded ${result.receivables} receivables and ${result.customers} customers`,'success');render();}catch(error){UI.toast(error.message,'error');}})();},{confirmLabel:'Back up & load'});
     const ex=$('#dataExportAll');if(ex)ex.onclick=()=>{['rcv','cust','sales','deli','assign','pay','audit'].forEach(k=>{const csv=Data.exportCSV(KEYS[k]);if(csv)download('guled_'+k+'.csv',csv,'text/csv');});UI.toast('Exported all CSV files','success');};
     const tpl=$('#dataTemplate');if(tpl)tpl.onclick=downloadImportTemplate;
     const mst=$('#dataMasterTemplate');if(mst)mst.onclick=downloadMasterTemplate;
@@ -1586,7 +1591,7 @@ const App=(()=>{
     on('#userStatusFilter','onchange',()=>renderUserManagement(false));
     on('#agingRange','onchange',renderAging);
     on('#agingExport','onclick',()=>{const rows=state.agingDetail||[];if(!rows.length){UI.toast('No outstanding balances to export.','info');return;}const cols=['invoice','customer','salesman','balance','bucket','dueDate','status'];const csv=[cols.join(','),...rows.map(row=>cols.map(key=>{const value=String(row[key]??'');return /[",\n]/.test(value)?'"'+value.replace(/"/g,'""')+'"':value;}).join(','))].join('\n');download('aging_'+Data.today()+'.csv',csv,'text/csv');});
-    on('#paySearch','oninput',UX.debounce(renderPayments,250));
+    on('#paySearch','oninput',UX.debounce(()=>{state.pages.payments=1;renderPayments();},250));
     on('#payAdd','onclick',()=>collectPayment());
     on('#shortAdd','onclick',openShortageForm);
     on('#shortExport','onclick',()=>{const rows=Data.list(KEYS.short)||[];if(!rows.length){UI.toast('No shortages recorded yet.','info');return;}download('shortages_'+Data.today()+'.csv',Data.exportCSV(KEYS.short),'text/csv');});
@@ -1658,7 +1663,7 @@ const App=(()=>{
     start,go,render,clearSessionData,
     openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
-    editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,
+    editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
     openShortageForm,setShortageStatus,
     toggleSelect,selectAllPage,clearSelection,bulkDelete,toggleBulk

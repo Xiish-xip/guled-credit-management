@@ -156,7 +156,6 @@ const Auth = (()=>{
     if(settings.rolePolicies)policySettings=settings.rolePolicies;
     return payload;
   };
-  const serverSeedReload=()=>request('/api/seed-reload',{method:'POST',body:'{}'});
   const downloadBackup=()=>request('/api/backup');
   const restoreBackup=body=>request('/api/backup',{method:'POST',body:JSON.stringify(body)});
   const clearData=()=>request('/api/clear',{method:'POST',body:'{}'});
@@ -168,7 +167,7 @@ const Auth = (()=>{
   window.addEventListener('auth-sync-error',event=>{
     if(window.UI)UI.toast(event.detail?.message||'The server rejected that change. Reload your data and try again.','error');
   });
-  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,saveSettings,serverSeedReload,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies};
+  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies};
 })();
 
 document.addEventListener('DOMContentLoaded',()=>Auth.start());

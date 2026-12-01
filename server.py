@@ -1411,7 +1411,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
         if self.secure_cookie:
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
 
     def send_plaintext(self, status: int, text: str) -> None:
         body = text.encode("utf-8")
@@ -1818,13 +1818,6 @@ class Handler(BaseHTTPRequestHandler):
             return self.shortage_status(user, self.read_json())
         if path == "/api/delivery-status":
             return self.update_delivery_status(user, self.read_json())
-        if path == "/api/seed-reload":
-            if user["role"] not in {"super_admin", "admin"}:
-                raise PermissionError("Only an administrator can reload the opening snapshot.")
-            with db_connection() as db:
-                if not page_allowed(db, user, "settings"):
-                    raise PermissionError("Settings are disabled for your role.")
-            return self.reload_seed(user)
         if path == "/api/backup":
             if user["role"] not in {"super_admin", "admin"}:
                 raise PermissionError("Only an administrator can restore a backup.")
@@ -2237,26 +2230,6 @@ class Handler(BaseHTTPRequestHandler):
             row = db.execute("SELECT * FROM users WHERE id=?", (target_id,)).fetchone()
             team = [x[0] for x in db.execute("SELECT deliveryman_id FROM supervisor_team WHERE supervisor_user_id=?", (target_id,))]
             return self.send_json(200, {"user": clean_user(row, team)})
-
-    def reload_seed(self, user: dict):
-        seed = json.loads((ROOT / "assets" / "credits_seed.json").read_text(encoding="utf-8"))
-        mapping = {"deliverymen": "deli", "salesmen": "sales", "customers": "cust", "receivables": "rcv", "assignments": "assign"}
-        with db_connection() as db:
-            db.execute("BEGIN IMMEDIATE")
-            try:
-                for collection in COLLECTIONS - {"audit"}:
-                    db.execute("DELETE FROM records WHERE collection=?", (collection,))
-                for source, target in mapping.items():
-                    for row in seed.get(source, []):
-                        db.execute("INSERT INTO records(collection,id,payload) VALUES(?,?,?)", (target, str(row["id"]), json_dump(row)))
-                db.execute("INSERT OR REPLACE INTO app_meta(key,value) VALUES('opening_snapshot_loaded','1')")
-                db.execute("INSERT OR REPLACE INTO app_meta(key,value) VALUES('opening_snapshot_date',?)", (seed.get("meta", {}).get("openingBalanceDate", ""),))
-                audit(db, user, "snapshot", "system", "opening", "Reloaded bundled opening snapshot")
-                db.execute("COMMIT")
-            except Exception:
-                db.execute("ROLLBACK")
-                raise
-        return self.send_json(200, {"ok": True, "receivables": len(seed.get("receivables", [])), "customers": len(seed.get("customers", []))})
 
     def restore_backup(self, user: dict, body: dict):
         mapping = {"receivables": "rcv", "customers": "cust", "salesmen": "sales", "deliverymen": "deli",

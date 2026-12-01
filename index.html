@@ -278,6 +278,7 @@
       <div class="panel-head"><span class="panel-title">Collections</span><span class="panel-sub">Cash received and returned goods</span></div>
       <div class="panel-body table-wrap" id="payTable"></div>
     </div>
+    <div id="payPagination" class="pagination"></div>
     <div class="panel full payments-panel" id="shortageBlock">
       <div class="panel-head"><span class="panel-title">Worker shortages</span><span class="panel-sub">Customer paid — money held by a delivery man or DSR</span></div>
       <div class="list-summary" id="shortSummary"></div>
@@ -372,7 +373,6 @@
           <button class="btn-outline" id="dataBackup">Backup JSON</button>
           <button class="btn-outline" id="dataRestore">Restore JSON</button>
           <input type="file" id="dataRestoreFile" accept=".json" hidden>
-          <button class="btn-outline" id="dataLoadCredits">Load Opening Sheet Snapshot</button>
           <button class="btn-outline" id="dataExportAll">Export All CSV</button>
           <button class="btn-outline danger" id="dataClear">Clear All Data</button>
         </div>
