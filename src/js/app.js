@@ -1104,6 +1104,7 @@ const App=(()=>{
     const controls=$('#statementControls');if(controls)controls.classList.toggle('customer-portal',customerOnly);
     const canCustomer=customerOnly||Auth.can('viewCustomerStatements');
     if(typeSelect){
+      const prevType=typeSelect.value;
       typeSelect.innerHTML=[['customer','Customer'],['salesman','DSR Salesman'],['deliveryman','Delivery Man']]
         .filter(([value])=>value!=='customer'||canCustomer)
         .map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
@@ -1111,8 +1112,9 @@ const App=(()=>{
       if(state.statementTypeOverride&&[...typeSelect.options].some(option=>option.value===state.statementTypeOverride)){
         typeSelect.value=state.statementTypeOverride;state.statementTypeOverride=null;
       }
+      else if(prevType&&[...typeSelect.options].some(option=>option.value===prevType))typeSelect.value=prevType;
       else if(customerOnly)typeSelect.value='customer';
-      else if(!typeSelect.value||![...typeSelect.options].some(option=>option.value===typeSelect.value))typeSelect.value=canCustomer?'customer':'salesman';
+      else typeSelect.value=canCustomer?'customer':'salesman';
     }
     const type=customerOnly?'customer':(typeSelect?.value||'salesman');
     const key=type==='customer'?KEYS.cust:type==='salesman'?KEYS.sales:KEYS.deli;
@@ -1123,6 +1125,10 @@ const App=(()=>{
       state.statementProfileId=profileSelect.value;
     }
     if(rangeSelect&&!rangeSelect.value)rangeSelect.value='all';
+    const fromInput=$('#statementFrom'),toInput=$('#statementTo');
+    const isCustom=rangeSelect?.value==='custom';
+    if(fromInput)fromInput.hidden=!isCustom;
+    if(toInput)toInput.hidden=!isCustom;
     const profileId=customerOnly?current.profileId:profileSelect?.value;
     const profile=profileRows.find(item=>item.id===profileId);
     const records=Data.list(KEYS.rcv),payments=Data.list(KEYS.pay),customers=Data.list(KEYS.cust);
@@ -1155,15 +1161,27 @@ const App=(()=>{
       if(type==='salesman')workerShortages.forEach(s=>allRows.push(shortageRow(s)));
     }
     allRows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.reference||'').localeCompare(String(b.reference||'')));
-    const days=parseInt(rangeSelect?.value||'0',10)||0,cutoff=days?new Date(Data.today()+'T00:00:00Z'):null;
-    if(cutoff)cutoff.setUTCDate(cutoff.getUTCDate()-days);
-    const inRange=row=>!cutoff||String(row.date||'').slice(0,10)>=cutoff.toISOString().slice(0,10);
+    const rangeVal=rangeSelect?.value||'all';
+    let rangeStart='',rangeEnd='';
+    if(rangeVal==='custom'){
+      rangeStart=fromInput?.value||'';
+      rangeEnd=toInput?.value||'';
+    }else{
+      const days=parseInt(rangeVal,10)||0;
+      if(days){const cutoff=new Date(Data.today()+'T00:00:00Z');cutoff.setUTCDate(cutoff.getUTCDate()-days);rangeStart=cutoff.toISOString().slice(0,10);}
+    }
+    const inRange=row=>{
+      const d=String(row.date||'').slice(0,10);
+      if(rangeStart&&d<rangeStart)return false;
+      if(rangeEnd&&d>rangeEnd)return false;
+      return true;
+    };
     const visible=allRows.filter(inRange);
-    const beforeCutoff=row=>cutoff&&String(row.date||'').slice(0,10)<cutoff.toISOString().slice(0,10);
-    const openingBalance=type==='deliveryman'?0:(cutoff?allRows.filter(beforeCutoff):[]).reduce((sum,row)=>sum+(row.debit||0)-(row.cash||0)-(row.returned||0),0);
+    const beforeStart=row=>rangeStart&&String(row.date||'').slice(0,10)<rangeStart;
+    const openingBalance=type==='deliveryman'?0:(rangeStart?allRows.filter(beforeStart):[]).reduce((sum,row)=>sum+(row.debit||0)-(row.cash||0)-(row.returned||0),0);
     let balance=openingBalance;
     const rows=visible.map(row=>{balance+=(row.debit||0)-(row.cash||0)-(row.returned||0);return {...row,balance};});
-    if(cutoff&&type!=='deliveryman'&&openingBalance!==0)rows.unshift({date:cutoff.toISOString().slice(0,10),kind:'Opening balance',reference:'',customer:'',debit:0,cash:0,returned:0,collector:'',balance:openingBalance,details:'Balance brought forward'});
+    if(rangeStart&&type!=='deliveryman'&&openingBalance!==0)rows.unshift({date:rangeStart,kind:'Opening balance',reference:'',customer:'',debit:0,cash:0,returned:0,collector:'',balance:openingBalance,details:'Balance brought forward'});
     state.statementRows=rows;
     const debit=visible.reduce((sum,row)=>sum+(row.debit||0),0),cash=visible.reduce((sum,row)=>sum+(row.cash||0),0),returned=visible.reduce((sum,row)=>sum+(row.returned||0),0);
     const outstanding=scoped.reduce((sum,r)=>sum+(r.balance||0),0);
@@ -1185,9 +1203,12 @@ const App=(()=>{
       [{key:'date',label:'Date',type:'date'},{key:'kind',label:'Activity',type:'badge'},{key:'customer',label:'Customer'},{key:'reference',label:'Invoice'},{key:'orderAmount',label:'Order value',type:'money',align:'right'},{key:'cash',label:'Money collected',type:'money',align:'right'},{key:'returned',label:'Goods credit',type:'money',align:'right'},{key:'details',label:'Details'}]:
       [{key:'date',label:'Date',type:'date'},{key:'kind',label:'Activity',type:'badge'},{key:'reference',label:'Invoice / Ref'},{key:'debit',label:type==='customer'?'Invoice amount':'Debit',type:'money',align:'right'},{key:'cash',label:type==='customer'?'Payments made':'Cash collected',type:'money',align:'right'},{key:'returned',label:'Goods returned',type:'money',align:'right'},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'collector',label:'Collected by'},{key:'details',label:'Details'}];
     const profileMeta=profile?[profile.phone?`Phone ${profile.phone}`:'',profile.email?`Email ${profile.email}`:'',[profile.address,profile.city].filter(Boolean).join(', '),profile.group?`Group ${profile.group}`:'',profile.termsDays?`Terms ${profile.termsDays} days`:'',profile.creditLimit?`Credit limit ${UI.formatMoney(profile.creditLimit)}`:''].filter(Boolean).join(' · '):'';
-    const rangeLabel=rangeSelect?.selectedOptions?.[0]?.textContent||'All available history';
+    const rangeLabel=rangeVal==='custom'
+      ?(rangeStart&&rangeEnd?UI.formatDate(rangeStart)+' → '+UI.formatDate(rangeEnd):rangeStart?'From '+UI.formatDate(rangeStart):rangeEnd?'Up to '+UI.formatDate(rangeEnd):'Choose dates')
+      :(rangeSelect?.selectedOptions?.[0]?.textContent||'All available history');
     state.statementView={type,title:(type==='customer'?'Customer':type==='salesman'?'DSR Salesman':'Delivery Man')+' statement',profileName:profile?.name||'—',profileMeta,rangeLabel,summary:summaryItems,columns,rows};
     UI.table($('#statementTable'),columns,rows,{empty:{title:'No activity in this period',text:'Try a wider range or another profile.'}});
+    try{UI.enhanceAllSelects();}catch(e){}
   };
 
   const exportStatement=()=>{
@@ -1664,6 +1685,8 @@ const App=(()=>{
     on('#statementType','onchange',()=>{state.statementProfileId='';renderStatements();});
     on('#statementProfile','onchange',()=>{state.statementProfileId=$('#statementProfile').value;renderStatements();});
     on('#statementRange','onchange',renderStatements);
+    on('#statementFrom','onchange',renderStatements);
+    on('#statementTo','onchange',renderStatements);
     on('#statementExport','onclick',exportStatement);
     on('#statementPrint','onclick',()=>{const view=state.statementView;if(!view||!view.rows.length){UI.toast('There is no statement activity to print.','info');return;}Data.audit('print','statement',state.statementProfileId||'',`Printed ${view.type} statement`);UX.printStatement(view);});
     on('#viewAllReceivables','onclick',()=>go('receivables'));

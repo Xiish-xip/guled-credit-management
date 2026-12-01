@@ -107,7 +107,9 @@ const UI = (()=>{
 
   // Searchable dropdowns: wraps a native <select> with a button + filterable panel.
   const enhanceSelect=(select)=>{
-    if(!select||select.tagName!=='SELECT'||select.__combo||select.closest('.combo'))return;
+    if(!select||select.tagName!=='SELECT')return;
+    if(select.__comboSync){try{select.__comboSync();}catch(e){}return;}
+    if(select.closest('.combo'))return;
     select.__combo=true;
     const wrap=document.createElement('div');wrap.className='combo';
     select.parentNode.insertBefore(wrap,select);
@@ -155,6 +157,7 @@ const UI = (()=>{
     };
     const onDoc=e=>{if(!wrap.contains(e.target))close();};
     document.addEventListener('click',onDoc);
+    select.__comboSync=sync;
     sync();
   };
   const enhanceAllSelects=(root=document)=>{

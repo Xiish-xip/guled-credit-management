@@ -146,6 +146,14 @@ const SW = {
   'Review': 'Kagua',
   'Records need review': 'Rekodi zinahitaji ukaguzi',
   'No routes assigned yet.': 'Hakuna njia zilizopangwa bado.',
+  'Custom dates…': 'Tarehe maalum…',
+  'Choose dates': 'Chagua tarehe',
+  'From ': 'Kuanzia ',
+  'Up to ': 'Hadi ',
+  'All available history': 'Historia yote',
+  'Last 7 days': 'Siku 7 zilizopita',
+  'Last 30 days': 'Siku 30 zilizopita',
+  'Last 3 months': 'Miezi 3 iliyopita',
 };
 
 const SW_PLACEHOLDER = {
