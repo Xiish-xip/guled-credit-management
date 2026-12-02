@@ -818,7 +818,7 @@ const App=(()=>{
     const owed=rcv.reduce((a,r)=>a+(r.balance||0),0);
     const erp=c.erp||{};
     const row=(label,value)=>value?`<div class="detail-row"><span>${label}</span><strong>${UI.escapeHtml(String(value))}</strong></div>`:'';
-    const erpBlock=Object.entries({Distributor:erp.distributor,'Account group':erp.accountGroup,'Sales Org':erp.salesOrg,'SAP route code':erp.routeCode,'SalesRep code':erp.salesRepCode,Census:erp.census,Currency:erp.currency,'Delivering site':erp.deliveringSite,Incoterms:erp.incoterms||erp.incoterms2?`${erp.incoterms||''} ${erp.incoterms2||''}`.trim():'',Village:erp.villageCode?`${c.village||''} (${erp.villageCode})`:(c.village||''),Country:erp.country,Region:erp.region,'Tax No. 2':erp.tax2,'Tax No. 3':erp.gst3,PAN:erp.pan,'Visit frequency':erp.visitFrequency,IDMS:erp.idms,'Sales district':erp.salesDistrict,Town:erp.town})
+    const erpBlock=Object.entries({Distributor:erp.distributor,'Account group':erp.accountGroup,'Sales Org':erp.salesOrg,'SAP route code':erp.routeCode,Route:erp.route,'SalesRep code':erp.salesRepCode,Census:erp.census,Currency:erp.currency,'Delivering site':erp.deliveringSite,Incoterms:erp.incoterms||erp.incoterms2?`${erp.incoterms||''} ${erp.incoterms2||''}`.trim():'',Village:erp.villageCode?`${c.village||''} (${erp.villageCode})`:(c.village||''),Country:erp.country,Region:erp.region,'Tax No. 2':erp.tax2,'Tax No. 3':erp.gst3,PAN:erp.pan,'Visit frequency':erp.visitFrequency,IDMS:erp.idms,'Sales district':erp.salesDistrict,Town:erp.town})
       .filter(([,v])=>v).map(([k,v])=>row(k,v)).join('');
     const mapsHref=c.geo?`https://www.google.com/maps?q=${c.geo.lat},${c.geo.lng}`:'';
     const body=`
@@ -1690,6 +1690,7 @@ const App=(()=>{
   const showErpReport=report=>{
     const chips=`<div class="import-report-totals"><div class="ir-chip success"><b>${report.created||0}</b><span>created</span></div><div class="ir-chip info"><b>${report.updated||0}</b><span>updated</span></div>${report.skipped?`<div class="ir-chip danger"><b>${report.skipped}</b><span>skipped</span></div>`:''}<div class="ir-chip"><b>${report.rows||0}</b><span>rows</span></div></div>`;
     const autos=[];
+    if(report.teamLinked)autos.push(`<div class="erp-auto"><strong>${report.teamLinked} customer${report.teamLinked===1?'':'s'} linked to their delivery team</strong><span>Matched by SalesRep name — each customer got its DSR and that team's delivery man.</span></div>`);
     if(report.routesCreated?.length)autos.push(`<div class="erp-auto"><strong>${report.routesCreated.length} route${report.routesCreated.length===1?'':'s'} auto-created</strong><span>${report.routesCreated.slice(0,8).map(UI.escapeHtml).join(' · ')}${report.routesCreated.length>8?' +'+(report.routesCreated.length-8)+' more':''}</span></div>`);
     if(report.unlinkedRoutes?.length){
       const shown=report.unlinkedRoutes.slice(0,10).map(r=>`${UI.escapeHtml(r.name)}${r.customers?` (${r.customers})`:''}`).join(' · ');

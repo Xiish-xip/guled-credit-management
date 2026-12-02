@@ -877,7 +877,7 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
     report = {"filename": (filename or "erp_sheet")[:120], "rows": len(rows),
               "created": 0, "updated": 0, "skipped": 0, "blocked": 0, "withGeo": 0,
                "routesCreated": [], "dsrsCreated": [], "assignmentsCreated": 0, "skippedList": [], "warnings": [],
-               "unlinkedRoutes": [], "unlinkedRouteCount": 0}
+               "unlinkedRoutes": [], "unlinkedRouteCount": 0, "teamLinked": 0}
 
     def skip(row_num: int, code: str, reason: str):
         report["skipped"] += 1
@@ -913,6 +913,19 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                 if r.get("erpRoute"):
                     erp_route_ids.add(str(r.get("id")))
             sales_map = {str(r.get("name")).lower(): str(r.get("id")) for r in get_records(db, "sales") if r.get("name")}
+            # first-word index for team-aware matching: ERP gives full SalesRep names
+            # (e.g. "EUTROPIA AMEDEUS LAKARINGA") while the roster may list "EUTROPIA".
+            sales_first = {}
+            for r in get_records(db, "sales"):
+                name = str(r.get("name") or "").strip()
+                if name:
+                    sales_first.setdefault(name.split()[0].lower(), str(r.get("id")))
+            # salesman -> delivery man (the real teams define this via assignments)
+            delivery_for_salesman = {}
+            for a in get_records(db, "assign"):
+                sid = str(a.get("salesmanId") or "")
+                if sid and sid not in delivery_for_salesman:
+                    delivery_for_salesman[sid] = str(a.get("deliveryManId") or "")
             assign_pairs = {(str(a.get("salesmanId")), str(a.get("deliveryManId"))) for a in get_records(db, "assign")}
             today = now_iso()[:10]
             batch, batch_deli, batch_sales, new_pairs = [], [], {}, []
@@ -1007,12 +1020,40 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                 if group:
                     item["group"] = group[:60]
 
-                # ---- route (delivery man) from Route Description.
-                # The ERP sheet has no delivery-man column: when the route does not
-                # match a real delivery man we create a PLACEHOLDER flagged erpRoute,
-                # and the report lists every route that still needs a driver.
+                # ---- DSR salesman from SalesRep Name — team-aware matching.
+                # ERP usually gives the full SalesRep name ("EUTROPIA AMEDEUS LAKARINGA")
+                # while the roster often lists staff by their working name ("EUTROPIA"),
+                # so match exact first, then by first name. When the salesman is part
+                # of a delivery team, the customer is linked to his delivery man too.
+                dsr_id = ""
+                team_delivery_id = ""
+                if dsr_name:
+                    key = dsr_name.lower()
+                    first_word = key.split()[0] if key.split() else ""
+                    dsr_id = sales_map.get(key, "") or sales_map.get(first_word, "") \
+                        or sales_first.get(first_word, "")
+                    if not dsr_id and auto_dsr:
+                        dsr_id = new_id("s")
+                        sales_map[key] = dsr_id
+                        payload = {"id": dsr_id, "name": dsr_name, "phone": "", "region": "",
+                                    "zone": "", "active": True, "vehicleType": "",
+                                    "commissionRate": 0, "created": today}
+                        batch_sales[dsr_id] = payload
+                        report["dsrsCreated"].append(dsr_name)
+                if dsr_id:
+                    item["salesmanId"] = dsr_id
+                    team_delivery_id = delivery_for_salesman.get(dsr_id, "")
+
+                # ---- route (delivery man): the salesman's real team first,
+                # Route Description only as a fallback placeholder.
                 route_id = ""
-                if route_desc:
+                if team_delivery_id:
+                    route_id = team_delivery_id
+                    report["teamLinked"] += 1
+                elif route_desc:
+                    # The ERP sheet has no delivery-man column: when the route does not
+                    # match a real delivery man we create a PLACEHOLDER flagged erpRoute,
+                    # and the report lists every route that still needs a driver.
                     key = route_desc.lower()
                     assigned = delivery_by_route.get(key, "")
                     rec = None if assigned else delivery_by_desc.get(key)
@@ -1045,22 +1086,6 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                 if route_id:
                     item["deliveryManId"] = route_id
                     new_route_counts[route_id] = new_route_counts.get(route_id, 0) + 1
-
-                # ---- DSR salesman from SalesRep Name
-                dsr_id = ""
-                if dsr_name:
-                    key = dsr_name.lower()
-                    dsr_id = sales_map.get(key, "")
-                    if not dsr_id and auto_dsr:
-                        dsr_id = new_id("s")
-                        sales_map[key] = dsr_id
-                        payload = {"id": dsr_id, "name": dsr_name, "phone": "", "region": "",
-                                    "zone": "", "active": True, "vehicleType": "",
-                                    "commissionRate": 0, "created": today}
-                        batch_sales[dsr_id] = payload
-                        report["dsrsCreated"].append(dsr_name)
-                if dsr_id:
-                    item["salesmanId"] = dsr_id
 
                 # ---- geo coordinates
                 lat = pick("Latitude")
@@ -1104,6 +1129,8 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                     value = pick(source)
                     if value:
                         extras[key] = value[:120]
+                if route_desc:
+                    extras["route"] = route_desc[:120]
                 if route_code:
                     extras["routeCode"] = route_code[:40]
                 if dsr_code:
@@ -1121,6 +1148,7 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                 dsr_id, route_id = str(item.get("salesmanId") or ""), str(item.get("deliveryManId") or "")
                 if dsr_id and route_id and (dsr_id, route_id) not in assign_pairs:
                     assign_pairs.add((dsr_id, route_id))
+                    delivery_for_salesman.setdefault(dsr_id, route_id)
                     new_pairs.append({"id": new_id("a"), "salesmanId": dsr_id, "deliveryManId": route_id})
                     report["assignmentsCreated"] += 1
                 if created:

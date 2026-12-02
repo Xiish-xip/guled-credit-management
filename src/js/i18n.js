@@ -159,6 +159,10 @@ const SW = {
   'Customers on this route stay linked — only the name changes from the route to your driver. Re-importing your ERP sheet links new customers straight to this driver.':
     'Wateja wa njia hii hubaki wameunganishwa — jina pekee linabadilika kutoka njia kwenda kwa dereva wako. Kuingiza tena karatasi ya ERP huunganisha wateja wapya moja kwa moja na dereva huyu.',
   'route': 'njia', 'routes': 'njia',
+  'customers linked to their delivery team': 'wateja wameunganishwa na timu yao ya usafirishaji',
+  'customer linked to their delivery team': 'mteja ameunganishwa na timu yake ya usafirishaji',
+  'Matched by SalesRep name — each customer got its DSR and that team\'s delivery man.':
+    'Wameunganishwa kwa jina la SalesRep — kila mteja amepata DSR wake na msafirishaji wa timu hiyo.',
   'from your ERP import still': 'kutoka ERP yako bado',
   'driver': 'dereva', 'The ERP sheet links customers to routes, not to drivers. Assign a driver to each route below.':
     'Karatasi ya ERP inaunganisha wateja na njia, si na madereva. Panga dereva kwa kila njia hapa chini.',
