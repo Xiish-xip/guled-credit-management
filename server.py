@@ -2886,25 +2886,85 @@ def _download_json(url: str, token: str | None) -> dict:
         return json.loads(response.read().decode("utf-8"))
 
 
+def _decode_backup_response(payload) -> dict | None:
+    """GitHub Contents API wrapper -> actual backup dict."""
+    if isinstance(payload, dict) and payload.get("encoding") == "base64" and payload.get("content"):
+        import base64 as _b64
+        return json.loads(_b64.b64decode("".join(payload["content"].split())).decode("utf-8"))
+    return payload if isinstance(payload, dict) else None
+
+
+def backup_is_usable(payload) -> bool:
+    """True when a backup actually carries the business: real accounts and/or records.
+
+    Guards two failure modes: a wiped container must never overwrite the good
+    remote backup with an empty state, and boot restore must never 'restore'
+    a degenerate backup when older history still holds the real data."""
+    if not isinstance(payload, dict):
+        return False
+    users = [u for u in (payload.get("users") or [])
+             if isinstance(u, dict) and u.get("username") and u.get("password_hash")]
+    records = sum(len(payload.get(k) or []) for k in
+                  ("receivables", "customers", "payments", "salesmen", "deliverymen", "shortages"))
+    return len(users) >= 2 or (len(users) >= 1 and records > 0)
+
+
+def _backup_commit_refs(repo: str, path: str, token: str | None, limit: int = 100) -> list[str]:
+    """Commit shas that touched the backup file, newest first."""
+    url = f"https://api.github.com/repos/{repo}/commits?path={urllib.parse.quote(path)}&per_page={limit}"
+    try:
+        commits = _download_json(url, token)
+    except Exception:
+        return []
+    return [str(c.get("sha") or "") for c in commits if isinstance(c, dict) and c.get("sha")]
+
+
 def start_boot_restore() -> None:
-    """On ephemeral hosts: if the database is empty, restore the latest GitHub backup."""
+    """On ephemeral hosts: if the database is empty, restore the latest GitHub backup.
+
+    Self-healing: if the newest backup is degenerate (an empty container
+    overwrote it), walk back through commit history to the last good backup."""
     url = os.environ.get("GCM_SEED_URL")
     if not url:
         return
+    token = os.environ.get("GCM_SEED_TOKEN")
     try:
         with db_connection() as db:
             has_records = db.execute("SELECT 1 FROM records WHERE collection IN ('rcv','cust') LIMIT 1").fetchone()
         if has_records:
             print("Boot restore skipped: business records already present.", file=sys.stderr)
             return
-        payload = _download_json(url, os.environ.get("GCM_SEED_TOKEN"))
-        if isinstance(payload, dict) and payload.get("encoding") == "base64" and payload.get("content"):
-            # GitHub Contents API wraps the file: {"content": "<base64>", "encoding": "base64"}
-            import base64 as _b64
-            payload = json.loads(_b64.b64decode("".join(payload["content"].split())).decode("utf-8"))
-        with db_connection() as db:
-            count = restore_business_payload(db, payload)
-        print(f"Boot restore: recovered {count} business records from the backup.", file=sys.stderr)
+        latest = _decode_backup_response(_download_json(url, token))
+        if backup_is_usable(latest):
+            with db_connection() as db:
+                count = restore_business_payload(db, latest)
+            print(f"Boot restore: recovered {count} business records from the backup.", file=sys.stderr)
+            return
+        # Latest backup is empty/broken — recover from commit history instead.
+        repo = os.environ.get("GCM_BACKUP_REPO") or ""
+        path = os.environ.get("GCM_BACKUP_PATH", "backups/guled_backup.json")
+        if not repo:
+            match = re.search(r"/repos/([^/]+/[^/]+)/contents/", url)
+            repo = match.group(1) if match else ""
+        if repo:
+            sep = "&" if "?" in url else "?"
+            for ref in _backup_commit_refs(repo, path, token):
+                try:
+                    candidate = _decode_backup_response(_download_json(f"{url}{sep}ref={ref}", token))
+                except Exception:
+                    continue
+                if backup_is_usable(candidate):
+                    with db_connection() as db:
+                        count = restore_business_payload(db, candidate)
+                    print(f"Boot restore: the latest backup was empty; recovered {count} records "
+                          f"from commit {ref[:8]} in the backup history.", file=sys.stderr)
+                    return
+        if isinstance(latest, dict) and latest:
+            with db_connection() as db:
+                count = restore_business_payload(db, latest)
+            print(f"Boot restore: history had no usable backup; loaded the latest ({count} records).", file=sys.stderr)
+            return
+        print("Boot restore: no backup content found; starting with an empty ledger.", file=sys.stderr)
     except Exception as exc:
         print(f"Boot restore failed ({type(exc).__name__}); starting with an empty ledger.", file=sys.stderr)
 
@@ -2928,6 +2988,14 @@ def github_backup_loop() -> None:
         try:
             with db_connection() as db:
                 payload = business_backup_payload(db)
+            if not backup_is_usable(payload):
+                # A wiped or half-bootstrapped container must never erase the
+                # good remote backup (e.g. failed-login audits bump the write
+                # counter on an empty ledger — push nothing in that state).
+                print("GitHub backup skipped: local ledger is empty; remote backup preserved.",
+                      file=sys.stderr)
+                last_synced = _write_counter["n"]
+                continue
             content = base64.b64encode(json_dump(payload).encode("utf-8")).decode("ascii")
             sha = None
             try:
