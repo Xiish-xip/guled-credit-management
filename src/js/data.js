@@ -134,7 +134,10 @@ const Data = (()=>{
   const normalizeCustomer=(c,td)=>({
     id:c.id||uid(),name:sanitizeName(c.name)||'Unlabelled Customer',aliases:Array.isArray(c.aliases)?c.aliases.map(sanitizeName).filter(Boolean):[],phone:sanitizePhone(c.phone),email:sanitizeText(c.email),
     address:sanitizeText(c.address),city:sanitizeName(c.city),group:sanitizeText(c.group)||'Retail',creditLimit:num(c.creditLimit),
-    termsDays:c.termsDays||30,owes:num(c.owes),status:c.status||'active',created:c.created||td
+    termsDays:c.termsDays||30,owes:num(c.owes),status:c.status||'active',created:c.created||td,
+    code:sanitizeText(c.code).toUpperCase(),tin:sanitizeText(c.tin),contact:sanitizeName(c.contact),village:sanitizeName(c.village),visitDay:sanitizeText(c.visitDay),
+    geo:(c.geo&&isFinite(+c.geo.lat)&&isFinite(+c.geo.lng))?{lat:+c.geo.lat,lng:+c.geo.lng}:null,
+    erp:(c.erp&&typeof c.erp==='object'&&!Array.isArray(c.erp))?c.erp:{}
   });
 
   const normalizeParty=(p,td,type)=>({

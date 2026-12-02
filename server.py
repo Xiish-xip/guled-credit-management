@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import csv
 import hashlib
 import hmac
 import http.cookies
@@ -71,6 +72,7 @@ DEFAULT_APP_CONFIG = {
 APP_CONFIG_KEYS = set(DEFAULT_APP_CONFIG)
 OPTION_LIST_KEYS = {"paymentMethods", "customerGroups", "vehicleTypes", "regions", "shortageReasons"}
 MAX_IMPORT_BYTES = 6 * 1024 * 1024
+MAX_ERP_IMPORT_BYTES = 25 * 1024 * 1024
 
 
 def now_iso() -> str:
@@ -283,12 +285,21 @@ XLSX_MAIN_NS = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 XLSX_REL_NS = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 
 
+_XLSX_COL_CACHE: dict[str, int] = {}
+
+
 def _xlsx_col_index(ref: str) -> int:
+    cached = _XLSX_COL_CACHE.get(ref)
+    if cached is not None:
+        return cached
     letters = re.match(r"[A-Za-z]+", ref or "A")
     n = 0
     for ch in (letters.group(0) if letters else "A"):
         n = n * 26 + (ord(ch.upper()) - 64)
-    return n - 1
+    index = n - 1
+    if len(_XLSX_COL_CACHE) < 16384:  # bounded: plenty for any real sheet width
+        _XLSX_COL_CACHE[ref] = index
+    return index
 
 
 def _xlsx_number_text(text: str) -> str:
@@ -740,6 +751,360 @@ def import_workbook(user: dict, filename: str, data: bytes) -> dict:
             audit(db, user, "bulk_import", "system", "excel",
                   f"Imported {totals['created']} new and {totals['updated']} existing records from {report['filename']}"
                   + (f"; {totals['skipped']} rows skipped" if totals["skipped"] else ""))
+            db.execute("COMMIT")
+        except Exception:
+            db.execute("ROLLBACK")
+            raise
+    return report
+
+
+def _csv_to_rows(data: bytes) -> list[dict]:
+    """Parse a raw CSV/TSV export into row dicts using the first row as headers."""
+    if not data:
+        return []
+    text = None
+    for encoding in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            text = data.decode(encoding)
+            break
+        except UnicodeDecodeError:
+            continue
+    if text is None:
+        text = data.decode("utf-8", errors="replace")
+    lines = text.splitlines()
+    lines = [line for line in lines if line.strip()]
+    if not lines:
+        return []
+    header_line = lines[0]
+    counts = {d: header_line.count(d) for d in ("\t", ",", ";")}
+    delimiter = max(counts, key=counts.get) if max(counts.values()) > 0 else "\t"
+    reader = csv.reader(lines, delimiter=delimiter, quotechar='"')
+    rows = [row for row in reader if row and any(cell.strip() for cell in row)]
+    if len(rows) < 2:
+        return []
+    header = [cell.strip() for cell in rows[0]]
+    parsed = []
+    for row in rows[1:]:
+        item = {}
+        for i, key in enumerate(header):
+            if key and i < len(row) and row[i].strip():
+                item[key] = row[i].strip()
+        if item:
+            parsed.append(item)
+    return parsed
+
+
+ERP_HEADERS = [
+    "Sr No.", "Distributor Code", "Customer number", "Account group", "Sales Org", "Name1", "Name2",
+    "Street/House number", "Street2", "Street3", "Street4", "City", "Postal Code", "Village Code",
+    "Village Name", "Country", "Region", "SAP DMS Route", "Route Description", "Language",
+    "Telephone", "Mobile phone", "Fax", "E-Mail Address", "Tax Number 1(TIN)",
+    "Extra Tax No.(Tax Number 2)", "GST No. Effective Date (DD/MM/YYYY)", "Census No.",
+    "Contact Person Name", "Visit Day", "Visit Frequency", "IDMS Customer No.", "Currency",
+    "Complete Deliveries", "No of Partial Deliveries", "Delivering Site", "Incoterms", "Incoterms2",
+    "Terms of payment", "Global RE", "Description", "India RE", "Description ", "E-Retail",
+    "India Sub RE", "Description  ", "SalesRep", "SalesRep Name", "County Code", "City Name",
+    "Subsidy Criteria", "Sales District", "Sales Region", "Town", "Holiday", "Asset", "PAN Number",
+    "GST No.(Tax Number 3)", "Path", "Longitude", "Latitude", "CHAR05", "Block/Unblock",
+]
+
+
+def _erp_pick(row: dict, *keys: str) -> str:
+    lowered = {str(k).strip().lower(): v for k, v in row.items()}
+    for key in keys:
+        value = lowered.get(key.lower())
+        if value is not None and str(value).strip() != "":
+            return str(value).strip()
+    return ""
+
+
+def _erp_terms_days(value: str, default: int) -> int:
+    text = str(value or "").strip()
+    if not text:
+        return default
+    digits = re.sub(r"[^0-9]", "", text.split(".")[0])
+    if digits:
+        try:
+            days = int(digits)
+            if 0 <= days <= 365:
+                return days
+        except ValueError:
+            pass
+    return default
+
+
+def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | None = None) -> dict:
+    """Bulk import a SAP-style ERP customer sheet (.xlsx / .csv / .tsv).
+
+    Upserts customers keyed by ERP customer number, auto-creates delivery routes
+    from Route Description and DSR salesmen from SalesRep Name when asked to.
+    Empty cells are allowed: blanks never overwrite existing values on update.
+    """
+    if user["role"] not in {"super_admin", "admin"}:
+        raise PermissionError("Only an administrator can import ERP data.")
+    opts = opts or {}
+    auto_routes = opts.get("autoRoutes", True)
+    auto_dsr = opts.get("autoDsr", True)
+    lowered = (filename or "").lower()
+    if data[:2] == b"PK":
+        sheets = xlsx_to_sheets(data)
+        if not sheets:
+            raise ValueError("No sheets found in that workbook. Export the customer sheet again and retry.")
+        if len(sheets) == 1:
+            rows = next(iter(sheets.values()))
+        else:
+            rows = _sheet_rows(sheets, "Customer", "Customers", "Customer Master", "Sheet1", "sheet1")
+            if not rows:
+                rows = max(sheets.values(), key=len)
+    elif lowered.endswith((".xlsx", ".xlsm")):
+        raise ValueError("That file is not a valid Excel (.xlsx) workbook. Re-export it from your ERP system and retry.")
+    else:
+        # CSV / TSV / tab-separated text export
+        rows = _csv_to_rows(data)
+
+    if not rows:
+        raise ValueError("No data rows found. Keep the ERP header row on the first line and customer rows below it.")
+
+    # Verify this looks like an ERP customer sheet (fuzzy: at least a name and one ERP marker).
+    probe = rows[0]
+    has_name = _erp_pick(probe, "Name1", "Name", "Customer Name")
+    has_marker = any(_erp_pick(probe, k) for k in (
+        "Customer number", "SAP DMS Route", "SalesRep Name", "Route Description", "Tax Number 1(TIN)"))
+    if not has_name and not has_marker:
+        raise ValueError("This does not look like an ERP customer sheet. "
+                         "Keep the original ERP header row (Customer number, Name1, SAP DMS Route, …) on the first line.")
+
+    report = {"filename": (filename or "erp_sheet")[:120], "rows": len(rows),
+              "created": 0, "updated": 0, "skipped": 0, "blocked": 0, "withGeo": 0,
+              "routesCreated": [], "dsrsCreated": [], "assignmentsCreated": 0, "skippedList": [], "warnings": []}
+
+    def skip(row_num: int, code: str, reason: str):
+        report["skipped"] += 1
+        if len(report["skippedList"]) < 60:
+            report["skippedList"].append({"row": row_num, "code": code[:40], "reason": reason})
+
+    with db_connection() as db:
+        if not (page_allowed(db, user, "customers") and page_allowed(db, user, "receivables")):
+            raise PermissionError("Your role needs Customers and Receivables access to import ERP data.")
+        config = app_config(db)
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            existing = get_records(db, "cust")
+            by_code, by_name = {}, {}
+            for c in existing:
+                code = str(c.get("code") or "").strip()
+                if code:
+                    by_code.setdefault(code.upper(), c)
+                if c.get("name"):
+                    by_name.setdefault(str(c["name"]).lower(), c)
+            delivery_map = {str(r.get("name")).lower(): str(r.get("id")) for r in get_records(db, "deli") if r.get("name")}
+            delivery_by_desc = {str(r.get("name")).lower(): str(r.get("id")) for r in get_records(db, "deli") if r.get("name")}
+            sales_map = {str(r.get("name")).lower(): str(r.get("id")) for r in get_records(db, "sales") if r.get("name")}
+            assign_pairs = {(str(a.get("salesmanId")), str(a.get("deliveryManId"))) for a in get_records(db, "assign")}
+            today = now_iso()[:10]
+            batch, batch_deli, batch_sales, new_pairs = [], [], {}, []
+            saw_code = False
+
+            def flush():
+                if batch:
+                    db.executemany("INSERT OR REPLACE INTO records(collection,id,payload) VALUES('cust',?,?)",
+                                    [(item["id"], json_dump(item)) for item in batch])
+                    batch.clear()
+
+            for index, raw in enumerate(rows):
+                row_num = index + 2
+                row = {str(k).strip().lower(): v for k, v in raw.items() if str(v).strip()}
+
+                def pick(*keys: str) -> str:
+                    for key in keys:
+                        value = row.get(key.lower())
+                        if value is not None and str(value).strip() != "":
+                            return str(value).strip()
+                    return ""
+
+                code = pick("customer number", "customer no").upper()
+                name = re.sub(r"\s+", " ", pick("Name1", "Name", "Customer Name"))[:120]
+                name2 = re.sub(r"\s+", " ", pick("Name2"))[:120]
+                if not valid_customer_name(name):
+                    skip(row_num, code, "Missing or invalid customer name (Name1)")
+                    continue
+                route_desc = re.sub(r"\s+", " ", pick("Route Description", "Route Description "))[:120]
+                route_code = pick("SAP DMS Route", "SAP DMS Route ").upper()
+                dsr_name = re.sub(r"\s+", " ", pick("SalesRep Name", "SalesRep Name "))[:120]
+                dsr_code = pick("SalesRep", "SalesRep ").upper()
+
+                current = by_code.get(code) if code else None
+                if current is None:
+                    current = by_name.get(name.lower())
+                    if current is not None and code:
+                        report["warnings"].append(f"Row {row_num}: linked existing '{current['name']}' to ERP number {code}")
+                if current is not None:
+                    item = dict(current)
+                    item_id = str(current["id"])
+                    created = False
+                else:
+                    item_id = new_id("c")
+                    item = {"id": item_id, "aliases": [], "owes": 0, "creditLimit": 0,
+                            "termsDays": int(config["termsDays"]), "status": "active",
+                            "group": "Retail", "email": "", "address": "", "city": "", "created": today}
+                    created = True
+
+                if code and not str(item.get("code") or "").upper():
+                    item["code"] = code
+                if name:
+                    item["name"] = name
+                if name2 and name2.lower() != name.lower() and name2.lower() not in [str(a).lower() for a in item.get("aliases", [])]:
+                    item.setdefault("aliases", []).append(name2)
+                phone = pick("Mobile phone", "Mobile Phone", "Telephone", "Phone")
+                if phone:
+                    item["phone"] = re.sub(r"[^0-9+]", "", phone)[:40] or item.get("phone", "")
+                email = pick("E-Mail Address", "Email", "E-Mail")
+                if email:
+                    item["email"] = email[:120]
+                streets = [pick("Street/House number", "Street/House Number"),
+                           pick("Street2"), pick("Street3"), pick("Street4")]
+                address = ", ".join(s for s in streets if s)[:240]
+                if address:
+                    item["address"] = address
+                city = pick("City")
+                if city:
+                    item["city"] = city[:80]
+                village = pick("Village Name")
+                if village:
+                    item["village"] = village[:80]
+                tin = pick("Tax Number 1(TIN)", "Tax Number 1 (TIN)", "TIN")
+                if tin:
+                    item["tin"] = re.sub(r"[^0-9A-Za-z-]", "", tin)[:40]
+                contact = pick("Contact Person Name")
+                if contact:
+                    item["contact"] = contact[:120]
+                visit_day = pick("Visit Day")
+                if visit_day:
+                    item["visitDay"] = visit_day[:40]
+                terms = pick("Terms of payment", "Terms of Payment", "Payment Terms")
+                if terms:
+                    item["termsDays"] = _erp_terms_days(terms, int(config["termsDays"]))
+                group = pick("Customer Group", "Group")
+                if group:
+                    item["group"] = group[:60]
+
+                # ---- route (delivery man) from Route Description
+                route_id = ""
+                if route_desc:
+                    key = route_desc.lower()
+                    route_id = delivery_by_desc.get(key, "")
+                    if not route_id and auto_routes:
+                        route_id = new_id("d")
+                        delivery_by_desc[key] = route_id
+                        payload = {"id": route_id, "name": route_desc, "phone": "", "zone": "",
+                                    "vehicleType": "Van", "region": "", "active": True,
+                                    "commissionRate": 0, "created": today}
+                        batch_deli.append(payload)
+                        delivery_map[key] = route_id
+                        report["routesCreated"].append(route_desc)
+                if route_id:
+                    item["deliveryManId"] = route_id
+
+                # ---- DSR salesman from SalesRep Name
+                dsr_id = ""
+                if dsr_name:
+                    key = dsr_name.lower()
+                    dsr_id = sales_map.get(key, "")
+                    if not dsr_id and auto_dsr:
+                        dsr_id = new_id("s")
+                        sales_map[key] = dsr_id
+                        payload = {"id": dsr_id, "name": dsr_name, "phone": "", "region": "",
+                                    "zone": "", "active": True, "vehicleType": "",
+                                    "commissionRate": 0, "created": today}
+                        batch_sales[dsr_id] = payload
+                        report["dsrsCreated"].append(dsr_name)
+                if dsr_id:
+                    item["salesmanId"] = dsr_id
+
+                # ---- geo coordinates
+                lat = pick("Latitude")
+                lng = pick("Longitude")
+                if lat and lng:
+                    try:
+                        item["geo"] = {"lat": round(float(re.sub(r"[^0-9.\-]", "", lat)), 6),
+                                       "lng": round(float(re.sub(r"[^0-9.\-]", "", lng)), 6)}
+                        report["withGeo"] += 1
+                    except ValueError:
+                        pass
+
+                # ---- block / unblock
+                block = pick("Block/Unblock", "Block / Unblock").lower()
+                if block:
+                    if "block" in block and "unblock" not in block and block != "false":
+                        item["status"] = "inactive"
+                        report["blocked"] += 1
+                    else:
+                        item["status"] = "active"
+
+                # ---- ERP reference extras (never required)
+                extras = {}
+                for source, key in (("Distributor Code", "distributor"), ("Account group", "accountGroup"),
+                                     ("Sales Org", "salesOrg"), ("Village Code", "villageCode"),
+                                     ("Country", "country"), ("Region", "region"), ("Language", "language"),
+                                     ("Fax", "fax"), ("Extra Tax No.(Tax Number 2)", "tax2"),
+                                     ("GST No.(Tax Number 3)", "gst3"), ("PAN Number", "pan"),
+                                     ("GST No. Effective Date (DD/MM/YYYY)", "gstEffective"),
+                                     ("Census No.", "census"), ("Visit Frequency", "visitFrequency"),
+                                     ("IDMS Customer No.", "idms"), ("Currency", "currency"),
+                                     ("Complete Deliveries", "completeDeliveries"),
+                                     ("No of Partial Deliveries", "partialDeliveries"),
+                                     ("Delivering Site", "deliveringSite"), ("Incoterms", "incoterms"),
+                                     ("Incoterms2", "incoterms2"), ("Global RE", "globalRe"),
+                                     ("India RE", "indiaRe"), ("E-Retail", "eRetail"), ("India Sub RE", "indiaSubRe"),
+                                     ("County Code", "countyCode"), ("City Name", "cityName"),
+                                     ("Subsidy Criteria", "subsidy"), ("Sales District", "salesDistrict"),
+                                     ("Sales Region", "salesRegion"), ("Town", "town"), ("Holiday", "holiday"),
+                                     ("Asset", "asset"), ("Path", "path"), ("CHAR05", "char05")):
+                    value = pick(source)
+                    if value:
+                        extras[key] = value[:120]
+                if route_code:
+                    extras["routeCode"] = route_code[:40]
+                if dsr_code:
+                    extras["salesRepCode"] = dsr_code[:40]
+                if extras:
+                    merged = dict(item.get("erp") or {})
+                    merged.update(extras)
+                    item["erp"] = merged
+
+                batch.append(item)
+                if code:
+                    saw_code = True
+                    by_code[code] = item
+                # pair this customer's DSR with its route
+                dsr_id, route_id = str(item.get("salesmanId") or ""), str(item.get("deliveryManId") or "")
+                if dsr_id and route_id and (dsr_id, route_id) not in assign_pairs:
+                    assign_pairs.add((dsr_id, route_id))
+                    new_pairs.append({"id": new_id("a"), "salesmanId": dsr_id, "deliveryManId": route_id})
+                    report["assignmentsCreated"] += 1
+                if created:
+                    report["created"] += 1
+                else:
+                    by_name[name.lower()] = item
+                    report["updated"] += 1
+                if len(batch) >= 500:
+                    flush()
+
+            flush()
+            if new_pairs:
+                db.executemany("INSERT OR REPLACE INTO records(collection,id,payload) VALUES('assign',?,?)",
+                               [(item["id"], json_dump(item)) for item in new_pairs])
+            if batch_deli:
+                db.executemany("INSERT OR REPLACE INTO records(collection,id,payload) VALUES('deli',?,?)",
+                               [(item["id"], json_dump(item)) for item in batch_deli])
+            if batch_sales:
+                db.executemany("INSERT OR REPLACE INTO records(collection,id,payload) VALUES('sales',?,?)",
+                               [(item["id"], json_dump(item)) for item in batch_sales.values()])
+            if not saw_code:
+                report["warnings"].append("No 'Customer number' column found — rows were matched by customer name.")
+            audit(db, user, "erp_import", "customers", "erp",
+                  f"ERP import: {report['created']} new, {report['updated']} updated, {report['skipped']} skipped"
+                  f"; {len(report['routesCreated'])} routes, {len(report['dsrsCreated'])} DSRs auto-created")
             db.execute("COMMIT")
         except Exception:
             db.execute("ROLLBACK")
@@ -1435,12 +1800,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def read_json(self):
+    def read_json(self, max_bytes: int = 8 * 1024 * 1024):
         try:
             length = int(self.headers.get("Content-Length", "0"))
         except ValueError:
             raise ValueError("Invalid request length.")
-        if length < 0 or length > 8 * 1024 * 1024:
+        if length < 0 or length > max_bytes:
             raise ValueError("Request is too large.")
         raw = self.rfile.read(length)
         try:
@@ -1727,6 +2092,21 @@ class Handler(BaseHTTPRequestHandler):
             if not data.startswith(b"PK"):
                 raise ValueError("That file is not an Excel (.xlsx) workbook. In Excel use Save As → Excel Workbook (.xlsx).")
             report = import_workbook(user, str(body.get("filename", "")), data)
+            return self.send_json(200, report)
+        if path == "/api/import-erp":
+            user = self.require_session(csrf=True)
+            if not user:
+                return
+            body = self.read_json(max_bytes=36 * 1024 * 1024)  # 25 MB file + base64 overhead
+            content = str(body.get("contentBase64", ""))
+            try:
+                data = base64.b64decode(content, validate=True)
+            except Exception:
+                raise ValueError("The ERP sheet could not be read. Save it again and retry.")
+            if len(data) > MAX_ERP_IMPORT_BYTES:
+                raise ValueError("The ERP sheet is larger than 25 MB. Split the export or remove unused columns.")
+            opts = {"autoRoutes": body.get("autoRoutes", True), "autoDsr": body.get("autoDsr", True)}
+            report = import_erp_customers(user, str(body.get("filename", "")), data, opts)
             return self.send_json(200, report)
         if path == "/api/seed-demo":
             user = self.require_session(csrf=True)

@@ -47,34 +47,55 @@ const App=(()=>{
       item.count++;
       context.set(r.customerId,item);
     });
+    const ctxFor=(id)=>context.get(id)||{deliveries:new Set(),salesmen:new Set(),count:0};
+    const pushPair=(A,B,score,sameLetters,pairs)=>{
+      const ca=ctxFor(A.c.id),cb=ctxFor(B.c.id);
+      const sharedDelivery=[...ca.deliveries].some(id=>cb.deliveries.has(id));
+      const sharedSalesman=[...ca.salesmen].some(id=>cb.salesmen.has(id));
+      const routes=[...new Set([...ca.deliveries,...cb.deliveries])].map(id=>findById(KEYS.deli,id)?.name).filter(Boolean);
+      pairs.push({a:A.c,b:B.c,score,sameLetters,sharedDelivery,sharedSalesman,routes:routes.slice(0,3),countA:ca.count,countB:cb.count});
+    };
+    // Bulk-safe matching: names can only be duplicates when they share the same digit
+    // signature, so compare pairs inside digit groups instead of across all customers.
+    const prepared=customers
+      .map(c=>({c,na:foldedName(c.name),digits:(String(c.name).match(/\d+/g)||[]).join(',')}))
+      .filter(p=>p.na.length>=6&&!missingCustomerName(p.c.name));
+    const groups=new Map();
+    prepared.forEach(p=>{const g=groups.get(p.digits);if(g)g.push(p);else groups.set(p.digits,[p]);});
     const pairs=[];
-    for(let i=0;i<customers.length;i++){
-      const a=customers[i],na=foldedName(a.name);
-      if(na.length<6||missingCustomerName(a.name))continue;
-      for(let j=i+1;j<customers.length;j++){
-        const b=customers[j],nb=foldedName(b.name);
-        if(nb.length<6||missingCustomerName(b.name)||String(a.name).trim()===String(b.name).trim())continue;
-        const digitsA=(String(a.name).match(/\d+/g)||[]).join(','),digitsB=(String(b.name).match(/\d+/g)||[]).join(',');
-        if(digitsA!==digitsB)continue;
-        const sameLetters=na===nb,score=sameLetters?1:textSimilarity(na,nb);
-        if(score<0.82)continue;
-        const ca=context.get(a.id)||{deliveries:new Set(),salesmen:new Set(),count:0};
-        const cb=context.get(b.id)||{deliveries:new Set(),salesmen:new Set(),count:0};
-        const sharedDelivery=[...ca.deliveries].some(id=>cb.deliveries.has(id));
-        const sharedSalesman=[...ca.salesmen].some(id=>cb.salesmen.has(id));
-        const routes=[...new Set([...ca.deliveries,...cb.deliveries])].map(id=>findById(KEYS.deli,id)?.name).filter(Boolean);
-        pairs.push({a,b,score,sameLetters,sharedDelivery,sharedSalesman,routes:routes.slice(0,3),countA:ca.count,countB:cb.count});
+    const seenFolded=new Map();
+    groups.forEach(group=>{
+      if(group.length<2)return;
+      if(group.length>400){
+        // Huge group (e.g. thousands of digit-free names): only flag exact folded matches.
+        group.forEach(p=>{
+          const first=seenFolded.get(p.na);
+          if(first)pushPair(first,p,1,true,pairs);
+          else seenFolded.set(p.na,p);
+        });
+        return;
       }
-    }
+      for(let i=0;i<group.length;i++){
+        const A=group[i];
+        for(let j=i+1;j<group.length;j++){
+          const B=group[j];
+          if(String(A.c.name).trim()===String(B.c.name).trim())continue;
+          const sameLetters=A.na===B.na,score=sameLetters?1:textSimilarity(A.na,B.na);
+          if(score<0.82)continue;
+          pushPair(A,B,score,sameLetters,pairs);
+        }
+      }
+    });
     duplicateCache=pairs.sort((x,y)=>Number(y.sharedDelivery)-Number(x.sharedDelivery)||Number(y.sharedSalesman)-Number(x.sharedSalesman)||y.score-x.score).slice(0,20);
     return duplicateCache;
   };
   const customerHealth=()=>{
     const customers=Data.list(KEYS.cust),rcv=Data.list(KEYS.rcv),sales=Data.list(KEYS.sales);
+    const custIds=new Set(customers.map(c=>c.id)),salesIds=new Set(sales.map(s=>s.id));
     return{
       missingNames:customers.filter(c=>missingCustomerName(c.name)).length,
-      brokenLinks:rcv.filter(r=>!r.customerId||!customers.some(c=>c.id===r.customerId)).length,
-      unassignedSalesmen:rcv.filter(r=>!r.salesmanId||!sales.some(s=>s.id===r.salesmanId)).length,
+      brokenLinks:rcv.filter(r=>!r.customerId||!custIds.has(r.customerId)).length,
+      unassignedSalesmen:rcv.filter(r=>!r.salesmanId||!salesIds.has(r.salesmanId)).length,
       duplicateSuggestions:likelyDuplicateCustomers().length
     };
   };
@@ -723,7 +744,7 @@ const App=(()=>{
     const search=($('#custSearch').value||'').toLowerCase();
     const suggestions=likelyDuplicateCustomers();
     const duplicateIds=new Set(suggestions.flatMap(x=>[x.a.id,x.b.id]));
-    let filtered=arr.filter(x=>`${x.name} ${(x.aliases||[]).join(' ')} ${x.phone} ${x.email} ${x.city} ${x.group}`.toLowerCase().includes(search));
+    let filtered=arr.filter(x=>`${x.name} ${(x.aliases||[]).join(' ')} ${x.code||''} ${x.tin||''} ${x.contact||''} ${x.phone} ${x.email} ${x.city} ${x.village||''} ${x.group}`.toLowerCase().includes(search));
     if(state.customerFilter==='needs-name')filtered=filtered.filter(x=>missingCustomerName(x.name));
     if(state.customerFilter==='similar')filtered=filtered.filter(x=>duplicateIds.has(x.id));
     const per=Config.get('itemsPerPage')||10;const start=(state.pages.customers-1)*per;const page=filtered.slice(start,start+per);
@@ -735,13 +756,14 @@ const App=(()=>{
       $$('[data-rcvfilter]',quality).forEach(button=>button.onclick=()=>{const filter=button.dataset.rcvfilter;go('receivables');$('#rcvFilterStatus').value=filter;state.pages.receivables=1;renderReceivables();});
     }
     UI.table($('#custTable'),[
-      {key:'name',label:'Customer',type:'html',render:c=>`<div class="customer-name-cell">${entityLink('customer',c.id,c.name)}${missingCustomerName(c.name)?'<span class="needs-review">Needs a name</span>':''}</div>`},{key:'phone',label:'Phone'},{key:'route',label:'Route',type:'html',render:c=>entityLink('deliveryman',c.deliveryManId,c.route)},{key:'city',label:'City'},{key:'group',label:'Group',type:'badge'},{key:'owes',label:'Outstanding',type:'money',align:'right'},{key:'status',label:'Status',type:'active'}
-    ],page.map(c=>({...c,route:Data.list(KEYS.deli).find(d=>d.id===c.deliveryManId)?.name||'—',owes:rcv.filter(r=>r.customerId===c.id).reduce((a,r)=>a+(r.balance||0),0),status:c.status||'active'})),{
+      {key:'name',label:'Customer',type:'html',render:c=>`<div class="customer-name-cell">${entityLink('customer',c.id,c.name)}${missingCustomerName(c.name)?'<span class="needs-review">Needs a name</span>':''}${c.code?`<small class="cell-sub">#${UI.escapeHtml(c.code)}</small>`:''}${c.geo?`<a href="https://www.google.com/maps?q=${c.geo.lat},${c.geo.lng}" target="_blank" rel="noopener" class="geo-link" title="Open in Google Maps"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>Map</a>`:''}</div>`},{key:'phone',label:'Phone'},{key:'route',label:'Route',type:'html',render:c=>entityLink('deliveryman',c.deliveryManId,c.route)},{key:'city',label:'City'},{key:'group',label:'Group',type:'badge'},{key:'owes',label:'Outstanding',type:'money',align:'right'},{key:'status',label:'Status',type:'active'}
+    ],page.map(c=>({...c,route:Data.list(KEYS.deli).find(d=>d.id===c.deliveryManId)?.name||'—',owes:rcv.filter(r=>r.customerId===c.id).reduce((a,r)=>a+(r.balance||0),0),status:(c.status||'active')==='active'})),{
       onRowClick:(c)=>openEntity('customer',c.id),
-      empty:{title:'No customers yet',text:'Add the people and businesses that owe you money.',action:(Auth.can('manageCustomers')||Auth.can('createCustomers'))?{label:'+ New Customer',onClick:()=>openCustomerForm()}:null},
-      rowActions:(c)=>Auth.can('manageCustomers')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editCustomer('${c.id}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deleteCustomer('${c.id}')">Del</button></div>`:''
+      empty:{title:'No customers yet',text:'Add the people and businesses that owe you money — or import your ERP export.',action:(Auth.can('manageCustomers')||Auth.can('createCustomers'))?{label:'+ New Customer',onClick:()=>openCustomerForm()}:null},
+      rowActions:(c)=>`${Auth.can('manageCustomers')||Auth.can('createCustomers')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewCustomerDetails('${c.id}')">Info</button>${Auth.can('manageCustomers')?`<button class="btn-outline btn-sm" onclick="App.editCustomer('${c.id}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deleteCustomer('${c.id}')">Del</button>`:''}</div>`:''}`
     });
     const customerAdd=$('#custAdd');if(customerAdd)customerAdd.hidden=!(Auth.can('manageCustomers')||Auth.can('createCustomers'));
+    const erpBtn=$('#custImportErp');if(erpBtn)erpBtn.hidden=!Auth.can('manageRoutes');
     const matchBox=$('#duplicateReview');
     if(matchBox){
       if(!Auth.can('manageCustomers'))matchBox.innerHTML='';
@@ -789,6 +811,38 @@ const App=(()=>{
     },'Cancel','Merge customers');
   };
 
+  const viewCustomerDetails=(id)=>{
+    const c=findById(KEYS.cust,id);if(!c){UI.toast('Customer not found.','error');return;}
+    const deli=Data.list(KEYS.deli).find(d=>d.id===c.deliveryManId),dsr=Data.list(KEYS.sales).find(s=>s.id===c.salesmanId);
+    const rcv=Data.list(KEYS.rcv).filter(r=>r.customerId===id);
+    const owed=rcv.reduce((a,r)=>a+(r.balance||0),0);
+    const erp=c.erp||{};
+    const row=(label,value)=>value?`<div class="detail-row"><span>${label}</span><strong>${UI.escapeHtml(String(value))}</strong></div>`:'';
+    const erpBlock=Object.entries({Distributor:erp.distributor,'Account group':erp.accountGroup,'Sales Org':erp.salesOrg,'SAP route code':erp.routeCode,'SalesRep code':erp.salesRepCode,Census:erp.census,Currency:erp.currency,'Delivering site':erp.deliveringSite,Incoterms:erp.incoterms||erp.incoterms2?`${erp.incoterms||''} ${erp.incoterms2||''}`.trim():'',Village:erp.villageCode?`${c.village||''} (${erp.villageCode})`:(c.village||''),Country:erp.country,Region:erp.region,'Tax No. 2':erp.tax2,'Tax No. 3':erp.gst3,PAN:erp.pan,'Visit frequency':erp.visitFrequency,IDMS:erp.idms,'Sales district':erp.salesDistrict,Town:erp.town})
+      .filter(([,v])=>v).map(([k,v])=>row(k,v)).join('');
+    const mapsHref=c.geo?`https://www.google.com/maps?q=${c.geo.lat},${c.geo.lng}`:'';
+    const body=`
+      <div class="detail-head">
+        <div><strong class="detail-title">${UI.escapeHtml(c.name)}</strong>
+          <div class="detail-sub">${c.code?'ERP #'+UI.escapeHtml(c.code)+' · ':''}${UI.escapeHtml(c.group||'Retail')}${c.status==='inactive'?' · <span class="danger-text">inactive</span>':''}</div></div>
+        ${c.geo?`<a href="${mapsHref}" target="_blank" rel="noopener" class="btn-outline btn-sm">Open in Google Maps</a>`:''}
+      </div>
+      <div class="detail-grid">
+        ${row('Phone',c.phone)}${row('Email',c.email)}${row('Contact person',c.contact)}${row('TIN',c.tin)}
+        ${row('Route',deli?.name)}${row('DSR salesman',dsr?.name)}${row('Visit day',c.visitDay)}
+        ${row('City',c.city)}${row('Address',c.address)}${row('Village',c.village)}
+        ${row('Credit limit',c.creditLimit?UI.formatMoney(c.creditLimit):'')}${row('Terms',c.termsDays+' days')}
+        ${row('Outstanding',owed?UI.formatMoney(owed):'')}${row('Invoices',rcv.length?rcv.length+' open':'')}
+      </div>
+      ${erpBlock?`<div class="detail-section"><strong>ERP reference</strong><div class="detail-grid">${erpBlock}</div></div>`:''}
+      <div class="detail-foot">
+        <button type="button" class="btn-outline" onclick="UI.closeModal()">Close</button>
+        ${Auth.can('manageCustomers')?`<button type="button" class="btn-outline" onclick="UI.closeModal();App.editCustomer('${c.id}')">Edit</button>`:''}
+        ${Auth.can('viewCustomerStatements')?`<button type="button" class="btn-primary" onclick="UI.closeModal();App.openEntity('customer','${c.id}')">View statement</button>`:''}
+      </div>`;
+    UI.openModal('Customer profile',body,()=>true,'','',{hideSave:true});
+  };
+
   const openCustomerForm=(id)=>{
     const canManage=Auth.can('manageCustomers'),canCreate=Auth.can('createCustomers');
     if(!canManage&&!canCreate){UI.toast('Your account cannot add customers.','warn');return;}
@@ -813,6 +867,14 @@ const App=(()=>{
         <div class="form-group"><label>Credit Limit</label><input type="number" id="fCredit" min="0" step="0.01" value="${c?c.creditLimit:0}"></div>
       </div>
       <div class="form-row">
+        <div class="form-group"><label>ERP Customer No.</label><input type="text" id="fCode" value="${c?UI.escapeHtml(c.code||''):''}" placeholder="e.g. TZC0041404"></div>
+        <div class="form-group"><label>TIN</label><input type="text" id="fTin" value="${c?UI.escapeHtml(c.tin||''):''}" placeholder="Tax identification number"></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label>Contact person</label><input type="text" id="fContact" value="${c?UI.escapeHtml(c.contact||''):''}"></div>
+        <div class="form-group"><label>Visit day</label><input type="text" id="fVisitDay" value="${c?UI.escapeHtml(c.visitDay||''):''}" placeholder="e.g. Saturday"></div>
+      </div>
+      <div class="form-row">
         <div class="form-group"><label>Delivery route</label><select id="fRoute"><option value="">Select route…</option>${routeList.map(d=>`<option value="${d.id}" ${c?.deliveryManId===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>
         <div class="form-group"><label>DSR salesman</label><select id="fDsr"><option value="">Select DSR…</option>${salesList.map(s=>`<option value="${s.id}" ${c?.salesmanId===s.id?'selected':''}>${UI.escapeHtml(s.name)}</option>`).join('')}</select></div>
       </div>
@@ -824,7 +886,9 @@ const App=(()=>{
       const routeId=$('#fRoute').value,dsrId=$('#fDsr').value;
       if(supervisor&&!teamIds.includes(routeId)){UI.toast('Choose one of your team routes for this customer.','error');return false;}
       if(dsrId&&!Data.list(KEYS.assign).some(a=>a.salesmanId===dsrId&&a.deliveryManId===routeId)){UI.toast('That DSR is not assigned to the selected route. Add the assignment first.','error');return false;}
-      const item={id:c?c.id:Data.uid(),name,aliases:c?(c.aliases||[]):[],phone:Data.sanitizePhone($('#fPhone').value),email:Data.sanitizeText($('#fEmail').value),city:Data.sanitizeName($('#fCity').value),group:$('#fGroup').value,creditLimit:Data.num($('#fCredit').value),address:Data.sanitizeText($('#fAddress').value),deliveryManId:routeId,salesmanId:dsrId,termsDays:c?c.termsDays:Config.get('termsDays')||30,owes:c?c.owes:0,status:c?c.status:'active',created:c?c.created:Data.today()};
+      const item={id:c?c.id:Data.uid(),name,aliases:c?(c.aliases||[]):[],phone:Data.sanitizePhone($('#fPhone').value),email:Data.sanitizeText($('#fEmail').value),city:Data.sanitizeName($('#fCity').value),group:$('#fGroup').value,creditLimit:Data.num($('#fCredit').value),address:Data.sanitizeText($('#fAddress').value),deliveryManId:routeId,salesmanId:dsrId,termsDays:c?c.termsDays:Config.get('termsDays')||30,owes:c?c.owes:0,status:c?c.status:'active',created:c?c.created:Data.today(),
+        code:($('#fCode').value||'').trim().toUpperCase(),tin:($('#fTin').value||'').trim(),contact:Data.sanitizeName($('#fContact').value),visitDay:Data.sanitizeText($('#fVisitDay').value),
+        village:c?(c.village||''):'',geo:c?(c.geo||null):null,erp:c?(c.erp||{}):{}};
       Data.upsert(KEYS.cust,item);Data.audit(c?'update':'create','customer',item.id,(c?'Updated ':'Created ')+name+(routeId?' · route linked':''));
       UI.toast(c?'Customer updated':'Customer created'+(routeId?' with its route':''),'success');render();return true;
     },undefined,c?'Save Changes':'Create');
@@ -1587,6 +1651,51 @@ const App=(()=>{
     UI.toast('Master data template downloaded. Routes, DSRs and supervisors included.','success');
   };
 
+  const downloadErpTemplate=()=>{
+    const a=document.createElement('a');
+    a.href='assets/guled_erp_format_template.xlsx';a.download='guled_erp_format_template.xlsx';
+    document.body.appendChild(a);a.click();a.remove();
+    UI.toast('ERP format template downloaded. Same columns as your ERP export.','success');
+  };
+
+  // ---------------- ERP bulk import ----------------
+  const showErpReport=report=>{
+    const chips=`<div class="import-report-totals"><div class="ir-chip success"><b>${report.created||0}</b><span>created</span></div><div class="ir-chip info"><b>${report.updated||0}</b><span>updated</span></div>${report.skipped?`<div class="ir-chip danger"><b>${report.skipped}</b><span>skipped</span></div>`:''}<div class="ir-chip"><b>${report.rows||0}</b><span>rows</span></div></div>`;
+    const autos=[];
+    if(report.routesCreated?.length)autos.push(`<div class="erp-auto"><strong>${report.routesCreated.length} route${report.routesCreated.length===1?'':'s'} auto-created</strong><span>${report.routesCreated.slice(0,8).map(UI.escapeHtml).join(' · ')}${report.routesCreated.length>8?' +'+(report.routesCreated.length-8)+' more':''}</span></div>`);
+    if(report.dsrsCreated?.length)autos.push(`<div class="erp-auto"><strong>${report.dsrsCreated.length} DSR${report.dsrsCreated.length===1?'':'s'} auto-created</strong><span>${report.dsrsCreated.slice(0,8).map(UI.escapeHtml).join(' · ')}${report.dsrsCreated.length>8?' +'+(report.dsrsCreated.length-8)+' more':''}</span></div>`);
+    if(report.assignmentsCreated)autos.push(`<div class="erp-auto"><strong>${report.assignmentsCreated} DSR-route link${report.assignmentsCreated===1?'':'s'} added</strong><span>Statements work right away for the new team members.</span></div>`);
+    const flags=[];
+    if(report.blocked)flags.push(`<div class="erp-auto"><strong>${report.blocked} blocked in ERP</strong><span>Imported as inactive customers.</span></div>`);
+    if(report.withGeo)flags.push(`<div class="erp-auto"><strong>${report.withGeo} with GPS coordinates</strong><span>Each customer card links to Google Maps.</span></div>`);
+    const warns=(report.warnings||[]).slice(0,5).map(w=>`<div class="skip-row"><span>Heads-up</span><small>${UI.escapeHtml(w)}</small></div>`).join('');
+    const skips=(report.skippedList||[]).slice(0,20).map(s=>`<div class="skip-row"><span>${UI.escapeHtml(s.code||'row '+s.row)}</span><small>${UI.escapeHtml(s.reason)}</small></div>`).join('');
+    const body=`<div class="import-report">${chips}
+      ${autos.length?`<div class="erp-autos">${autos.join('')}</div>`:''}
+      ${flags.length?`<div class="erp-autos">${flags.join('')}</div>`:''}
+      ${(report.warnings||[]).length?`<div class="import-skips">${warns}${report.warnings.length>5?`<div class="hint">+ ${report.warnings.length-5} more notes.</div>`:''}</div>`:''}
+      ${(report.skippedList||[]).length?`<div class="import-skips"><strong>Why rows were skipped</strong>${skips}${report.skippedList.length>20?`<div class="hint">+ ${report.skippedList.length-20} more skipped rows.</div>`:''}</div>`:''}
+      ${report.updated?`<p class="hint">Existing customers were matched by ERP number. Blank cells never erase data that is already here.</p>`:''}
+    </div>`;
+    UI.openModal('ERP import report',body,()=>true,'Close','',{hideSave:true});
+  };
+
+  const runErpImport=async file=>{
+    if(!Auth.can('manageCustomers')&&!Auth.can('manageRoutes')){UI.toast('Only an administrator can import ERP data.','warn');return;}
+    if(file.size>25*1024*1024){UI.toast('The ERP sheet is larger than 25 MB. Split the export or remove unused columns.','error');return;}
+    UX.loading(true,'Reading '+file.name+'…');
+    try{
+      const contentBase64=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(String(r.result).split(',')[1]||'');r.onerror=()=>reject(new Error('The file could not be read. Save it again and retry.'));r.readAsDataURL(file);});
+      UX.loading(true,'Importing ERP customers…');
+      const report=await Auth.request('/api/import-erp',{method:'POST',body:JSON.stringify({filename:file.name,contentBase64,autoRoutes:true,autoDsr:true})});
+      await Data.refreshServerData();
+      UX.loading(false);
+      state.pages.customers=1;
+      showErpReport(report);
+      render();
+    }catch(error){UX.loading(false);UI.toast(error.message,'error');}
+  };
+
   const showImportReport=report=>{
     const totals=report.totals||{created:0,updated:0,skipped:0};
     const sheetRows=Object.entries(report.sheets||{}).filter(([,s])=>s.created||s.updated||s.skipped);
@@ -1618,14 +1727,18 @@ const App=(()=>{
     const body=`<div class="import-options">
       <button type="button" class="import-option" id="importExcelOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h2v2H8zM8 17h2v2H8zM12 13h2v2h-2zM12 17h2v2h-2z"/></svg></span><span class="import-option-copy"><strong>Excel workbook (.xlsx)</strong><small>All starter data in one file.</small></span></button>
       <button type="button" class="import-option" id="importCsvOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="import-option-copy"><strong>Receivables CSV</strong><small>Add rows to existing salesmen, routes and customers.</small></span></button>
+      <button type="button" class="import-option" id="importErpOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span class="import-option-copy"><strong>ERP customer sheet (.xlsx / .csv)</strong><small>Bulk import from your ERP export — SAP-style columns, auto-creates routes and DSRs.</small></span></button>
       <button type="button" class="import-option" id="importTemplateOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="import-option-copy"><strong>Download the Excel template</strong><small>Blank workbook with instructions.</small></span></button>
       <button type="button" class="import-option" id="importMasterOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-7m7 5h-7m7 5h-7M5 5l3 3-3 3"/><path d="M5 17h3v-3"/></svg></span><span class="import-option-copy"><strong>Download the Master Data template</strong><small>Customers with routes, DSRs, delivery men and supervisor logins.</small></span></button>
-    </div><p class="hint">Rows are validated; skipped rows show the reason.</p>`;
+      <button type="button" class="import-option" id="importErpTemplateOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span><span class="import-option-copy"><strong>Download the ERP format sample</strong><small>The exact column layout with an example row.</small></span></button>
+    </div><p class="hint">Rows are validated; skipped rows show the reason. ERP rows are matched by customer number, so re-uploading updates instead of duplicating.</p>`;
     UI.openModal('Import data',body,()=>true,'Close','',{hideSave:true});
     const excelBtn=$('#importExcelOption');if(excelBtn)excelBtn.onclick=()=>{const f=$('#rcvImportXlsx');if(f){f.value='';f.click();}};
     const csvBtn=$('#importCsvOption');if(csvBtn)csvBtn.onclick=()=>{const f=$('#rcvImportFile');if(f){f.value='';f.click();}};
+    const erpBtn=$('#importErpOption');if(erpBtn)erpBtn.onclick=()=>{UI.closeModal();const f=$('#erpImportFile');if(f){f.value='';f.click();}};
     const tplBtn=$('#importTemplateOption');if(tplBtn)tplBtn.onclick=()=>{UI.closeModal();downloadImportTemplate();};
     const mstBtn=$('#importMasterOption');if(mstBtn)mstBtn.onclick=()=>{UI.closeModal();downloadMasterTemplate();};
+    const erpTplBtn=$('#importErpTemplateOption');if(erpTplBtn)erpTplBtn.onclick=()=>{UI.closeModal();downloadErpTemplate();};
   };
 
   // ---------------- Bind ----------------
@@ -1660,10 +1773,23 @@ const App=(()=>{
     on('#rcvImport','onclick',openImportDialog);
     on('#rcvImportXlsx','onchange',e=>{const f=e.target.files[0];e.target.value='';if(f)runExcelImport(f);});
     on('#rcvImportFile','onchange',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=ev=>importReceivables(ev.target.result);rd.readAsText(f);e.target.value='';});
+    on('#erpImportFile','onchange',e=>{const f=e.target.files[0];e.target.value='';if(f)runErpImport(f);});
+    on('#custImportErp','onclick',()=>{const f=$('#erpImportFile');if(f){f.value='';f.click();}});
 
     on('#custSearch','oninput',UX.debounce(()=>{state.pages.customers=1;renderCustomers();},250));
     on('#custAdd','onclick',()=>openCustomerForm());
-    on('#custExport','onclick',()=>download('customers_'+Data.today()+'.csv',Data.exportCSV(KEYS.cust),'text/csv'));
+    on('#custExport','onclick',()=>{
+      const deli=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),rcv=Data.list(KEYS.rcv);
+      const rows=Data.list(KEYS.cust).map(c=>({
+        'ERP Number':c.code||'','Name':c.name,'Phone':c.phone||'','Email':c.email||'','Contact person':c.contact||'','TIN':c.tin||'',
+        'Route':deli.find(d=>d.id===c.deliveryManId)?.name||'','DSR Salesman':sales.find(s=>s.id===c.salesmanId)?.name||'',
+        'Visit day':c.visitDay||'','City':c.city||'','Village':c.village||'','Address':c.address||'',
+        'Group':c.group||'','Credit limit':c.creditLimit||0,'Terms days':c.termsDays||30,
+        'Outstanding':rcv.filter(r=>r.customerId===c.id).reduce((a,r)=>a+(r.balance||0),0),
+        'Latitude':c.geo?.lat??'','Longitude':c.geo?.lng??'','Status':(c.status||'active')==='active'?'Active':'Inactive','Created':c.created||''
+      }));
+      download('customers_'+Data.today()+'.csv',Data.exportCSV(null,rows),'text/csv');
+    });
     on('#salesSearch','oninput',UX.debounce(()=>{state.pages.salesmen=1;renderSalesmen();},250));
     on('#salesAdd','onclick',()=>openSalesmanForm());
     on('#deliSearch','oninput',UX.debounce(()=>{state.pages.deliverymen=1;renderDeliveryMen();},250));
@@ -1751,7 +1877,7 @@ const App=(()=>{
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
-    openShortageForm,setShortageStatus,openEntity,
+    openShortageForm,setShortageStatus,openEntity,viewCustomerDetails,
     toggleSelect,selectAllPage,clearSelection,bulkDelete,toggleBulk
   };
   window.App=api;

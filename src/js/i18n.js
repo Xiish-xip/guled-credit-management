@@ -129,6 +129,26 @@ const SW = {
   'Change password': 'Badilisha nenosiri', 'Current password': 'Nenosiri la sasa',
   'Update Password': 'Weka Nenosiri Jipya', 'Password updated.': 'Nenosiri limebadilishwa.',
 
+  // ---- ERP bulk import
+  'Import ERP': 'Ingiza ERP', 'Import data': 'Ingiza data',
+  'ERP customer sheet (.xlsx / .csv)': 'Karatasi ya wateja ya ERP (.xlsx / .csv)',
+  'Bulk import from your ERP export — SAP-style columns, auto-creates routes and DSRs.': 'Ingiza wingi kutoka ERP yako — safu za SAP, inatengeneza njia na DSR kiotomatiki.',
+  'Download the ERP format sample': 'Pakua mfano wa muundo wa ERP',
+  'The exact column layout with an example row.': 'Mpangilio halisi wa safu na mstari mmoja wa mfano.',
+  'ERP import report': 'Ripoti ya uingizaji wa ERP',
+  'created': 'zimeongezwa', 'updated': 'zimebadilishwa', 'skipped': 'zimerukwa', 'rows': 'mistari',
+  'route': 'njia', 'routes': 'njia', 'DSR': 'DSR', 'DSRs': 'DSR',
+  'DSR-route links added': 'miunganisho ya DSR-njia imeongezwa',
+  'Statements work right away for the new team members.': 'Taarifa zinafanya kazi mara moja kwa wanatu wapya.',
+  'blocked in ERP': 'zimefungwa ERP', 'Imported as inactive customers.': 'Zimeingizwa kama wateja wasio hai.',
+  'with GPS coordinates': 'zenye viwianishi vya GPS', 'Each customer card links to Google Maps.': 'Kadi ya kila mteja ina kiungo cha Google Maps.',
+  'Customer profile': 'Wasifu wa mteja', 'Open in Google Maps': 'Fungua Google Maps',
+  'ERP reference': 'Rejea za ERP', 'View statement': 'Angalia taarifa', 'Customer number': 'Namba ya mteja',
+  'Contact person': 'Mtu wa mawasiliano', 'Visit day': 'Siku ya kutembelea', 'Visit frequency': 'Marudio ya kutembelea',
+  'ERP Customer No.': 'Namba ya mteja ya ERP', 'Credit limit': 'Kikomo cha deni', 'Terms': 'Masharti',
+  'Existing customers were matched by ERP number. Blank cells never erase data that is already here.':
+    'Wateja walioopo walilinganishwa kwa namba ya ERP. Seli tupu hazifuti taarifa zilizoopo.',
+
   // ---- Empty states & common toasts
   'No receivables': 'Hakuna ankara', 'No customers yet': 'Hakuna wateja bado',
   'No payments recorded': 'Hakuna malipo yaliyorekodiwa', 'No shortages recorded': 'Hakuna upungufu uliorekodiwa',
