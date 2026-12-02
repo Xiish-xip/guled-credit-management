@@ -149,6 +149,21 @@ const SW = {
   'Existing customers were matched by ERP number. Blank cells never erase data that is already here.':
     'Wateja walioopo walilinganishwa kwa namba ya ERP. Seli tupu hazifuti taarifa zilizoopo.',
 
+  // ---- ERP routes / drivers
+  'Set driver': 'Weka dereva', 'Set driver for this route': 'Weka dereva wa njia hii',
+  'Driver name': 'Jina la dereva', 'Assign driver': 'Panga dereva',
+  'ERP route — no driver yet': 'Njia ya ERP — bado hakuna dereva',
+  'Needs a driver': 'Inahitaji dereva', 'Route': 'Njia',
+  'All': 'Wote', 'No routes waiting for a driver': 'Hakuna njia zinazosubiri dereva',
+  'Every imported route has a driver.': 'Kila njia iliyoingizwa ina dereva.',
+  'Customers on this route stay linked — only the name changes from the route to your driver. Re-importing your ERP sheet links new customers straight to this driver.':
+    'Wateja wa njia hii hubaki wameunganishwa — jina pekee linabadilika kutoka njia kwenda kwa dereva wako. Kuingiza tena karatasi ya ERP huunganisha wateja wapya moja kwa moja na dereva huyu.',
+  'route': 'njia', 'routes': 'njia',
+  'from your ERP import still': 'kutoka ERP yako bado',
+  'driver': 'dereva', 'The ERP sheet links customers to routes, not to drivers. Assign a driver to each route below.':
+    'Karatasi ya ERP inaunganisha wateja na njia, si na madereva. Panga dereva kwa kila njia hapa chini.',
+  'still need': 'bado inahitaji', 'still needs': 'bado zinahitaji', 'a delivery man': 'msafirishaji',
+
   // ---- Empty states & common toasts
   'No receivables': 'Hakuna ankara', 'No customers yet': 'Hakuna wateja bado',
   'No payments recorded': 'Hakuna malipo yaliyorekodiwa', 'No shortages recorded': 'Hakuna upungufu uliorekodiwa',

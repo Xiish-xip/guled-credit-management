@@ -876,7 +876,8 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
 
     report = {"filename": (filename or "erp_sheet")[:120], "rows": len(rows),
               "created": 0, "updated": 0, "skipped": 0, "blocked": 0, "withGeo": 0,
-              "routesCreated": [], "dsrsCreated": [], "assignmentsCreated": 0, "skippedList": [], "warnings": []}
+               "routesCreated": [], "dsrsCreated": [], "assignmentsCreated": 0, "skippedList": [], "warnings": [],
+               "unlinkedRoutes": [], "unlinkedRouteCount": 0}
 
     def skip(row_num: int, code: str, reason: str):
         report["skipped"] += 1
@@ -897,13 +898,31 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                     by_code.setdefault(code.upper(), c)
                 if c.get("name"):
                     by_name.setdefault(str(c["name"]).lower(), c)
-            delivery_map = {str(r.get("name")).lower(): str(r.get("id")) for r in get_records(db, "deli") if r.get("name")}
-            delivery_by_desc = {str(r.get("name")).lower(): str(r.get("id")) for r in get_records(db, "deli") if r.get("name")}
+            delivery_by_desc = {}
+            delivery_by_route = {}   # routeName (assigned driver's ERP route) -> delivery id
+            delivery_name_by_id = {}
+            erp_route_ids = set()   # delivery ids that are route placeholders without a driver
+            flagged_routes = []     # existing placeholders to persist with the erpRoute flag
+            for r in get_records(db, "deli"):
+                if r.get("name"):
+                    delivery_by_desc.setdefault(str(r["name"]).lower(), r)
+                    delivery_name_by_id[str(r.get("id"))] = r
+                rn = str(r.get("routeName") or "").lower()
+                if rn:
+                    delivery_by_route.setdefault(rn, str(r.get("id")))
+                if r.get("erpRoute"):
+                    erp_route_ids.add(str(r.get("id")))
             sales_map = {str(r.get("name")).lower(): str(r.get("id")) for r in get_records(db, "sales") if r.get("name")}
             assign_pairs = {(str(a.get("salesmanId")), str(a.get("deliveryManId"))) for a in get_records(db, "assign")}
             today = now_iso()[:10]
             batch, batch_deli, batch_sales, new_pairs = [], [], {}, []
             saw_code = False
+            existing_route_counts = {}   # delivery id -> customers already linked (before this import)
+            for c in existing:
+                rid = str(c.get("deliveryManId") or "")
+                if rid:
+                    existing_route_counts[rid] = existing_route_counts.get(rid, 0) + 1
+            new_route_counts = {}        # delivery id -> customers linked by this import
 
             def flush():
                 if batch:
@@ -988,22 +1007,44 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                 if group:
                     item["group"] = group[:60]
 
-                # ---- route (delivery man) from Route Description
+                # ---- route (delivery man) from Route Description.
+                # The ERP sheet has no delivery-man column: when the route does not
+                # match a real delivery man we create a PLACEHOLDER flagged erpRoute,
+                # and the report lists every route that still needs a driver.
                 route_id = ""
                 if route_desc:
                     key = route_desc.lower()
-                    route_id = delivery_by_desc.get(key, "")
-                    if not route_id and auto_routes:
+                    assigned = delivery_by_route.get(key, "")
+                    rec = None if assigned else delivery_by_desc.get(key)
+                    if assigned:
+                        route_id = assigned
+                    elif rec is not None:
+                        route_id = str(rec.get("id"))
+                        bare = (not str(rec.get("phone") or "").strip()
+                                and not str(rec.get("zone") or "").strip()
+                                and not rec.get("routeName"))
+                        if rec.get("erpRoute"):
+                            erp_route_ids.add(route_id)
+                        elif auto_routes and bare:
+                            # placeholder created by an earlier ERP import, before the flag existed
+                            rec["erpRoute"] = True
+                            rec["routeName"] = rec.get("routeName") or rec.get("name")
+                            erp_route_ids.add(route_id)
+                            flagged_routes.append(rec)
+                    elif auto_routes:
                         route_id = new_id("d")
-                        delivery_by_desc[key] = route_id
-                        payload = {"id": route_id, "name": route_desc, "phone": "", "zone": "",
-                                    "vehicleType": "Van", "region": "", "active": True,
-                                    "commissionRate": 0, "created": today}
-                        batch_deli.append(payload)
-                        delivery_map[key] = route_id
+                        rec = {"id": route_id, "name": route_desc, "phone": "", "zone": "",
+                               "vehicleType": "Van", "region": "", "active": True,
+                               "commissionRate": 0, "created": today, "erpRoute": True,
+                               "routeName": route_desc}
+                        delivery_by_desc[key] = rec
+                        delivery_name_by_id[route_id] = rec
+                        erp_route_ids.add(route_id)
+                        batch_deli.append(rec)
                         report["routesCreated"].append(route_desc)
                 if route_id:
                     item["deliveryManId"] = route_id
+                    new_route_counts[route_id] = new_route_counts.get(route_id, 0) + 1
 
                 # ---- DSR salesman from SalesRep Name
                 dsr_id = ""
@@ -1094,6 +1135,9 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
             if new_pairs:
                 db.executemany("INSERT OR REPLACE INTO records(collection,id,payload) VALUES('assign',?,?)",
                                [(item["id"], json_dump(item)) for item in new_pairs])
+            if flagged_routes:
+                db.executemany("INSERT OR REPLACE INTO records(collection,id,payload) VALUES('deli',?,?)",
+                               [(item["id"], json_dump(item)) for item in flagged_routes])
             if batch_deli:
                 db.executemany("INSERT OR REPLACE INTO records(collection,id,payload) VALUES('deli',?,?)",
                                [(item["id"], json_dump(item)) for item in batch_deli])
@@ -1102,9 +1146,22 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                                [(item["id"], json_dump(item)) for item in batch_sales.values()])
             if not saw_code:
                 report["warnings"].append("No 'Customer number' column found — rows were matched by customer name.")
+            # ---- routes that still have no delivery man (the ERP sheet has no driver link)
+            if erp_route_ids:
+                unlinked = []
+                for rid in erp_route_ids:
+                    rec = delivery_name_by_id.get(rid) or {}
+                    route_name = str(rec.get("routeName") or rec.get("name") or "").strip()
+                    if route_name:
+                        customers = existing_route_counts.get(rid, 0) + new_route_counts.get(rid, 0)
+                        unlinked.append({"name": route_name, "customers": customers})
+                unlinked.sort(key=lambda u: (-u["customers"], u["name"]))
+                report["unlinkedRoutes"] = unlinked[:60]
+                report["unlinkedRouteCount"] = len(unlinked)
             audit(db, user, "erp_import", "customers", "erp",
                   f"ERP import: {report['created']} new, {report['updated']} updated, {report['skipped']} skipped"
-                  f"; {len(report['routesCreated'])} routes, {len(report['dsrsCreated'])} DSRs auto-created")
+                  f"; {len(report['routesCreated'])} routes, {len(report['dsrsCreated'])} DSRs auto-created"
+                  + (f"; {report['unlinkedRouteCount']} routes need a driver" if report["unlinkedRouteCount"] else ""))
             db.execute("COMMIT")
         except Exception:
             db.execute("ROLLBACK")

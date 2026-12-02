@@ -1,7 +1,7 @@
 const App=(()=>{
   const $=UI.$, $$=UI.$$;
   const KEYS=Data.KEYS;
-  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',showAllMatches:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false,pendingRcvStatus:null,statementTypeOverride:null};
+  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',deliveryFilter:'all',showAllMatches:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false,pendingRcvStatus:null,statementTypeOverride:null};
 
   const PAGE_META={
     dashboard:['Dashboard','Live overview'],
@@ -945,15 +945,43 @@ const App=(()=>{
   const renderDeliveryMen=()=>{
     const deli=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),assign=Data.list(KEYS.assign);
     const search=($('#deliSearch').value||'').toLowerCase();
-    const filtered=deli.filter(x=>`${x.name} ${x.phone} ${x.zone} ${x.vehicleType}`.toLowerCase().includes(search));
+    const needsDriver=deli.filter(x=>x.erpRoute).length;
+    let filtered=deli.filter(x=>`${x.name} ${x.routeName||''} ${x.phone} ${x.zone} ${x.vehicleType}`.toLowerCase().includes(search));
+    if(state.deliveryFilter==='needs-driver')filtered=filtered.filter(x=>x.erpRoute);
     const per=Config.get('itemsPerPage')||10;const start=(state.pages.deliverymen-1)*per;const page=filtered.slice(start,start+per);
+    const filterBar=$('#deliFilterBar');
+    if(filterBar){
+      if(needsDriver){
+        filterBar.innerHTML=`<div class="quality-summary"><div><strong>${needsDriver} route${needsDriver===1?'':'s'} from your ERP import still need${needsDriver===1?'':' a'} driver</strong><span>The ERP sheet links customers to routes, not to drivers. Assign a driver to each route below.</span></div><div class="quality-actions"><button class="filter-chip ${state.deliveryFilter!=='needs-driver'?'active':''}" data-dfilter="all">All ${deli.length}</button><button class="filter-chip attention-chip ${state.deliveryFilter==='needs-driver'?'active':''}" data-dfilter="needs-driver">Needs a driver ${needsDriver}</button></div></div>`;
+        $$('[data-dfilter]',filterBar).forEach(btn=>btn.onclick=()=>{state.deliveryFilter=btn.dataset.dfilter==='needs-driver'?'needs-driver':'all';state.pages.deliverymen=1;renderDeliveryMen();});
+      }else filterBar.innerHTML='';
+    }
     UI.table($('#deliTable'),[
-      {key:'name',label:'Delivery Man',type:'html',render:x=>entityLink('deliveryman',x.id,x.name)},{key:'phone',label:'Phone'},{key:'zone',label:'Zone'},{key:'vehicleType',label:'Vehicle',type:'badge'},{key:'active',label:'Active',type:'active'},{key:'covered',label:'Salesmen Covered',type:'html',render:(d)=>{const names=assign.filter(a=>a.deliveryManId===d.id).map(a=>{const s=sales.find(x=>x.id===a.salesmanId);return s?UI.escapeHtml(s.name):null;}).filter(Boolean);return names.length?names.map(n=>`<span class="badge-soft">${n}</span>`).join(' '):'<span class="muted">None</span>';}}
+      {key:'name',label:'Delivery Man',type:'html',render:x=>`<div class="customer-name-cell">${entityLink('deliveryman',x.id,x.name)}${x.erpRoute?'<span class="needs-review">ERP route — no driver yet</span>':''}${x.routeName&&String(x.routeName).toLowerCase()!==String(x.name).toLowerCase()?`<small class="cell-sub">Route: ${UI.escapeHtml(x.routeName)}</small>`:''}</div>`},{key:'phone',label:'Phone'},{key:'zone',label:'Zone'},{key:'vehicleType',label:'Vehicle',type:'badge'},{key:'active',label:'Active',type:'active'},{key:'covered',label:'Salesmen Covered',type:'html',render:(d)=>{const names=assign.filter(a=>a.deliveryManId===d.id).map(a=>{const s=sales.find(x=>x.id===a.salesmanId);return s?UI.escapeHtml(s.name):null;}).filter(Boolean);return names.length?names.map(n=>`<span class="badge-soft">${n}</span>`).join(' '):'<span class="muted">None</span>';}}
     ],page,{
-      empty:{title:'No delivery men yet',text:'Add the people who deliver to your customers.',action:Auth.can('manageRoutes')?{label:'+ New Delivery Man',onClick:()=>openDeliveryForm()}:null},
-      rowActions:(d)=>Auth.can('manageRoutes')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editDelivery('${d.id}')">Edit</button><button class="btn-outline btn-sm" onclick="App.assignDelivery('${d.id}')">Assign</button><button class="btn-danger btn-sm" onclick="App.deleteDelivery('${d.id}')">Del</button></div>`:''
+      empty:{title:state.deliveryFilter==='needs-driver'?'No routes waiting for a driver':'No delivery men yet',text:state.deliveryFilter==='needs-driver'?'Every imported route has a driver.':'Add the people who deliver to your customers.',action:Auth.can('manageRoutes')?{label:'+ New Delivery Man',onClick:()=>openDeliveryForm()}:null},
+      rowActions:(d)=>Auth.can('manageRoutes')?`<div class="row-actions">${d.erpRoute?`<button class="btn-outline btn-sm" onclick="App.assignDriver('${d.id}')">Set driver</button>`:''}<button class="btn-outline btn-sm" onclick="App.editDelivery('${d.id}')">Edit</button><button class="btn-outline btn-sm" onclick="App.assignDelivery('${d.id}')">Assign</button><button class="btn-danger btn-sm" onclick="App.deleteDelivery('${d.id}')">Del</button></div>`:''
     });
     UI.pagination($('#deliPagination'),filtered.length,state.pages.deliverymen,per,(p)=>{state.pages.deliverymen=p;renderDeliveryMen();});
+  };
+  const assignDriver=(id)=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can assign drivers.','warn');return;}
+    const d=findById(KEYS.deli,id);if(!d)return;
+    const routeLabel=String(d.routeName||d.name).trim();
+    const body=`
+      <div class="form-group"><label>Route</label><input type="text" value="${UI.escapeHtml(routeLabel)}" disabled></div>
+      <div class="form-row">
+        <div class="form-group"><label>Driver name *</label><input type="text" id="fDriver" placeholder="e.g. Juma Komba"></div>
+        <div class="form-group"><label>Phone</label><input type="text" id="fDPhone" placeholder="+255…"></div>
+      </div>
+      <p class="hint">Customers on this route stay linked — only the name changes from the route to your driver. Re-importing your ERP sheet links new customers straight to this driver.</p>`;
+    UI.openModal('Set driver for this route',body,()=>{
+      const name=Data.sanitizeName($('#fDriver').value);
+      if(!name){UI.toast("Enter the driver's name",'error');return false;}
+      const item={...d,name,phone:Data.sanitizePhone($('#fDPhone').value)||d.phone||'',routeName:routeLabel,erpRoute:false,driverAssigned:Data.today()};
+      Data.upsert(KEYS.deli,item);Data.audit('update','delivery_man',id,`Assigned driver ${name} to route ${routeLabel}`);
+      UI.toast(name+' now covers '+routeLabel,'success');render();return true;
+    },'Cancel','Set driver');
   };
   const openDeliveryForm=(id)=>{
     if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can manage delivery profiles.','warn');return;}
@@ -971,7 +999,7 @@ const App=(()=>{
     UI.openModal(d?'Edit Delivery Man':'New Delivery Man',body,()=>{
       const name=Data.sanitizeName($('#fName').value);
       if(!name){UI.toast('Name is required','error');return false;}
-      const item={id:d?d.id:Data.uid(),name,phone:Data.sanitizePhone($('#fPhone').value),zone:Data.sanitizeName($('#fZone').value),vehicleType:$('#fVehicle').value,region:'',active:$('#fActive').checked,commissionRate:0,created:d?d.created:Data.today()};
+      const item={...(d||{}),id:d?d.id:Data.uid(),name,phone:Data.sanitizePhone($('#fPhone').value),zone:Data.sanitizeName($('#fZone').value),vehicleType:$('#fVehicle').value,region:d?(d.region||''):'',active:$('#fActive').checked,commissionRate:d?(d.commissionRate||0):0,created:d?d.created:Data.today()};
       Data.upsert(KEYS.deli,item);Data.audit(d?'update':'create','delivery_man',item.id,(d?'Updated ':'Created ')+name);
       UI.toast(d?'Delivery man updated':'Delivery man created','success');render();return true;
     },undefined,d?'Save Changes':'Create');
@@ -1663,6 +1691,10 @@ const App=(()=>{
     const chips=`<div class="import-report-totals"><div class="ir-chip success"><b>${report.created||0}</b><span>created</span></div><div class="ir-chip info"><b>${report.updated||0}</b><span>updated</span></div>${report.skipped?`<div class="ir-chip danger"><b>${report.skipped}</b><span>skipped</span></div>`:''}<div class="ir-chip"><b>${report.rows||0}</b><span>rows</span></div></div>`;
     const autos=[];
     if(report.routesCreated?.length)autos.push(`<div class="erp-auto"><strong>${report.routesCreated.length} route${report.routesCreated.length===1?'':'s'} auto-created</strong><span>${report.routesCreated.slice(0,8).map(UI.escapeHtml).join(' · ')}${report.routesCreated.length>8?' +'+(report.routesCreated.length-8)+' more':''}</span></div>`);
+    if(report.unlinkedRoutes?.length){
+      const shown=report.unlinkedRoutes.slice(0,10).map(r=>`${UI.escapeHtml(r.name)}${r.customers?` (${r.customers})`:''}`).join(' · ');
+      autos.push(`<div class="erp-auto"><strong>${report.unlinkedRouteCount} route${report.unlinkedRouteCount===1?'':'s'} still need${report.unlinkedRouteCount===1?'s':''} a delivery man</strong><span>${shown}${report.unlinkedRoutes.length>10?' +'+(report.unlinkedRoutes.length-10)+' more':''}</span><small>Your ERP sheet links customers to routes, not to drivers. Go to Delivery Men → “Needs a driver” to set a driver for each route — afterwards, re-imports link new customers straight to that driver.</small></div>`);
+    }
     if(report.dsrsCreated?.length)autos.push(`<div class="erp-auto"><strong>${report.dsrsCreated.length} DSR${report.dsrsCreated.length===1?'':'s'} auto-created</strong><span>${report.dsrsCreated.slice(0,8).map(UI.escapeHtml).join(' · ')}${report.dsrsCreated.length>8?' +'+(report.dsrsCreated.length-8)+' more':''}</span></div>`);
     if(report.assignmentsCreated)autos.push(`<div class="erp-auto"><strong>${report.assignmentsCreated} DSR-route link${report.assignmentsCreated===1?'':'s'} added</strong><span>Statements work right away for the new team members.</span></div>`);
     const flags=[];
@@ -1875,7 +1907,7 @@ const App=(()=>{
     start,go,render,clearSessionData,
     openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
-    editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,updateDelivery,
+    editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,assignDriver,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
     openShortageForm,setShortageStatus,openEntity,viewCustomerDetails,
     toggleSelect,selectAllPage,clearSelection,bulkDelete,toggleBulk
