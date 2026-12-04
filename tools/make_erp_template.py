@@ -1,8 +1,6 @@
 #!/usr/bin/env python3
-"""Generate guled_erp_format_template.xlsx — the exact SAP-style ERP column layout
-with one example row, so the user can also paste their ERP export straight in.
-
-Standard library only."""
+"""Generate guled_erp_format_template.xlsx — the current customer-sheet format
+(November 2026 layout) with example rows. Standard library only."""
 from __future__ import annotations
 
 import zipfile
@@ -14,38 +12,31 @@ OUT = ROOT / "assets" / "guled_erp_format_template.xlsx"
 BOLD = 1
 
 ERP_HEADERS = [
-    "Sr No.", "Distributor Code", "Customer number", "Account group", "Sales Org", "Name1", "Name2",
-    "Street/House number", "Street2", "Street3", "Street4", "City", "Postal Code", "Village Code",
-    "Village Name", "Country", "Region", "SAP DMS Route", "Route Description", "Language",
-    "Telephone", "Mobile phone", "Fax", "E-Mail Address", "Tax Number 1(TIN)",
-    "Extra Tax No.(Tax Number 2)", "GST No. Effective Date (DD/MM/YYYY)", "Census No.",
-    "Contact Person Name", "Visit Day", "Visit Frequency", "IDMS Customer No.", "Currency",
-    "Complete Deliveries", "No of Partial Deliveries", "Delivering Site", "Incoterms", "Incoterms2",
-    "Terms of payment", "Global RE", "Description", "India RE", "Description ", "E-Retail",
-    "India Sub RE", "Description  ", "SalesRep", "SalesRep Name", "County Code", "City Name",
-    "Subsidy Criteria", "Sales District", "Sales Region", "Town", "Holiday", "Asset", "PAN Number",
-    "GST No.(Tax Number 3)", "Path", "Longitude", "Latitude", "CHAR05", "Block/Unblock",
+    "Name1", "Name2", "Street/House number", "Street2", "Street3", "Street4",
+    "City", "Postal Code", "Route Description", "Telephone", "TYPE OF BUSINESS",
+    "SHORT FORM", "BUSINESS SUB TYPE", "SalesRep Name", "Longitude", "Latitude",
+    "CHAR05", "Block/Unblock",
 ]
 
-EXAMPLE_ROW = [
-    1, "TZ01", "TZC0041404", "TZCU", "TZ99", "Adof 2 shop", "", "46R3+PJP, Dar es Salaam", "", "",
-    "", "DARESSALAAM", "1874", "", "", "Tanzania", "", "TZR0000174", 'KARAKATA "A"', "English", "",
-    "0713998734", "", "", "", "", "", "", "", "Saturday", "Flag is Not Set", "", "TZS", "", 0,
-    "TZ01", "", "", "Z030", "DUK", "Duka", "DUK", "Duka", "", "DUK", "Duka", "TZS0000033",
-    "SILAS TEREWAEL MMARY", "", "", "", "", "", "", "", "", "", "", "", "", "39.20710020000",
-    "-6.84982090000", "False", "Unblock",
+EXAMPLE_ROWS = [
+    ["Adof 2 shop", "", "46R3+PJP, Dar es Salaam", "", "", "", "DARESSALAAM", "1874",
+     'KARAKATA "A"', "", "Duka", "DUK", "Duka", "SILAS TEREWAEL MMARY",
+     "39.20710020000", "-6.84982090000", "False", "Unblock"],
+    ["Mama D shop", "", "_", "", "", "", "DARESSALAAM", "1874", "MBEZI TANGIBOVU",
+     "0713998734", "Duka", "DUK", "Duka", "FELISTER ISSA MWAIPAJA",
+     "39.20659160000", "-6.73270510000", "False", "Unblock"],
 ]
 
 NOTES = [
     ["HOW TO USE THIS SHEET"],
-    ["1. Your ERP export already has these columns — export it and upload as .xlsx, .csv or .tsv."],
-    ["2. Keep the header row exactly as row 1. You may delete this notes sheet."],
+    ["1. Export your customer list from the ERP with these columns and upload it as .xlsx, .csv or .tsv."],
+    ["2. Keep the header row exactly as row 1 (extra ERP columns are fine — they are kept as reference)."],
     ["3. Empty cells are allowed — blanks never erase data already saved in Guled."],
-    ["4. Customers are matched by 'Customer number' — uploading again UPDATES instead of duplicating."],
-    ["5. 'Route Description' creates the delivery route automatically; 'SalesRep Name' creates the DSR."],
-    ["6. 'Block/Unblock' set to 'Block' imports the customer as inactive."],
-    ["7. Longitude + Latitude become a Google Maps link on the customer card."],
-    ["8. Terms of payment like Z030 becomes 30-day terms."],
+    ["4. 'SalesRep Name' becomes the DSR for that customer; new names are added automatically with their default customers."],
+    ["5. 'Route Description' is recorded as a reusable route that waits for a driver — no delivery man is guessed."],
+    ["6. Later: Delivery Men → Set driver on a route, or Assign a delivery man to a DSR — customers follow automatically."],
+    ["7. 'Block/Unblock' = Block imports the customer as inactive. Longitude + Latitude become a Google Maps link."],
+    ["8. 'TYPE OF BUSINESS' becomes the customer's group and is added to your reusable option lists."],
 ]
 
 
@@ -81,15 +72,11 @@ def sheet_xml(rows: list[list], widths: dict[str, float]) -> str:
 
 
 def build() -> None:
-    header_row = ERP_HEADERS
-    example = EXAMPLE_ROW
-    width_map = {col_letter(ERP_HEADERS.index(h) + 1): (22 if len(h) > 18 else 14) for h in ERP_HEADERS}
-    width_map["F"] = 26
-    width_map["S"] = 20
-    data_rows = [header_row, example]
+    width_map = {col_letter(ERP_HEADERS.index(h) + 1): (26 if len(h) > 16 else 14) for h in ERP_HEADERS}
+    data_rows = [ERP_HEADERS] + EXAMPLE_ROWS
     sheets = [
         ("Customer data", sheet_xml(data_rows, width_map)),
-        ("READ ME", sheet_xml(NOTES, {"A": 100})),
+        ("READ ME", sheet_xml(NOTES, {"A": 110})),
     ]
     with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml",

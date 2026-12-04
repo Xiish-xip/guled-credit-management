@@ -165,6 +165,10 @@ const SW = {
     'Wameunganishwa kwa jina la SalesRep — kila mteja amepata DSR wake na msafirishaji wa timu hiyo.',
   'from your ERP import still': 'kutoka ERP yako bado',
   'driver': 'dereva',
+  'Business type': 'Aina ya biashara', 'Business types added to your option lists': 'Aina za biashara zimeongezwa kwenye orodha zako',
+  'Business type added to your option lists': 'Aina ya biashara imeongezwa kwenye orodha zako',
+  '— reusable in Settings and on customer forms.': '— inatumika tena katika Mipangilio na fomu za wateja.',
+  'Default Customers': 'Wateja wa Kawaida', 'Postal code': 'Kodi ya posta',
   'Automatic backups are failing': 'Hifadhi za kiotomatiki zimesimama',
   'Your data is still live, but a restart would lose new changes. Renew the GitHub token (GCM_BACKUP_TOKEN in Render) — see the RUNBOOK.':
     'Data yako ipo hai, lakini kuanzisha upya kutaleta hasara ya mabadiliko mapya. Weka upya tokeni ya GitHub (GCM_BACKUP_TOKEN kwenye Render) — angalia RUNBOOK.',

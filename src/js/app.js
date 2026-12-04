@@ -842,6 +842,8 @@ const App=(()=>{
         ${row('Phone',c.phone)}${row('Email',c.email)}${row('Contact person',c.contact)}${row('TIN',c.tin)}
         ${row('Route',deli?.name)}${row('DSR salesman',dsr?.name)}${row('Visit day',c.visitDay)}
         ${row('City',c.city)}${row('Address',c.address)}${row('Village',c.village)}
+        ${row('Business type',c.businessType?`${c.businessType}${c.businessSubType&&c.businessSubType!==c.businessType?' — '+c.businessSubType:''}${c.businessShort?' ('+c.businessShort+')':''}`:'')}
+        ${row('Postal code',c.postalCode)}
         ${row('Credit limit',c.creditLimit?UI.formatMoney(c.creditLimit):'')}${row('Terms',c.termsDays+' days')}
         ${row('Outstanding',owed?UI.formatMoney(owed):'')}${row('Invoices',rcv.length?rcv.length+' open':'')}
       </div>
@@ -882,6 +884,10 @@ const App=(()=>{
         <div class="form-group"><label>TIN</label><input type="text" id="fTin" value="${c?UI.escapeHtml(c.tin||''):''}" placeholder="Tax identification number"></div>
       </div>
       <div class="form-row">
+        <div class="form-group"><label>Business type</label><input type="text" id="fBusinessType" value="${c?UI.escapeHtml(c.businessType||''):''}" placeholder="e.g. Duka"></div>
+        <div class="form-group"><label>Postal code</label><input type="text" id="fPostal" value="${c?UI.escapeHtml(c.postalCode||''):''}"></div>
+      </div>
+      <div class="form-row">
         <div class="form-group"><label>Contact person</label><input type="text" id="fContact" value="${c?UI.escapeHtml(c.contact||''):''}"></div>
         <div class="form-group"><label>Visit day</label><input type="text" id="fVisitDay" value="${c?UI.escapeHtml(c.visitDay||''):''}" placeholder="e.g. Saturday"></div>
       </div>
@@ -897,8 +903,12 @@ const App=(()=>{
       const routeId=$('#fRoute').value,dsrId=$('#fDsr').value;
       if(supervisor&&!teamIds.includes(routeId)){UI.toast('Choose one of your team routes for this customer.','error');return false;}
       if(dsrId&&!Data.list(KEYS.assign).some(a=>a.salesmanId===dsrId&&a.deliveryManId===routeId)){UI.toast('That DSR is not assigned to the selected route. Add the assignment first.','error');return false;}
-      const item={id:c?c.id:Data.uid(),name,aliases:c?(c.aliases||[]):[],phone:Data.sanitizePhone($('#fPhone').value),email:Data.sanitizeText($('#fEmail').value),city:Data.sanitizeName($('#fCity').value),group:$('#fGroup').value,creditLimit:Data.num($('#fCredit').value),address:Data.sanitizeText($('#fAddress').value),deliveryManId:routeId,salesmanId:dsrId,termsDays:c?c.termsDays:Config.get('termsDays')||30,owes:c?c.owes:0,status:c?c.status:'active',created:c?c.created:Data.today(),
+      const routeRec=routeId?Data.list(KEYS.deli).find(d=>d.id===routeId):null;
+      const item={id:c?c.id:Data.uid(),name,aliases:c?(c.aliases||[]):[],phone:Data.sanitizePhone($('#fPhone').value),email:Data.sanitizeText($('#fEmail').value),city:Data.sanitizeName($('#fCity').value),group:$('#fGroup').value||($('#fBusinessType').value||'').trim()||'Retail',creditLimit:Data.num($('#fCredit').value),address:Data.sanitizeText($('#fAddress').value),deliveryManId:routeId,salesmanId:dsrId,termsDays:c?c.termsDays:Config.get('termsDays')||30,owes:c?c.owes:0,status:c?c.status:'active',created:c?c.created:Data.today(),
         code:($('#fCode').value||'').trim().toUpperCase(),tin:($('#fTin').value||'').trim(),contact:Data.sanitizeName($('#fContact').value),visitDay:Data.sanitizeText($('#fVisitDay').value),
+        postalCode:($('#fPostal').value||'').trim()||(c?(c.postalCode||''):''),
+        routeName:routeRec?String(routeRec.routeName||routeRec.name):(c?(c.routeName||''):''),
+        businessType:($('#fBusinessType').value||'').trim()||(c?(c.businessType||''):''),businessShort:c?(c.businessShort||''):'',businessSubType:c?(c.businessSubType||''):'',
         village:c?(c.village||''):'',geo:c?(c.geo||null):null,erp:c?(c.erp||{}):{}};
       Data.upsert(KEYS.cust,item);Data.audit(c?'update':'create','customer',item.id,(c?'Updated ':'Created ')+name+(routeId?' · route linked':''));
       UI.toast(c?'Customer updated':'Customer created'+(routeId?' with its route':''),'success');render();return true;
@@ -915,8 +925,9 @@ const App=(()=>{
     const search=($('#salesSearch').value||'').toLowerCase();
     const filtered=arr.filter(x=>`${x.name} ${x.phone} ${x.region}`.toLowerCase().includes(search));
     const per=Config.get('itemsPerPage')||10;const start=(state.pages.salesmen-1)*per;const page=filtered.slice(start,start+per);
+    const cust=Data.list(KEYS.cust);
     UI.table($('#salesTable'),[
-      {key:'name',label:'Name',type:'html',render:x=>entityLink('salesman',x.id,x.name)},{key:'phone',label:'Phone'},{key:'region',label:'Region',type:'badge'},{key:'commissionRate',label:'Commission',type:'html',render:(s)=>`<span class="badge-soft">${s.commissionRate||0}%</span>`},{key:'active',label:'Active',type:'active'}
+      {key:'name',label:'Name',type:'html',render:x=>entityLink('salesman',x.id,x.name)},{key:'phone',label:'Phone'},{key:'region',label:'Region',type:'badge'},{key:'customers',label:'Default Customers',type:'html',render:(s)=>{const mine=cust.filter(c=>c.salesmanId===s.id);return mine.length?`<span class="badge-soft">${mine.length}</span>`:'<span class="muted">—</span>';}},{key:'routes',label:'Routes',type:'html',render:(s)=>{const names=[...new Set(cust.filter(c=>c.salesmanId===s.id).map(c=>c.routeName).filter(Boolean))];return names.length?names.slice(0,3).map(n=>`<span class="badge-soft">${UI.escapeHtml(n)}</span>`).join(' ')+(names.length>3?`<span class="muted">+${names.length-3}</span>`:''):'<span class="muted">—</span>';}},{key:'commissionRate',label:'Commission',type:'html',render:(s)=>`<span class="badge-soft">${s.commissionRate||0}%</span>`},{key:'active',label:'Active',type:'active'}
     ],page,{
       empty:{title:'No salesmen yet',text:'Add your field sales team.',action:Auth.can('manageRoutes')?{label:'+ New Salesman',onClick:()=>openSalesmanForm()}:null},
       rowActions:(s)=>Auth.can('manageRoutes')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editSalesman('${s.id}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deleteSalesman('${s.id}')">Del</button></div>`:''
@@ -1036,7 +1047,19 @@ const App=(()=>{
       let list=Data.list(KEYS.assign).filter(a=>a.deliveryManId!==deliId);
       checked.forEach(sid=>list.push({id:Data.uid(),deliveryManId:deliId,salesmanId:sid}));
       Data.set(KEYS.assign,list);Data.audit('assign','delivery_man',deliId,'Updated salesman assignments');
-      UI.toast('Assignments updated','success');render();return true;
+      // Customers follow their DSR: any of these salesmen's customers that are
+      // still on a waiting route (or unassigned) now belong to this delivery man.
+      const routes=new Set(Data.list(KEYS.deli).filter(x=>x.erpRoute).map(x=>x.id));
+      let claimed=0;
+      const custData=Data.list(KEYS.cust).map(c=>{
+        if(!checked.includes(c.salesmanId))return c;
+        const rid=String(c.deliveryManId||'');
+        if(rid&&!routes.has(rid))return c;               // already has a real delivery man — leave it
+        if(rid===deliId)return c;                          // already his
+        claimed++;return{...c,deliveryManId:deliId};
+      });
+      if(claimed){Data.set(KEYS.cust,custData);Data.audit('assign','customers',deliId,`Linked ${claimed} customer${claimed===1?'':'s'} of the assigned salesmen to ${d.name}`);}
+      UI.toast(claimed?`Assignments updated — ${claimed} customer${claimed===1?'':'s'} now delivered by ${d.name}`:'Assignments updated','success');render();return true;
     },undefined,'Save');
   };
 
@@ -1701,7 +1724,7 @@ const App=(()=>{
   const showErpReport=report=>{
     const chips=`<div class="import-report-totals"><div class="ir-chip success"><b>${report.created||0}</b><span>created</span></div><div class="ir-chip info"><b>${report.updated||0}</b><span>updated</span></div>${report.skipped?`<div class="ir-chip danger"><b>${report.skipped}</b><span>skipped</span></div>`:''}<div class="ir-chip"><b>${report.rows||0}</b><span>rows</span></div></div>`;
     const autos=[];
-    if(report.teamLinked)autos.push(`<div class="erp-auto"><strong>${report.teamLinked} customer${report.teamLinked===1?'':'s'} linked to their delivery team</strong><span>Matched by SalesRep name — each customer got its DSR and that team's delivery man.</span></div>`);
+    if(report.businessTypesAdded?.length)autos.push(`<div class="erp-auto"><strong>Business type${report.businessTypesAdded.length===1?'':'s'} added to your option lists</strong><span>${report.businessTypesAdded.map(UI.escapeHtml).join(' · ')} — reusable in Settings and on customer forms.</span></div>`);
     if(report.routesCreated?.length)autos.push(`<div class="erp-auto"><strong>${report.routesCreated.length} route${report.routesCreated.length===1?'':'s'} auto-created</strong><span>${report.routesCreated.slice(0,8).map(UI.escapeHtml).join(' · ')}${report.routesCreated.length>8?' +'+(report.routesCreated.length-8)+' more':''}</span></div>`);
     if(report.unlinkedRoutes?.length){
       const shown=report.unlinkedRoutes.slice(0,10).map(r=>`${UI.escapeHtml(r.name)}${r.customers?` (${r.customers})`:''}`).join(' · ');

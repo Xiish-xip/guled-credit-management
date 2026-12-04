@@ -136,6 +136,8 @@ const Data = (()=>{
     address:sanitizeText(c.address),city:sanitizeName(c.city),group:sanitizeText(c.group)||'Retail',creditLimit:num(c.creditLimit),
     termsDays:c.termsDays||30,owes:num(c.owes),status:c.status||'active',created:c.created||td,
     code:sanitizeText(c.code).toUpperCase(),tin:sanitizeText(c.tin),contact:sanitizeName(c.contact),village:sanitizeName(c.village),visitDay:sanitizeText(c.visitDay),
+    postalCode:sanitizeText(c.postalCode),routeName:sanitizeText(c.routeName),
+    businessType:sanitizeText(c.businessType),businessShort:sanitizeText(c.businessShort).toUpperCase(),businessSubType:sanitizeText(c.businessSubType),
     geo:(c.geo&&isFinite(+c.geo.lat)&&isFinite(+c.geo.lng))?{lat:+c.geo.lat,lng:+c.geo.lng}:null,
     erp:(c.erp&&typeof c.erp==='object'&&!Array.isArray(c.erp))?c.erp:{}
   });
