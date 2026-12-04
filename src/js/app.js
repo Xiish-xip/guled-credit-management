@@ -234,7 +234,14 @@ const App=(()=>{
       prevCollected=allPay.filter(p=>p.type!=='goods_return'&&String(p.date||p.createdAt||'')>=prevStart&&String(p.date||p.createdAt||'')<rangeStart).reduce((s,p)=>s+(p.amount||0),0);
     }
     const a=Data.aggregate();
-    if(heroSub)heroSub.textContent=isCustomer?'Your private account activity and balances.':`${billedCount} invoice${billedCount===1?'':'s'} · ${collectedCount} payment${collectedCount===1?'':'s'} · ${UI.formatMoney(a.outstanding)} outstanding`;
+    if(heroSub){
+      if(isCustomer)heroSub.textContent='Your private account activity and balances.';
+      else if(current?.role==='salesman')heroSub.textContent=`Your customers: ${billedCount} invoice${billedCount===1?'':'s'} · ${UI.formatMoney(a.outstanding)} owed to you`;
+      else if(current?.role==='deliveryman')heroSub.textContent=`Your route: ${billedCount} order${billedCount===1?'':'s'} · ${UI.formatMoney(collectedTotal)} collected · ${UI.formatMoney(a.outstanding)} outstanding`;
+      else if(current?.role==='supervisor')heroSub.textContent=`Your group: ${billedCount} invoice${billedCount===1?'':'s'} · ${UI.formatMoney(a.outstanding)} outstanding across your routes`;
+      else if(current?.role==='sales_manager')heroSub.textContent=`All DSRs: ${UI.formatMoney(a.outstanding)} outstanding across ${Data.list(KEYS.sales).length} salesmen`;
+      else heroSub.textContent=`${billedCount} invoice${billedCount===1?'':'s'} · ${collectedCount} payment${collectedCount===1?'':'s'} · ${UI.formatMoney(a.outstanding)} outstanding`;
+    }
     const set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v;};
     const setTag=(id)=>set(id,rangeLabel);
     const animateNumber=(el,target,formatter)=>{
@@ -271,8 +278,25 @@ const App=(()=>{
     setTag('kpiRateTag');
     setBar('kpiRateBar',ratePeriod/100);
     const deliActive=Data.list(KEYS.deli).filter(x=>x.active).length;
-    set('kpiDeli',String(deliActive));
-    set('kpiDeliMeta','of '+a.counts.deli+' total · routes running');
+    if(current?.role==='deliveryman'){
+      const pendingMine=Data.list(KEYS.rcv).filter(r=>(r.deliveryStatus||(r.isOpeningBalance?'delivered':'pending'))==='pending').length;
+      set('kpiDeli',String(pendingMine));
+      set('kpiDeliMeta','orders awaiting delivery on your route');
+    }else if(current?.role==='salesman'){
+      const myCust=new Set(Data.list(KEYS.rcv).map(r=>r.customerId).filter(Boolean)).size;
+      set('kpiDeli',String(myCust));
+      set('kpiDeliMeta','customers who buy through you');
+    }else if(current?.role==='supervisor'){
+      set('kpiDeli',String((current.supervisorDeliveryIds||[]).length||deliActive));
+      set('kpiDeliMeta','routes in your group');
+    }else if(current?.role==='sales_manager'){
+      const withDebt=new Set(Data.list(KEYS.rcv).filter(r=>(r.balance||0)>0).map(r=>r.salesmanId).filter(Boolean)).size;
+      set('kpiDeli',String(withDebt));
+      set('kpiDeliMeta','DSRs currently carrying debt');
+    }else{
+      set('kpiDeli',String(deliActive));
+      set('kpiDeliMeta','of '+a.counts.deli+' total · routes running');
+    }
     state.dashAnimated=true;
     const securityAlerts=Data.list(KEYS.audit).filter(item=>item.severity==='alert').length;
     UI.setBadge('#notifyBadge',a.overdue+securityAlerts);
@@ -384,6 +408,40 @@ const App=(()=>{
         teamPanel.hidden=routes.length===0;
       }
     } else if(teamPanel){teamPanel.hidden=true;}
+
+    // DSR performance panel — the sales manager's core view ("all salesman
+    // debts"), also for supervisors (their group) and admins. Data is
+    // role-scoped server-side, so no numbers leak outside an account's reach.
+    const dsrPanel=$('#dsrPanel');
+    if(dsrPanel){
+      const role=current?.role;
+      if(role==='sales_manager'||role==='admin'||role==='super_admin'||role==='supervisor'){
+        const sales=Data.list(KEYS.sales),rcvAll=Data.list(KEYS.rcv),payAll=Data.list(KEYS.pay);
+        const rows=sales.map(sm=>{
+          const mine=rcvAll.filter(r=>r.salesmanId===sm.id);
+          const outstanding=mine.reduce((sum,r)=>sum+(r.balance||0),0);
+          const collected=mine.reduce((sum,r)=>sum+(r.paid||0),0);
+          const overdueN=mine.filter(r=>(r.balance||0)>0&&Data.effectiveStatus(r)==='overdue').length;
+          const ids=new Set(mine.map(r=>r.id));
+          const cashIn=payAll.filter(p=>ids.has(p.receivableId)&&p.type!=='goods_return').reduce((sum,p)=>sum+(p.amount||0),0);
+          return {sm,outstanding,collected,cashIn,overdueN,customers:new Set(mine.map(r=>r.customerId)).size};
+        }).filter(x=>x.outstanding>0||x.collected>0).sort((x,y)=>y.outstanding-x.outstanding).slice(0,12);
+        const title=$('#dsrPanelTitle'),sub=$('#dsrPanelSub'),body=$('#dsrPanelBody');
+        if(title)title.textContent=role==='supervisor'?'Your group\'s DSRs':'DSR performance';
+        if(sub)sub.textContent='What each salesman\'s customers owe · click for the statement';
+        if(body){
+          body.innerHTML=rows.length?rows.map((x,i)=>`<button type="button" class="team-route-row" onclick="App.openEntity('salesman','${x.sm.id}')">
+            <div class="tr-main"><strong>${UI.escapeHtml(x.sm.name)}</strong><span>${x.customers} customer${x.customers===1?'':'s'}${x.overdueN?` · <span class="danger-text">${x.overdueN} overdue</span>`:''}</span></div>
+            <div class="tr-stats">
+              <span class="tr-stat"><b>${UI.formatMoney(x.outstanding)}</b><small>Owed</small></span>
+              <span class="tr-stat"><b>${UI.formatMoney(x.collected)}</b><small>Billed</small></span>
+              <span class="tr-stat"><b>${UI.formatMoney(x.cashIn)}</b><small>Cash</small></span>
+            </div>
+          </button>`).join(''):'<div class="empty small"><h3>No DSR debt on record</h3><p>Nothing outstanding right now.</p></div>';
+        }
+        dsrPanel.hidden=false;
+      } else dsrPanel.hidden=true;
+    }
 
     // KPI drill-down
     const bindCard=(id,fn)=>{const e=$('#'+id);if(e){e.classList.add('clickable');e.onclick=fn;}};
@@ -1076,12 +1134,17 @@ const App=(()=>{
     UI.renderChart('chartAgingBuckets',keys.length?keys:['current'],keys.length?keys.map(k=>buckets[k]):[0],cssVar('--accent','#2563eb'));
     const detail=rcv.filter(x=>(x.balance||0)>0).map(x=>{const c=cust.find(y=>y.id===x.customerId),s=sales.find(y=>y.id===x.salesmanId);return{_id:x.id,invoice:x.invoice,customerId:x.customerId,customer:c?c.name:'—',salesmanId:x.salesmanId,salesman:s?s.name:'—',balance:x.balance,bucket:x.agingBucket||Data.agingBucket(x.dueDate),dueDate:x.dueDate,status:x.status};}).sort((a,b)=>b.balance-a.balance);
     state.agingDetail=detail;
+    const per=Config.get('itemsPerPage')||10;
+    const totalPages=Math.max(1,Math.ceil(detail.length/per));
+    if(state.pages.aging>totalPages)state.pages.aging=totalPages;
+    const pageStart=(state.pages.aging-1)*per;
     UI.table($('#agingTable'),[
       {key:'invoice',label:'Invoice',type:'html',render:r=>entityLink('receivable',r._id,r.invoice)},{key:'customer',label:'Customer',type:'html',render:r=>entityLink('customer',r.customerId,r.customer)},{key:'salesman',label:'Salesman',type:'html',render:r=>entityLink('salesman',r.salesmanId,r.salesman)},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'bucket',label:'Bucket',type:'badge'},{key:'dueDate',label:'Due',type:'date'},{key:'status',label:'Status',type:'status'}
-    ],detail,{
+    ],detail.slice(pageStart,pageStart+per),{
       empty:{title:'No outstanding balances',text:'Nothing is owed in this period.'},
       rowActions:(r)=>`<div class="row-actions">${Auth.can('collectPayment')?`<button class="btn-success btn-sm" onclick="App.collectPayment('${r._id}')">Collect</button>`:''}<button class="btn-outline btn-sm" onclick="App.printReceipt('${r._id}')">Print</button></div>`
     });
+    UI.pagination($('#agingPagination'),detail.length,state.pages.aging,per,p=>{state.pages.aging=p;renderAging();});
   };
 
   // ---------------- Payments ----------------
