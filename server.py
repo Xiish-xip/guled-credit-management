@@ -1447,14 +1447,20 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
             def create_account(username: str, full_name: str, role: str, profile_id: str,
                                supervisor_team: list[str] | None = None) -> dict | None:
                 base = re.sub(r"[^a-z0-9.]", "", username.lower())[:40]
-                if base in users_existing:
-                    return None  # already has an account from a previous import
-                candidate, n = base, 2
-                while candidate in users_existing:
-                    candidate = f"{base}{n}"
-                    n += 1
-                if not candidate:
+                if not base:
                     return None
+                if base in users_existing:
+                    # idempotent re-import: this person already has an account
+                    existing = db.execute("SELECT role, profile_id FROM users WHERE username=? COLLATE NOCASE", (base,)).fetchone()
+                    if existing and existing["role"] == role and str(existing["profile_id"] or "") == str(profile_id or ""):
+                        return None
+                    # the username belongs to a different person — suffix it
+                    candidate, n = base, 2
+                    while candidate in users_existing:
+                        candidate = f"{base}{n}"
+                        n += 1
+                else:
+                    candidate = base
                 first = re.sub(r"[^A-Za-z]", "", full_name.split()[0]) if full_name.split() else "User"
                 password = f"Guled!{first[:12].capitalize()}2026"
                 if len(password) < 12:
