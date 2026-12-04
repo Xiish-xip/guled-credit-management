@@ -18,6 +18,9 @@ const Config = (()=>{
     contentWidth:'wide',
     reduceMotion:false,
     currency:'TZS',
+    dashboardPanels:['team','dsr','trend','deliChart','statusChart','agingChart','topCustomers','recent'],
+    dashboardKpis:['billed','collected','outstanding','overdue','rate','context'],
+    dashboardDefaultRange:'all',
     locale:'en-TZ',
     dateFormat:'MMM d, yyyy',
     itemsPerPage:10,
@@ -42,12 +45,12 @@ const Config = (()=>{
       salesman:['own_dsr:view','receivables:create'],
       customer:['own_customer:view','statements:view']
     }
-  };
+};
   const ACCENTS = ['#2563eb','#0f172a','#16a34a','#dc2626','#9333ea','#ea580c','#0891b2','#db2777'];
   const CURRENCIES = ['USD','EUR','GBP','KES','SOS','TZS','UGX','ETB','ZAR','AED','SAR','INR','NGN','GHS'];
   const DATE_FORMATS = ['MMM d, yyyy','yyyy-MM-dd','dd/MM/yyyy','MM/dd/yyyy','d MMM yyyy','EEE, MMM d, yyyy'];
   // Business settings shared from the server to every signed-in device (display preferences stay personal).
-  const SHARED_KEYS = ['currency','locale','dateFormat','itemsPerPage','termsDays','showDecimals','paymentMethods','customerGroups','vehicleTypes','regions','agingBuckets','shortageReasons'];
+  const SHARED_KEYS = ['currency','locale','dateFormat','itemsPerPage','termsDays','showDecimals','paymentMethods','customerGroups','vehicleTypes','regions','agingBuckets','shortageReasons','dashboardPanels','dashboardKpis','dashboardDefaultRange'];
 
   let store = JSON.parse(JSON.stringify(DEFAULTS));
   let storageOk = false;

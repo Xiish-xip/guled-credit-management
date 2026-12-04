@@ -70,7 +70,12 @@ DEFAULT_APP_CONFIG = {
     "regions": ["Kariakoo", "Kisutu", "Mchikichini", "Sinza", "Mbezi", "Msasani", "Kinondoni", "Ubungo", "Tandale", "Buguruni", "Temeke", "Kigamboni", "Tegeta", "Mbagala", "Mikocheni", "Kurasini"],
     "agingBuckets": [30, 60, 90],
     "shortageReasons": ["Collected but not delivered", "Lost or stolen", "Counting error", "Damaged or missing goods", "Other responsibility failure"],
+    "dashboardPanels": ["team", "dsr", "trend", "deliChart", "statusChart", "agingChart", "topCustomers", "recent"],
+    "dashboardKpis": ["billed", "collected", "outstanding", "overdue", "rate", "context"],
+    "dashboardDefaultRange": "all",
 }
+DASHBOARD_PANEL_IDS = {"team", "dsr", "trend", "deliChart", "statusChart", "agingChart", "topCustomers", "recent"}
+DASHBOARD_KPI_IDS = {"billed", "collected", "outstanding", "overdue", "rate", "context"}
 APP_CONFIG_KEYS = set(DEFAULT_APP_CONFIG)
 OPTION_LIST_KEYS = {"paymentMethods", "customerGroups", "vehicleTypes", "regions", "shortageReasons"}
 MAX_IMPORT_BYTES = 6 * 1024 * 1024
@@ -257,6 +262,19 @@ def sanitize_app_config(incoming, current: dict) -> dict:
             if flag != config["showDecimals"]:
                 changed.append("decimal display")
             config["showDecimals"] = flag
+        elif key in ("dashboardPanels", "dashboardKpis"):
+            allowed = DASHBOARD_PANEL_IDS if key == "dashboardPanels" else DASHBOARD_KPI_IDS
+            if isinstance(value, list) and all(str(x) in allowed for x in value):
+                clean = [str(x) for x in value if str(x) in allowed]
+                if clean != config[key]:
+                    changed.append("dashboard layout")
+                config[key] = clean
+        elif key == "dashboardDefaultRange":
+            text = str(value or "").strip()
+            if text in ("all", "30", "90"):
+                if text != config["dashboardDefaultRange"]:
+                    changed.append("dashboard period")
+                config["dashboardDefaultRange"] = text
         elif key in OPTION_LIST_KEYS:
             if not isinstance(value, list):
                 raise ValueError("Option lists must be lists of text values.")

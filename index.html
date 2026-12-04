@@ -143,7 +143,7 @@
         <div class="kpi-progress"><div class="kpi-progress-fill" id="kpiRateBar"></div></div>
       </div>
       <div class="kpi-card neutral" id="kpiCardDeli">
-        <div class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span><span class="kpi-label">Active Delivery Men</span><span class="kpi-range-tag now">now</span></div>
+        <div class="kpi-top"><span class="kpi-icon"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg></span><span class="kpi-label" id="kpiDeliLabel">Active Delivery Men</span><span class="kpi-range-tag now">now</span></div>
         <div class="kpi-value" id="kpiDeli">—</div>
         <div class="kpi-meta" id="kpiDeliMeta">—</div>
       </div>
@@ -153,30 +153,30 @@
       <div class="panel-body" id="dashTeamBody"></div>
     </div>
 
-    <div class="panel-wrap">
+    <div class="panel-wrap" id="panelTrend">
       <div class="panel full">
         <div class="panel-head"><span class="panel-title">Billed vs Collected</span><span class="panel-sub" id="trendLegend"></span></div>
         <div class="panel-body"><canvas id="chartTrend" height="180"></canvas></div>
       </div>
     </div>
 
-    <div class="panel-wrap">
-      <div class="panel half">
+    <div class="panel-wrap" id="panelDeliWrap">
+      <div class="panel half" id="panelDeli">
         <div class="panel-head"><span class="panel-title">Receivables by Delivery Man</span><span class="panel-sub">Top by volume</span></div>
         <div class="panel-body"><canvas id="chartDeli" height="170"></canvas></div>
       </div>
-      <div class="panel half">
+      <div class="panel half" id="panelStatus">
         <div class="panel-head"><span class="panel-title">Status Distribution</span><span class="panel-sub" id="statusLegend"></span></div>
         <div class="panel-body"><canvas id="chartStatus" height="170"></canvas></div>
       </div>
     </div>
 
-    <div class="panel-wrap">
-      <div class="panel half">
+    <div class="panel-wrap" id="panelAgingWrap">
+      <div class="panel half" id="panelAging">
         <div class="panel-head"><span class="panel-title">Aging Summary</span><span class="panel-sub">Outstanding by age</span></div>
         <div class="panel-body"><canvas id="chartAging" height="170"></canvas></div>
       </div>
-      <div class="panel half">
+      <div class="panel half" id="panelTop">
         <div class="panel-head"><span class="panel-title">Top Outstanding Customers</span><span class="panel-sub">Who owes the most</span></div>
         <div class="panel-body" id="topCustomers"></div>
       </div>
@@ -187,7 +187,7 @@
       <div class="panel-body" id="dsrPanelBody"></div>
     </div>
 
-    <div class="panel full">
+    <div class="panel full" id="panelRecent">
       <div class="panel-head"><span class="panel-title">Recent Receivables</span><button class="btn-outline btn-sm" id="viewAllReceivables">View All</button></div>
       <div class="panel-body table-wrap" id="recentTable"></div>
     </div>
@@ -365,6 +365,13 @@
         <div class="settings-row"><label>Rows per page</label><select id="setPerPage"></select></div>
         <div class="settings-row"><label>Show decimals</label><label class="toggle"><input type="checkbox" id="setDecimals"><span class="track"></span></label></div>
         <div class="settings-row"><span class="desc" id="formatSyncNote">Applies to every signed-in device automatically; staff see them read-only.</span></div>
+      </details>
+      <details class="settings-group" id="dashboardLayoutSettings">
+        <summary class="settings-head">Dashboard Layout <span class="sync-badge"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><polyline points="21 3 21 9 15 9"/></svg>Synced to all devices</span><span class="chev" aria-hidden="true"></span></summary>
+        <div class="settings-row"><label>Default period</label><select id="setDashRange"><option value="all">All time</option><option value="30">Last 30 days</option><option value="90">Last 3 months</option></select></div>
+        <div class="settings-row"><label>KPI cards</label><div id="dashKpiToggles" class="chip-row"></div></div>
+        <div class="settings-row"><label>Panels &amp; charts</label><div id="dashPanelToggles" class="chip-row"></div></div>
+        <div class="settings-row"><button class="btn-outline" id="dashLayoutReset">Restore dashboard defaults</button><span class="desc" id="dashLayoutNote">Toggles apply instantly to every signed-in user.</span></div>
       </details>
       <details class="settings-group" id="businessProfileSettings">
         <summary class="settings-head">Business Profile <span class="sync-badge"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9"/><polyline points="21 3 21 9 15 9"/></svg>Synced to all devices</span><span class="chev" aria-hidden="true"></span></summary>

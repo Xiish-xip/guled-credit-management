@@ -205,8 +205,15 @@ const App=(()=>{
   };
 
   // ---------------- Dashboard ----------------
+  const DASH_PANEL_LABELS={team:'Team routes',dsr:'DSR performance',trend:'Billed vs Collected',deliChart:'Receivables by Delivery Man',statusChart:'Status Distribution',agingChart:'Aging Summary',topCustomers:'Top Outstanding Customers',recent:'Recent Receivables'};
+  const DASH_KPI_LABELS={billed:'Billed',collected:'Collected',outstanding:'Outstanding',overdue:'Overdue',rate:'Collection Rate',context:'Role KPI (customers / routes / deliveries)'};
+
   const renderDashboard=()=>{
     const current=Auth.currentUser(),isCustomer=current?.role==='customer';
+    const dashPanels=Config.get('dashboardPanels')||Object.keys(DASH_PANEL_LABELS);
+    const dashKpis=Config.get('dashboardKpis')||Object.keys(DASH_KPI_LABELS);
+    const dashHas=id=>dashPanels.includes(id),kpiHas=id=>dashKpis.includes(id);
+    if(!state.dashRangeTouched)state.dashRange=Config.get('dashboardDefaultRange')||'all';
     const welcome=$('#customerWelcome');if(welcome){welcome.hidden=!isCustomer;const name=$('#customerWelcomeName');if(name)name.textContent='Welcome, '+(Data.list(KEYS.cust).find(c=>c.id===current?.profileId)?.name||current?.fullName||'Customer');}
     const quickReceivable=$('#quickNewReceivable');if(quickReceivable)quickReceivable.hidden=!Auth.can('createReceivable');
     const quickCustomer=$('#quickNewCustomer');if(quickCustomer)quickCustomer.hidden=!(Auth.can('manageCustomers')||Auth.can('createCustomers'));
@@ -244,6 +251,7 @@ const App=(()=>{
     }
     const set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v;};
     const setTag=(id)=>set(id,rangeLabel);
+    $$('#dashRange .range-chip').forEach(c=>c.classList.toggle('active',c.dataset.range===state.dashRange));
     const animateNumber=(el,target,formatter)=>{
       if(!el)return;
       if(Config.get('reduceMotion')||state.dashAnimated){el.textContent=formatter(target);return;}
@@ -297,6 +305,21 @@ const App=(()=>{
       set('kpiDeli',String(deliActive));
       set('kpiDeliMeta','of '+a.counts.deli+' total · routes running');
     }
+    set('kpiDeliLabel',current?.role==='deliveryman'?'Awaiting Delivery':current?.role==='salesman'?'My Customers':current?.role==='supervisor'?'Group Routes':current?.role==='sales_manager'?'DSRs in Debt':'Active Delivery Men');
+    // layout controls from Settings
+    $('#kpiCardTotal')&&($('#kpiCardTotal').hidden=!kpiHas('billed'));
+    $('#kpiCardCollected')&&($('#kpiCardCollected').hidden=!kpiHas('collected'));
+    $('#kpiCardOutstanding')&&($('#kpiCardOutstanding').hidden=!kpiHas('outstanding'));
+    $('#kpiCardOverdue')&&($('#kpiCardOverdue').hidden=!kpiHas('overdue'));
+    $('#kpiCardRate')&&($('#kpiCardRate').hidden=!kpiHas('rate'));
+    $('#kpiCardDeli')&&($('#kpiCardDeli').hidden=!kpiHas('context'));
+    $('#panelTrend')&&($('#panelTrend').hidden=!dashHas('trend'));
+    $('#panelDeliWrap')&&($('#panelDeliWrap').hidden=!dashHas('deliChart'));
+    $('#panelStatus')&&($('#panelStatus').hidden=!dashHas('statusChart'));
+    $('#panelAgingWrap')&&($('#panelAgingWrap').hidden=!dashHas('agingChart'));
+    $('#panelAging')&&($('#panelAging').hidden=!dashHas('agingChart'));
+    $('#panelTop')&&($('#panelTop').hidden=!dashHas('topCustomers'));
+    $('#panelRecent')&&($('#panelRecent').hidden=!dashHas('recent'));
     state.dashAnimated=true;
     const securityAlerts=Data.list(KEYS.audit).filter(item=>item.severity==='alert').length;
     UI.setBadge('#notifyBadge',a.overdue+securityAlerts);
@@ -383,7 +406,8 @@ const App=(()=>{
 
     // Team performance panel (supervisor + admin roles; data is already role-scoped)
     const teamPanel=$('#dashTeamPanel');
-    if(teamPanel&&current?.role!=='customer'){
+    if(teamPanel&&!dashHas('team')){teamPanel.hidden=true;}
+    else if(teamPanel&&current?.role!=='customer'){
       const routes=Data.list(KEYS.deli);
       const body=$('#dashTeamBody');
       if(body){
@@ -413,7 +437,8 @@ const App=(()=>{
     // debts"), also for supervisors (their group) and admins. Data is
     // role-scoped server-side, so no numbers leak outside an account's reach.
     const dsrPanel=$('#dsrPanel');
-    if(dsrPanel){
+    if(dsrPanel&&!dashHas('dsr')){dsrPanel.hidden=true;}
+    else if(dsrPanel){
       const role=current?.role;
       if(role==='sales_manager'||role==='admin'||role==='super_admin'||role==='supervisor'){
         const sales=Data.list(KEYS.sales),rcvAll=Data.list(KEYS.rcv),payAll=Data.list(KEYS.pay);
@@ -1659,10 +1684,36 @@ const App=(()=>{
 
   const renderSettings=()=>{
     const isAdmin=Auth.can('admin');
+    const currentRole=(Auth.currentUser()||{}).role;
     const canSync=isAdmin;
     const businessSettings=$('#businessProfileSettings');if(businessSettings)businessSettings.hidden=!isAdmin;
     const dataSettings=$('#dataManagementSettings');if(dataSettings)dataSettings.hidden=!isAdmin;
     const presenceSettings=$('#rolePolicySettings');if(presenceSettings)presenceSettings.hidden=!isAdmin;
+    const dashSettings=$('#dashboardLayoutSettings');
+    if(dashSettings){
+      const isSuper=currentRole==='super_admin';
+      dashSettings.hidden=!isSuper;
+      if(isSuper){
+        const rangeSel=$('#setDashRange');
+        if(rangeSel){rangeSel.value=Config.get('dashboardDefaultRange')||'all';rangeSel.onchange=()=>syncSharedConfig({dashboardDefaultRange:rangeSel.value});}
+        const chipRow=(container,labels,selected,onToggle)=>{
+          if(!container)return;
+          container.innerHTML=Object.entries(labels).map(([id,label])=>`<button type="button" class="filter-chip ${selected.includes(id)?'active':''}" data-id="${id}">${UI.escapeHtml(label)}</button>`).join('');
+          $$('.filter-chip',container).forEach(chip=>chip.onclick=()=>{
+            const id=chip.dataset.id;
+            const next=selected.includes(id)?selected.filter(x=>x!==id):[...selected,id];
+            if(!next.length){UI.toast('Keep at least one item on the dashboard.','warn');return;}
+            selected.length=0;selected.push(...next);
+            chip.classList.toggle('active',selected.includes(id));
+            onToggle([...selected]);
+          });
+        };
+        chipRow($('#dashKpiToggles'),DASH_KPI_LABELS,Config.get('dashboardKpis')||Object.keys(DASH_KPI_LABELS),next=>syncSharedConfig({dashboardKpis:next}));
+        chipRow($('#dashPanelToggles'),DASH_PANEL_LABELS,Config.get('dashboardPanels')||Object.keys(DASH_PANEL_LABELS),next=>syncSharedConfig({dashboardPanels:next}));
+        const resetBtn=$('#dashLayoutReset');
+        if(resetBtn)resetBtn.onclick=()=>syncSharedConfig({dashboardPanels:Object.keys(DASH_PANEL_LABELS),dashboardKpis:Object.keys(DASH_KPI_LABELS),dashboardDefaultRange:'all'});
+      }
+    }
     // Appearance
     const langSel=$('#setLanguage');if(langSel){langSel.value=Config.get('uiLanguage')||'en';langSel.onchange=()=>{Config.set('uiLanguage',langSel.value);UI.toast(langSel.value==='sw'?'UI imebadilishwa kuwa Kiswahili':'UI switched to English','success');render();};}
     const st=$('#setTheme');if(st){st.value=Config.get('theme');st.onchange=()=>{Config.set('theme',st.value);applyTheme();};}
@@ -2091,7 +2142,7 @@ const App=(()=>{
     on('#statementExport','onclick',exportStatement);
     on('#statementPrint','onclick',()=>{const view=state.statementView;if(!view||!view.rows.length){UI.toast('There is no statement activity to print.','info');return;}Data.audit('print','statement',state.statementProfileId||'',`Printed ${view.type} statement`);UX.printStatement(view);});
     on('#viewAllReceivables','onclick',()=>go('receivables'));
-    $$('#dashRange .range-chip').forEach(chip=>chip.onclick=()=>{state.dashRange=chip.dataset.range;state.dashAnimated=false;$$('#dashRange .range-chip').forEach(c=>c.classList.toggle('active',c===chip));renderDashboard();});
+    $$('#dashRange .range-chip').forEach(chip=>chip.onclick=()=>{state.dashRange=chip.dataset.range;state.dashRangeTouched=true;state.dashAnimated=false;$$('#dashRange .range-chip').forEach(c=>c.classList.toggle('active',c===chip));renderDashboard();});
     $$('.mobile-nav-item[data-view]').forEach(n=>n.onclick=()=>go(n.dataset.view));
     try{window.applyI18n&&window.applyI18n();}catch(e){}
     setInterval(()=>{if(state.page==='users'&&Auth.can('manageUsers')&&!$('#modal')?.open&&!document.body.classList.contains('auth-locked'))renderUserManagement(true);},30000);
@@ -2134,7 +2185,7 @@ const App=(()=>{
   };
 
   const clearSessionData=()=>{
-    state.page='dashboard';state.bulk=false;state.selected.clear();state.rcvFilterKey=null;state.statementView=null;state.dashRange='all';state.dashAnimated=false;state.managedUsers=[];
+    state.page='dashboard';state.bulk=false;state.selected.clear();state.rcvFilterKey=null;state.statementView=null;state.dashRange=state.dashRangeTouched?state.dashRange:(Config.get('dashboardDefaultRange')||'all');state.dashAnimated=false;state.managedUsers=[];
     duplicateCacheKey='';duplicateCache=[];state.customerFilter='all';state.showAllMatches=false;
     ['dashAlert','dashDataHealth','recentTable','topCustomers','rcvTable','customerQuality','custTable','duplicateReview','salesTable','deliTable','agingTable','payTable','auditTable','auditAlertSummary','statementSummary','statementTable','usersTable','settingsDataHealth','sysDataStats','modalBody'].forEach(id=>{const el=$('#'+id);if(el)el.replaceChildren();});
     ['kpiTotal','kpiTotalMeta','kpiCollected','kpiCollectedMeta','kpiOutstanding','kpiOutstandingMeta','kpiOverdue','kpiOverdueMeta','kpiRate','kpiRateMeta','kpiDeli','kpiDeliMeta','sessionUser','chipCompany','chipTheme'].forEach(id=>{const el=$('#'+id);if(el)el.textContent='';});
