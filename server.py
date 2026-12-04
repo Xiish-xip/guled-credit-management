@@ -1597,11 +1597,12 @@ def records_for_user(db: sqlite3.Connection, user: dict) -> dict:
         deli = [d for d in all_deli if d.get("id") in delivery_ids]
         sales = [s for s in all_sales if s.get("id") in sales_ids]
 
-    customer_ids = {r.get("customerId") for r in rcv if r.get("customerId")}
-    customers = [{k: v for k, v in c.items() if not k.startswith("_")} for c in get_records(db, "cust")
-                 if c.get("id") in customer_ids or c.get("_ownerSalesmanId") in sales_ids
-                 or (role in {"supervisor", "deliveryman"} and str(c.get("deliveryManId") or "") and c.get("deliveryManId") in delivery_ids)
-                 or (role == "salesman" and str(c.get("salesmanId") or "") and c.get("salesmanId") in sales_ids)]
+    # Customer NAMES and master details are shared with every working role so
+    # anyone can reference a customer during data entry; balances and history
+    # stay scoped because those are always computed from the role's own
+    # receivables (rcv) and payments above — never from the customer record.
+    customers = [{k: v for k, v in c.items() if not k.startswith("_")}
+                 for c in get_records(db, "cust")]
     rcv_ids = {r.get("id") for r in rcv}
     payments = [p for p in get_records(db, "pay") if p.get("receivableId") in rcv_ids]
     if role == "supervisor":

@@ -297,14 +297,18 @@
     <div class="toolbar statement-toolbar">
       <div class="toolbar-left"><div><strong id="statementHeading">Account statement</strong><div class="desc" id="statementHint">Orders, payments, returned goods and running balance.</div></div></div>
       <div class="toolbar-right" id="statementControls">
-        <select id="statementType" aria-label="Statement type"><option value="customer">Customer</option><option value="salesman">DSR Salesman</option><option value="deliveryman">Delivery Man</option></select>
+        <select id="statementType" aria-label="Statement type"><option value="customer">Customer</option><option value="salesman">DSR Salesman</option><option value="deliveryman">Delivery Man</option><option value="overview">Route / Region report</option></select>
         <select id="statementProfile" aria-label="Statement profile"></select>
+        <select id="statementRoute" aria-label="Filter by route" hidden></select>
+        <select id="statementRegion" aria-label="Filter by region" hidden></select>
+        <select id="statementStatus" aria-label="Filter by balance" hidden><option value="all">All balances</option><option value="owing">Owing something</option><option value="overdue">Overdue</option><option value="credit">Credit (overpaid)</option><option value="clear">Fully settled</option></select>
         <select id="statementRange" aria-label="Statement date range"><option value="all">All available history</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 3 months</option><option value="custom">Custom dates…</option></select><input type="date" id="statementFrom" aria-label="From date" hidden><input type="date" id="statementTo" aria-label="To date" hidden>
         <button class="btn-outline" id="statementExport">Export CSV</button><button class="btn-primary" id="statementPrint">Print / Save PDF</button>
       </div>
     </div>
     <div class="statement-summary" id="statementSummary"></div>
     <div class="panel-body table-wrap" id="statementTable"></div>
+    <div id="statementPagination" class="pagination"></div>
   </section>
 
   <!-- AUDIT -->

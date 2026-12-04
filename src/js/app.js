@@ -1,7 +1,7 @@
 const App=(()=>{
   const $=UI.$, $$=UI.$$;
   const KEYS=Data.KEYS;
-  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',deliveryFilter:'all',showAllMatches:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false,pendingRcvStatus:null,statementTypeOverride:null};
+  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1,statements:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',deliveryFilter:'all',showAllMatches:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false,pendingRcvStatus:null,statementTypeOverride:null};
 
   const PAGE_META={
     dashboard:['Dashboard','Live overview'],
@@ -1231,13 +1231,14 @@ const App=(()=>{
     const canCustomer=customerOnly||Auth.can('viewCustomerStatements');
     if(typeSelect){
       const prevType=typeSelect.value;
-      typeSelect.innerHTML=[['customer','Customer'],['salesman','DSR Salesman'],['deliveryman','Delivery Man']]
+      typeSelect.innerHTML=[['customer','Customer'],['salesman','DSR Salesman'],['deliveryman','Delivery Man'],['overview','Route / Region report']]
         .filter(([value])=>value!=='customer'||canCustomer)
         .map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
       typeSelect.disabled=customerOnly;
       if(state.statementTypeOverride&&[...typeSelect.options].some(option=>option.value===state.statementTypeOverride)){
         typeSelect.value=state.statementTypeOverride;state.statementTypeOverride=null;
       }
+      else if(!state.statementTypeChosen&&['salesman','deliveryman','supervisor'].includes(current?.role))typeSelect.value='overview';
       else if(prevType&&[...typeSelect.options].some(option=>option.value===prevType))typeSelect.value=prevType;
       else if(customerOnly)typeSelect.value='customer';
       else typeSelect.value=canCustomer?'customer':'salesman';
@@ -1258,6 +1259,94 @@ const App=(()=>{
     const profileId=customerOnly?current.profileId:profileSelect?.value;
     const profile=profileRows.find(item=>item.id===profileId);
     const records=Data.list(KEYS.rcv),payments=Data.list(KEYS.pay),customers=Data.list(KEYS.cust);
+    const routeSelect=$('#statementRoute'),regionSelect=$('#statementRegion'),statusSelect=$('#statementStatus'),printBtn=$('#statementPrint');
+    const isOverview=type==='overview';
+    if(profileSelect)profileSelect.hidden=customerOnly||isOverview;
+    if(routeSelect)routeSelect.hidden=!isOverview;
+    if(regionSelect)regionSelect.hidden=!isOverview;
+    if(statusSelect)statusSelect.hidden=!isOverview;
+    if(printBtn)printBtn.hidden=isOverview;
+    if(isOverview){
+      // ---- Route / Region report: every customer this account may see,
+      // filtered by route, region and balance, with what they owe.
+      // Data is already role-scoped server-side: a DSR sees only their own
+      // customers here, a supervisor their group, an admin everything.
+      const routes=Data.list(KEYS.deli),sales=Data.list(KEYS.sales);
+      if(routeSelect){
+        let prev=routeSelect.value;
+        if(!prev&&current?.role==='deliveryman'&&current.profileId&&routes.some(r=>r.id===current.profileId))prev=current.profileId;
+        routeSelect.innerHTML='<option value="">All routes</option>'+routes.map(r=>`<option value="${r.id}">${UI.escapeHtml(r.name)}</option>`).join('');
+        routeSelect.value=[...routeSelect.options].some(o=>o.value===prev)?prev:'';
+      }
+      if(regionSelect){
+        const regions=[...new Set(customers.flatMap(c=>[c.city,((c.erp||{}).region)]).filter(Boolean))].sort();
+        const prev=regionSelect.value;
+        regionSelect.innerHTML='<option value="">All regions</option>'+regions.map(r=>`<option value="${UI.escapeHtml(r)}">${UI.escapeHtml(r)}</option>`).join('');
+        regionSelect.value=[...regionSelect.options].some(o=>o.value===prev)?prev:'';
+      }
+      const routeFilter=routeSelect?.value||'',regionFilter=regionSelect?.value||'',statusFilter=statusSelect?.value||'all';
+      const rangeStart=fromInput?.value||'',rangeEnd=toInput?.value||'';
+      const days=parseInt(rangeSelect?.value||'all',10)||0;
+      let autoStart='';
+      if(days){const cutoff=new Date(Data.today()+'T00:00:00Z');cutoff.setUTCDate(cutoff.getUTCDate()-days);autoStart=cutoff.toISOString().slice(0,10);}
+      const inPeriod=date=>{const d=String(date||'').slice(0,10);const start=rangeStart||autoStart;return (!start||d>=start)&&(!rangeEnd||d<=rangeEnd);};
+      const routeName=rid=>routes.find(r=>r.id===rid)?.name||'';
+      const dsrName=sid=>sales.find(x=>x.id===sid)?.name||'—';
+      const byCustomer={};
+      records.forEach(r=>{const id=r.customerId;if(!id)return;(byCustomer[id]=byCustomer[id]||{rows:[]}).rows.push(r);});
+      // A route or region filter widens the list to every linked customer on
+      // it (a visit list), even without invoice history yet.
+      const base=routeFilter||regionFilter?customers:customers.filter(c=>byCustomer[c.id]);
+      const overdueAmount=rcv=>(rcv.balance>0&&(rcv.dueDate||'')<Data.today())?(rcv.balance||0):0;
+      const report=[];
+      base.forEach(c=>{
+        const group=byCustomer[c.id]||{rows:[]};
+        if(routeFilter&&String(c.deliveryManId||'')!==routeFilter)return;
+        if(regionFilter&&String(c.city||'')!==regionFilter&&String((c.erp||{}).region||'')!==regionFilter)return;
+        const billed=group.rows.filter(r=>inPeriod(r.created||r.sourceDate)).reduce((sum,r)=>sum+(r.amount||0),0);
+        const rcvIds=new Set(group.rows.map(r=>r.id));
+        const collected=payments.filter(p=>rcvIds.has(p.receivableId)&&inPeriod(p.date||p.createdAt)).reduce((sum,p)=>sum+(p.amount||0),0);
+        const owes=group.rows.reduce((sum,r)=>sum+(r.balance||0),0);
+        const overdue=group.rows.reduce((sum,r)=>sum+overdueAmount(r),0);
+        const lastActivity=[...group.rows.map(r=>r.created||r.sourceDate||''),...payments.filter(p=>rcvIds.has(p.receivableId)).map(p=>p.date||p.createdAt||'')].filter(Boolean).sort().pop()||'';
+        if(statusFilter==='owing'&&owes<=0)return;
+        if(statusFilter==='clear'&&(owes!==0||!group.rows.length))return;
+        if(statusFilter==='credit'&&owes>=0)return;
+        if(statusFilter==='overdue'&&overdue<=0)return;
+        report.push({c,billed,collected,owes,overdue,lastActivity,dsr:dsrName(group.rows[0]?.salesmanId||c.salesmanId),route:c.deliveryManId?routeName(c.deliveryManId):(c.routeName||'—')});
+      });
+      report.sort((a,b)=>b.owes-a.owes||String(a.c.name).localeCompare(String(b.c.name)));
+      const totals=report.reduce((acc,r)=>{acc.owed+=Math.max(0,r.owes);acc.overdue+=r.overdue;acc.billed+=r.billed;acc.collected+=r.collected;return acc;},{owed:0,overdue:0,billed:0,collected:0});
+      const heading=$('#statementHeading'),hint=$('#statementHint');
+      if(heading)heading.textContent='Route / Region report';
+      if(hint)hint.textContent=current?.role==='salesman'?'Your customers, what each owes and recent activity.':current?.role==='deliveryman'?'Your route\'s customers, what each owes and recent activity.':current?.role==='supervisor'?'Your group\'s customers, what each owes and recent activity.':'Every customer, filtered by route and region — balances respect this account\'s access rules.';
+      const summary=$('#statementSummary');
+      if(summary)summary.innerHTML=[
+        {label:'Customers',value:String(report.length)},
+        {label:'Billed in period',value:UI.formatMoney(totals.billed)},
+        {label:'Collected in period',value:UI.formatMoney(totals.collected)},
+        {label:'Owing now',value:UI.formatMoney(totals.owed),accent:true},
+        ...(totals.overdue?[{label:'Overdue',value:UI.formatMoney(totals.overdue),danger:true}]:[])
+      ].map(item=>`<div class="statement-metric${item.accent?' outstanding':''}${item.danger?' metric-danger':''}"><span>${UI.escapeHtml(item.label)}</span><strong>${item.value}</strong></div>`).join('');
+      const per=Config.get('itemsPerPage')||10;const startIdx=(state.pages.statements-1)*per;const page=report.slice(startIdx,startIdx+per);
+      UI.table($('#statementTable'),[
+        {key:'name',label:'Customer',type:'html',render:r=>`${entityLink('customer',r.c.id,r.c.name)}`},
+        {key:'dsr',label:'DSR'},{key:'route',label:'Route',type:'html',render:r=>UI.escapeHtml(r.route)},
+        {key:'city',label:'Region',render:r=>UI.escapeHtml(r.c.city||((r.c.erp||{}).region)||'—')},
+        {key:'billed',label:'Billed',type:'money',align:'right'},{key:'collected',label:'Collected',type:'money',align:'right'},
+        {key:'owes',label:'What they owe',type:'html',render:r=>`<strong class="${r.owes>0?(r.overdue>0?'danger-text':''):(r.owes<0?'muted':'muted')}">${UI.formatMoney(r.owes)}</strong>${r.overdue>0?`<small class="needs-review">${UI.formatMoney(r.overdue)} overdue</small>`:''}`},
+        {key:'lastActivity',label:'Last activity',render:r=>UI.formatDate(r.lastActivity)}
+      ],page.map(r=>({...r,name:r.c.name,city:r.c.city})),{
+        onRowClick:r=>openEntity('customer',r.c.id),
+        empty:{title:'No customers match these filters',text:'Try All routes and All regions, or clear the balance filter.'}
+      });
+      UI.pagination($('#statementPagination'),report.length,state.pages.statements,per,p=>{state.pages.statements=p;renderStatements();});
+      state.statementExportRows=report.map(r=>({name:r.c.name,dsr:r.dsr,route:r.route,region:r.c.city||((r.c.erp||{}).region)||'',billed:r.billed,collected:r.collected,owes:r.owes,overdue:r.overdue,lastActivity:r.lastActivity}));
+      state.statementView=null;
+      try{UI.enhanceAllSelects();}catch(e){}
+      return;
+    }
+    state.statementExportRows=null;
     const scoped=type==='customer'?records.filter(r=>r.customerId===profileId):type==='salesman'?records.filter(r=>r.salesmanId===profileId):records.filter(r=>r.deliveryManId===profileId);
     const scopedIds=new Set(scoped.map(r=>r.id));
     const customerName=id=>customers.find(c=>c.id===id)?.name||'Customer';
@@ -1338,6 +1427,15 @@ const App=(()=>{
   };
 
   const exportStatement=()=>{
+    if(state.statementExportRows){
+      const rows=state.statementExportRows;if(!rows.length){UI.toast('No customers match the current filters.','info');return;}
+      const cols=['name','dsr','route','region','billed','collected','owes','overdue','lastActivity'];
+      const headers=['Customer','DSR','Route','Region','Billed','Collected','Owes','Overdue','Last activity'];
+      const csv=[headers.join(','),...rows.map(row=>cols.map(key=>{const value=String(row[key]??'').replace(/"/g,'""');return /[",\n]/.test(value)?`"${value}"`:value;}).join(','))].join('\n');
+      Data.audit('export','statement','route_report',`Exported a Route / Region report with ${rows.length} customers`);
+      download('guled_route_report_'+Data.today()+'.csv',csv,'text/csv');
+      return;
+    }
     const view=state.statementView;
     const type=view?.type||$('#statementType').value,profile=Data.list(type==='customer'?KEYS.cust:type==='salesman'?KEYS.sales:KEYS.deli).find(x=>x.id===state.statementProfileId);
     const rows=state.statementRows||[];if(!rows.length){UI.toast('There is no statement activity to export.','info');return;}
@@ -1875,9 +1973,12 @@ const App=(()=>{
     on('#payExport','onclick',()=>download('payments_'+Data.today()+'.csv',Data.exportCSV(KEYS.pay),'text/csv'));
     on('#auditSearch','oninput',UX.debounce(renderAudit,250));
     on('#auditExport','onclick',()=>download('audit_'+Data.today()+'.csv',Data.exportCSV(KEYS.audit),'text/csv'));
-    on('#statementType','onchange',()=>{state.statementProfileId='';renderStatements();});
     on('#statementProfile','onchange',()=>{state.statementProfileId=$('#statementProfile').value;renderStatements();});
     on('#statementRange','onchange',renderStatements);
+    on('#statementRoute','onchange',()=>{state.pages.statements=1;renderStatements();});
+    on('#statementRegion','onchange',()=>{state.pages.statements=1;renderStatements();});
+    on('#statementStatus','onchange',()=>{state.pages.statements=1;renderStatements();});
+    on('#statementType','onchange',()=>{state.statementProfileId='';state.statementTypeChosen=true;state.pages.statements=1;renderStatements();});
     on('#statementFrom','onchange',renderStatements);
     on('#statementTo','onchange',renderStatements);
     on('#statementExport','onclick',exportStatement);
