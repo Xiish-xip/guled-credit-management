@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import csv
+import gzip
 import hashlib
 import hmac
 import http.cookies
@@ -2946,14 +2947,6 @@ def _download_json(url: str, token: str | None) -> dict:
         return json.loads(response.read().decode("utf-8"))
 
 
-def _decode_backup_response(payload) -> dict | None:
-    """GitHub Contents API wrapper -> actual backup dict."""
-    if isinstance(payload, dict) and payload.get("encoding") == "base64" and payload.get("content"):
-        import base64 as _b64
-        return json.loads(_b64.b64decode("".join(payload["content"].split())).decode("utf-8"))
-    return payload if isinstance(payload, dict) else None
-
-
 def backup_is_usable(payload) -> bool:
     """True when a backup actually carries the business: real accounts and/or records.
 
@@ -2979,6 +2972,63 @@ def _backup_commit_refs(repo: str, path: str, token: str | None, limit: int = 10
     return [str(c.get("sha") or "") for c in commits if isinstance(c, dict) and c.get("sha")]
 
 
+def _github_raw_get(url: str, token: str | None, timeout: int = 120) -> bytes:
+    """Download the raw bytes of a repo file (works up to 100 MB via the
+    contents API raw media type)."""
+    request = urllib.request.Request(url)
+    if token:
+        request.add_header("Authorization", f"Bearer {token}")
+    request.add_header("Accept", "application/vnd.github.raw")
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return response.read()
+
+
+def _decode_backup_bytes(data: bytes):
+    """Backup files are gzipped since the large-ledger fix; older commits
+    hold plain JSON — both stay readable."""
+    try:
+        if data[:2] == b"\x1f\x8b":
+            data = gzip.decompress(data)
+        return json.loads(data.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError, OSError):
+        return None
+
+
+def _fetch_backup(url: str, token: str | None):
+    """Fetch and decode the backup at url. Small files come back through the
+    ordinary contents JSON; anything over 1 MB is only served raw, so fall
+    back to the raw media type."""
+    try:
+        payload = _download_json(url, token)
+        if isinstance(payload, dict) and payload.get("encoding") == "base64" and payload.get("content"):
+            return _decode_backup_bytes(base64.b64decode("".join(payload["content"].split())))
+    except urllib.error.HTTPError:
+        pass
+    return _decode_backup_bytes(_github_raw_get(url, token))
+
+
+def _backup_file_sha(api_url: str, repo: str, path: str, token: str | None) -> str | None:
+    """The contents GET refuses files over 1 MB, so the sha needed to update
+    the file is looked up through the latest commit's file list instead."""
+    try:
+        payload = _download_json(api_url, token)
+        if isinstance(payload, dict) and payload.get("sha"):
+            return str(payload["sha"])
+    except urllib.error.HTTPError:
+        pass
+    try:
+        commits = _download_json(
+            f"https://api.github.com/repos/{repo}/commits?path={urllib.parse.quote(path)}&per_page=1", token)
+        if isinstance(commits, list) and commits:
+            detail = _download_json(f"https://api.github.com/repos/{repo}/commits/{commits[0].get('sha')}", token)
+            for entry in detail.get("files") or []:
+                if entry.get("filename") == path and entry.get("sha"):
+                    return str(entry["sha"])
+    except Exception:
+        pass
+    return None
+
+
 def start_boot_restore() -> None:
     """On ephemeral hosts: if the database is empty, restore the latest GitHub backup.
 
@@ -2994,7 +3044,7 @@ def start_boot_restore() -> None:
         if has_records:
             print("Boot restore skipped: business records already present.", file=sys.stderr)
             return
-        latest = _decode_backup_response(_download_json(url, token))
+        latest = _fetch_backup(url, token)
         if backup_is_usable(latest):
             with db_connection() as db:
                 count = restore_business_payload(db, latest)
@@ -3011,7 +3061,7 @@ def start_boot_restore() -> None:
             sep = "&" if "?" in url else "?"
             for ref in _backup_commit_refs(repo, path, token):
                 try:
-                    candidate = _decode_backup_response(_download_json(f"{url}{sep}ref={ref}", token))
+                    candidate = _fetch_backup(f"{url}{sep}ref={ref}", token)
                 except Exception:
                     continue
                 if backup_is_usable(candidate):
@@ -3103,18 +3153,17 @@ def github_backup_loop() -> None:
                       file=sys.stderr)
                 last_synced = _write_counter["n"]
                 continue
-            content = base64.b64encode(json_dump(payload).encode("utf-8")).decode("ascii")
-            sha = None
-            try:
-                sha = _download_json(api_url, token).get("sha")
-            except urllib.error.HTTPError as exc:
-                if exc.code != 404:
-                    raise
+            # gzip keeps large ledgers well inside GitHub's API limits:
+            # a 15 MB dataset compresses to ~1-2 MB, so the contents API
+            # never rejects the read or the write.
+            raw = json_dump(payload).encode("utf-8")
+            content = base64.b64encode(gzip.compress(raw, compresslevel=6)).decode("ascii")
+            sha = _backup_file_sha(api_url, repo, path, token)
             body = {"message": "Automated Guled ledger backup", "content": content}
             if sha:
                 body["sha"] = sha
             request = urllib.request.Request(api_url, data=json_dump(body).encode("utf-8"), headers=headers, method="PUT")
-            with urllib.request.urlopen(request, timeout=30) as response:
+            with urllib.request.urlopen(request, timeout=60) as response:
                 response.read()
             last_synced = _write_counter["n"]
             _record_backup_health(last_ok=now_iso())
