@@ -165,6 +165,8 @@ const SW = {
     'Wameunganishwa kwa jina la SalesRep — kila mteja amepata DSR wake na msafirishaji wa timu hiyo.',
   'from your ERP import still': 'kutoka ERP yako bado',
   'driver': 'dereva',
+  'Search routes…': 'Tafuta njia…', 'No routes match': 'Hakuna njia zinazolingana', 'Try another search.': 'Jaribu utafutaji mwingine.',
+  'Open shortage': 'Upungufu wazi', 'routes': 'njia', 'sorted by outstanding': 'zimepangwa kwa baki',
   'Dashboard Layout': 'Mpangilio wa Dashibodi', 'Default period': 'Kipindi chaguo-msingi',
   'KPI cards': 'Kadi za KPI', 'Panels & charts': 'Vibao na michoro',
   'Restore dashboard defaults': 'Rejesha mpangilio wa awali', 'Team routes': 'Njia za timu',

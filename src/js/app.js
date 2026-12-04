@@ -1,7 +1,7 @@
 const App=(()=>{
   const $=UI.$, $$=UI.$$;
   const KEYS=Data.KEYS;
-  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1,statements:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',deliveryFilter:'all',showAllMatches:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false,pendingRcvStatus:null,statementTypeOverride:null};
+  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1,statements:1,teamPanel:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',deliveryFilter:'all',showAllMatches:false,teamPanelOpen:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false,pendingRcvStatus:null,statementTypeOverride:null};
 
   const PAGE_META={
     dashboard:['Dashboard','Live overview'],
@@ -404,32 +404,67 @@ const App=(()=>{
       rowActions:(r)=>`<div class="row-actions">${Auth.can('collectPayment')?`<button class="btn-success btn-sm" onclick="App.collectPayment('${r.id}')">Collect</button>`:''}${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${r.id}')">Edit</button>`:''}</div>`
     });
 
-    // Team performance panel (supervisor + admin roles; data is already role-scoped)
+    // Team routes panel — collapsed by default with a one-line summary;
+    // expands into a searchable, paginated table so hundreds of routes
+    // never spam the dashboard (supervisor + admin roles; data role-scoped).
     const teamPanel=$('#dashTeamPanel');
     if(teamPanel&&!dashHas('team')){teamPanel.hidden=true;}
     else if(teamPanel&&current?.role!=='customer'){
       const routes=Data.list(KEYS.deli);
-      const body=$('#dashTeamBody');
-      if(body){
-        const rcvAll=Data.list(KEYS.rcv),shorts=Data.list(KEYS.short)||[];
-        const rows=routes.map(d=>{
-          const routeRcv=rcvAll.filter(r=>r.deliveryManId===d.id);
-          const outstanding=routeRcv.reduce((a,r)=>a+(r.balance||0),0);
-          const collected=routeRcv.reduce((a,r)=>a+(r.paid||0),0);
-          const overdueN=routeRcv.filter(r=>(r.balance||0)>0&&Data.effectiveStatus(r)==='overdue').length;
-          const openShorts=shorts.filter(x=>x.workerProfileId===d.id&&(x.status||'open')==='open');
-          return `<button type="button" class="team-route-row" onclick="App.openEntity('deliveryman','${d.id}')">
-            <div class="tr-main"><strong>${UI.escapeHtml(d.name)}</strong><span>${UI.escapeHtml(d.zone||'Route')}</span></div>
-            <div class="tr-stats">
-              <span class="tr-stat"><b>${UI.formatMoney(outstanding)}</b><small>Outstanding</small></span>
-              <span class="tr-stat"><b>${UI.formatMoney(collected)}</b><small>Collected</small></span>
-              <span class="tr-stat${overdueN?' danger-text':''}"><b>${overdueN}</b><small>Overdue</small></span>
-              <span class="tr-stat${openShorts.length?' danger-text':''}"><b>${openShorts.length?UI.formatMoney(openShorts.reduce((a,x)=>a+(x.amount||0),0)):'—'}</b><small>Short</small></span>
-            </div>
-          </button>`;
-        }).join('');
-        body.innerHTML=rows||'<div class="empty small"><h3>No routes assigned</h3></div>';
-        teamPanel.hidden=routes.length===0;
+      const rcvAll=Data.list(KEYS.rcv),shorts=Data.list(KEYS.short)||[];
+      const teamRows=routes.map(d=>{
+        const routeRcv=rcvAll.filter(r=>r.deliveryManId===d.id);
+        const outstanding=routeRcv.reduce((a,r)=>a+(r.balance||0),0);
+        const collected=routeRcv.reduce((a,r)=>a+(r.paid||0),0);
+        const overdueN=routeRcv.filter(r=>(r.balance||0)>0&&Data.effectiveStatus(r)==='overdue').length;
+        const openShorts=shorts.filter(x=>x.workerProfileId===d.id&&(x.status||'open')==='open');
+        return {id:d.id,name:d.name,zone:d.zone||'Route',outstanding,collected,overdueN,
+                short:openShorts.length?openShorts.reduce((a,x)=>a+(x.amount||0),0):0};
+      }).sort((a,b)=>(b.outstanding+b.short)-(a.outstanding+a.short));
+      teamPanel.hidden=teamRows.length===0;
+      const summaryEl=$('#dashTeamSummary');
+      if(summaryEl){
+        const totalOut=teamRows.reduce((a,x)=>a+x.outstanding,0);
+        const totalOverdue=teamRows.reduce((a,x)=>a+x.overdueN,0);
+        summaryEl.innerHTML=`${teamRows.length} route${teamRows.length===1?'':'s'} · ${UI.formatMoney(totalOut)} outstanding${totalOverdue?` · <span class="danger-text">${totalOverdue} overdue</span>`:''} · <span class="muted">tap to ${state.teamPanelOpen?'collapse':'expand'}</span>`;
+      }
+      const toggle=$('#dashTeamToggle');
+      if(toggle){
+        toggle.onclick=()=>{
+          state.teamPanelOpen=!state.teamPanelOpen;
+          renderDashboard();
+        };
+        toggle.setAttribute('aria-expanded',String(!!state.teamPanelOpen));
+      }
+      const wrap=$('#dashTeamBodyWrap');
+      if(wrap){
+        wrap.hidden=!state.teamPanelOpen;
+        if(state.teamPanelOpen){
+          const search=($('#dashTeamSearch').value||'').toLowerCase();
+          const filtered=teamRows.filter(x=>`${x.name} ${x.zone}`.toLowerCase().includes(search));
+          const per=Config.get('itemsPerPage')||10;
+          const totalPages=Math.max(1,Math.ceil(filtered.length/per));
+          if(state.pages.teamPanel>totalPages)state.pages.teamPanel=totalPages;
+          const startIdx=(state.pages.teamPanel-1)*per;
+          UI.table($('#dashTeamBody'),[
+            {key:'name',label:'Route',type:'html',render:x=>`<div class="tr-main"><strong>${UI.escapeHtml(x.name)}</strong><span>${UI.escapeHtml(x.zone)}</span></div>`},
+            {key:'outstanding',label:'Outstanding',type:'money',align:'right'},
+            {key:'collected',label:'Collected',type:'money',align:'right'},
+            {key:'overdueN',label:'Overdue',type:'html',align:'right',render:x=>`<span class="${x.overdueN?'danger-text':''}">${x.overdueN||'—'}</span>`},
+            {key:'short',label:'Open shortage',type:'html',align:'right',render:x=>x.short?`<span class="danger-text">${UI.formatMoney(x.short)}</span>`:'<span class="muted">—</span>'}
+          ],filtered.slice(startIdx,startIdx+per),{
+            onRowClick:x=>openEntity('deliveryman',x.id),
+            empty:{title:'No routes match',text:'Try another search.'}
+          });
+          UI.pagination($('#dashTeamPagination'),filtered.length,state.pages.teamPanel,per,p=>{state.pages.teamPanel=p;renderDashboard();});
+          const countEl=$('#dashTeamCount');
+          if(countEl)countEl.textContent=`${filtered.length} of ${teamRows.length} routes · sorted by outstanding`;
+          const searchEl=$('#dashTeamSearch');
+          if(searchEl&&!searchEl.dataset.bound){
+            searchEl.dataset.bound='1';
+            searchEl.oninput=UX.debounce(()=>{state.pages.teamPanel=1;renderDashboard();},250);
+          }
+        }
       }
     } else if(teamPanel){teamPanel.hidden=true;}
 

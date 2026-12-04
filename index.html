@@ -148,9 +148,17 @@
         <div class="kpi-meta" id="kpiDeliMeta">—</div>
       </div>
     </div>
-    <div class="panel full" id="dashTeamPanel" hidden>
-      <div class="panel-head"><span class="panel-title">Team routes</span><span class="panel-sub">Click a route to open its statement</span></div>
-      <div class="panel-body" id="dashTeamBody"></div>
+    <div class="panel full collapsible-panel" id="dashTeamPanel" hidden>
+      <button class="panel-head collapse-head" id="dashTeamToggle" type="button" aria-expanded="false">
+        <span class="panel-title">Team routes</span>
+        <span class="panel-sub" id="dashTeamSummary">—</span>
+        <svg class="chev-down" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
+      <div class="panel-collapse-body" id="dashTeamBodyWrap" hidden>
+        <div class="team-toolbar"><div class="search-box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="dashTeamSearch" placeholder="Search routes…"></div><span class="desc" id="dashTeamCount"></span></div>
+        <div class="panel-body table-wrap" id="dashTeamBody"></div>
+        <div id="dashTeamPagination" class="pagination"></div>
+      </div>
     </div>
 
     <div class="panel-wrap" id="panelTrend">
