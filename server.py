@@ -1357,6 +1357,11 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
                 else:
                     existing_block_balance[(key[0], key[1])] = existing_block_balance.get((key[0], key[1]), 0.0) + float(r.get("balance") or 0)
             updated_reconciliations = {}
+            existing_block_dsr = {}
+            for r in get_records(db, "rcv"):
+                ref = r.get("debtSheet") or {}
+                if ref.get("dsr") and ref.get("sheet") and r.get("salesmanId"):
+                    existing_block_dsr.setdefault((str(ref.get("sheet")), str(ref.get("dsr"))), str(r["salesmanId"]))
 
             def resolve_delivery(sheet_name: str, dsr_names: list[str]) -> tuple[str, bool, str]:
                 """Returns (deliveryId, created, note). Matches exact, then fuzzy,
@@ -1567,7 +1572,15 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
                 delivery_id, created, note = resolve_delivery(delivery_name, sheet_dsr_names)
                 sheet_report["deliveryNote"] = note
                 for block_index, block in enumerate(sheet_report["blocks"]):
-                    dsr_id, dsr_created = resolve_dsr(block["dsr"], delivery_id)
+                    # A re-import must resolve to the same DSR as the first run:
+                    # reuse the salesman already recorded on this block's rows.
+                    block_lookup = (sheet_report["sheet"], block["dsr"] or "UNNAMED DSR")
+                    prior_dsr = existing_block_dsr.get(block_lookup)
+                    if prior_dsr:
+                        dsr_id, dsr_created = prior_dsr, False
+                    else:
+                        dsr_id, dsr_created = resolve_dsr(block["dsr"], delivery_id)
+                        existing_block_dsr[block_lookup] = dsr_id
                     pair = (dsr_id, delivery_id)
                     if pair not in {(str(a.get("salesmanId")), str(a.get("deliveryManId"))) for a in assign_records}:
                         assign_records.append({"salesmanId": dsr_id, "deliveryManId": delivery_id})
