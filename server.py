@@ -40,11 +40,12 @@ COOKIE_NAME = "gcm_session"
 COLLECTIONS = {"rcv", "cust", "sales", "deli", "assign", "pay", "audit", "short"}
 SHORTAGE_CATEGORIES = {"not_delivered", "lost", "counting", "damaged_goods", "other"}
 SHORTAGE_STATUSES = {"open", "recovered", "written_off"}
-ROLES = {"super_admin", "admin", "supervisor", "deliveryman", "salesman", "customer"}
+ROLES = {"super_admin", "admin", "sales_manager", "supervisor", "deliveryman", "salesman", "customer"}
 PAGE_KEYS = {"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements", "audit", "users", "settings"}
 DEFAULT_ROLE_POLICIES = {
     "super_admin": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted(PAGE_KEYS)},
     "admin": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted(PAGE_KEYS)},
+    "sales_manager": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements"})},
     "supervisor": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements", "settings"})},
     "deliveryman": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": False, "pages": sorted({"dashboard", "receivables", "customers", "deliverymen", "payments", "statements", "settings"})},
     "salesman": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": False, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "statements", "settings"})},
@@ -1221,6 +1222,465 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
     return report
 
 
+def _debt_num(cell: str):
+    """'4,058,880.00' -> 4058880.0; '(112,979.00)' -> -112979.0; '-' -> None."""
+    text = str(cell or "").strip()
+    if not text or text == "-":
+        return None
+    negative = text.startswith("(") and text.endswith(")")
+    clean = re.sub(r"[^0-9.]", "", text.strip("()"))
+    if not clean:
+        return None
+    try:
+        value = float(clean)
+    except ValueError:
+        return None
+    return -value if negative else value
+
+
+def _debt_date(cell: str) -> str:
+    """'25/12/2026' (day/month/year) -> '2026-12-25'."""
+    m = re.fullmatch(r"(\d{1,2})/(\d{1,2})/(\d{4})", str(cell or "").strip())
+    if not m:
+        return ""
+    return f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+
+
+def _debt_similarity(a: str, b: str) -> float:
+    """Simple normalized edit-distance ratio for staff-name matching."""
+    a, b = a.lower().replace(" ", ""), b.lower().replace(" ", "")
+    if not a or not b:
+        return 0.0
+    if a == b:
+        return 1.0
+    shorter, longer = (a, b) if len(a) <= len(b) else (b, a)
+    if longer.startswith(shorter) or longer.endswith(shorter):
+        return 0.9
+    previous = list(range(len(longer) + 1))
+    for i, ca in enumerate(a, start=1):
+        current = [i]
+        for j, cb in enumerate(b, start=1):
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
+        previous = current
+    distance = previous[-1]
+    return 1.0 - distance / max(len(a), len(b))
+
+
+def _debt_fetch(url: str, timeout: int = 40) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; GuledCreditManagement)"})
+    with urllib.request.urlopen(request, timeout=timeout) as response:
+        return response.read().decode("utf-8", errors="replace")
+
+
+def _debt_sheet_rows(page_html: str) -> list[list[str]]:
+    import html as html_mod
+    rows = re.findall(r"<tr[^>]*>(.*?)</tr>", page_html, re.S)
+    parsed = []
+    for row in rows:
+        cells = [html_mod.unescape(re.sub(r"<[^>]+>", "", m.group(1))).strip()
+                 for m in re.finditer(r"<t[dh][^>]*>(.*?)</t[dh]", row, re.S)]
+        if cells:
+            parsed.append(cells)
+    return parsed
+
+
+def _debt_workbook_sheets(base_url: str) -> list[tuple[str, str]]:
+    """(gid, name) for every tab of a published Google Sheet htmlview."""
+    page = _debt_fetch(base_url.split("#")[0])
+    found = []
+    for match in re.finditer(r"items\.push\(\{.*?name: \"(.*?)\".*?gid: \"(\d+)\"", page):
+        name = match.group(1).replace("\\x26", "&").replace("\\x27", "'").replace("\\x22", '"')
+        found.append((match.group(2), name))
+    if not found:
+        # fall back to gid= links on the page
+        for gid in dict.fromkeys(re.findall(r"gid=(\d+)", page)):
+            found.append((gid, ""))
+    return found
+
+
+def import_debt_workbook(user: dict, sheet_url: str) -> dict:
+    """Initial debtor import from the CREDITS Google workbook.
+
+    Follows the sheet as-is: every block row becomes a customer (matched by
+    name when possible, otherwise created and FLAGGED for later correction)
+    holding an opening balance under its DSR and delivery man. Each DSR's
+    imported balance is reconciled to the sheet's JUMLA so the app shows the
+    same debts per salesman as the workbook. Accounts are created for every
+    delivery man and DSR, plus the supervisor and sales-manager accounts.
+    """
+    if user["role"] not in {"super_admin", "admin"}:
+        raise PermissionError("Only an administrator can import the debt workbook.")
+    match = re.search(r"/d/([a-zA-Z0-9_-]{15,})", sheet_url)
+    if not match:
+        raise ValueError("Paste the full Google Sheet link (docs.google.com/spreadsheets/d/...).")
+    doc_id = match.group(1)
+    base_view = f"https://docs.google.com/spreadsheets/d/{doc_id}/htmlview"
+    sheets = _debt_workbook_sheets(base_view)
+    if not sheets:
+        raise ValueError("No sheets were found at that link. Make sure it is shared so anyone with the link can view.")
+    report = {"url": sheet_url[:160], "sheets": [], "warnings": [],
+              "customersCreated": 0, "customersMatched": 0, "receivables": 0,
+              "reconciliations": [], "accounts": [],
+              "dsrsCreated": [], "deliveryCreated": [], "deliveryRenamed": []}
+    SUPERVISOR_TEAMS = {
+        "MUZAMIL": ["ABDUL", "ABUBAKAR", "ALIFU", "CHANONGO", "DANI MALYA"],
+        "JOSEPH": ["DANI MWANGA", "ELISHA", "EZRA", "FRANK", "FARNK", "HASSAN TANDA"],
+        "DEO": ["IDDY KIEGEZO", "NASSORO", "NUHU", "RAMA & ALAN", "RAMA & ALAN"],
+    }
+    with db_connection() as db:
+        if not (page_allowed(db, user, "receivables") and page_allowed(db, user, "customers")):
+            raise PermissionError("Your role needs Receivables and Customers access to import the debt workbook.")
+        db.execute("BEGIN IMMEDIATE")
+        try:
+            today = now_iso()[:10]
+            cust_by_name = {}
+            for c in get_records(db, "cust"):
+                key = re.sub(r"\s+", " ", str(c.get("name") or "").strip().lower())
+                cust_by_name.setdefault(key, c)
+            deli_records = get_records(db, "deli")
+            sales_records = get_records(db, "sales")
+            assign_records = get_records(db, "assign")
+            users_existing = {str(r[0]).lower() for r in db.execute("SELECT username FROM users")}
+            batch_cust, batch_rcv, batch_sales, batch_deli, batch_assign = [], [], [], [], []
+            existing_debt_keys = set()
+            existing_block_balance = {}
+            for r in get_records(db, "rcv"):
+                ref = r.get("debtSheet") or {}
+                if not ref:
+                    continue
+                key = (str(ref.get("sheet") or ""), str(ref.get("dsr") or ""), str(ref.get("sn") or ""))
+                if key[2] and key[2] != "None":
+                    existing_debt_keys.add(key)
+                if ref.get("reconciliation"):
+                    existing_block_balance[(key[0], key[1])] = existing_block_balance.get((key[0], key[1]), 0.0) + float(r.get("balance") or 0)
+                    existing_debt_keys.add(("__recon__", key[0], key[1]))
+                else:
+                    existing_block_balance[(key[0], key[1])] = existing_block_balance.get((key[0], key[1]), 0.0) + float(r.get("balance") or 0)
+            updated_reconciliations = {}
+
+            def resolve_delivery(sheet_name: str, dsr_names: list[str]) -> tuple[str, bool, str]:
+                """Returns (deliveryId, created, note). Matches exact, then fuzzy,
+                then via the DSRs' existing assignments; renames on fuzzy match."""
+                target = re.sub(r"\s+", " ", sheet_name.strip())
+                key = target.lower()
+                for d in deli_records:
+                    if str(d.get("name") or "").strip().lower() == key:
+                        return str(d["id"]), False, ""
+                best, best_score = None, 0.0
+                for d in deli_records:
+                    score = _debt_similarity(target, str(d.get("name") or ""))
+                    if score > best_score:
+                        best, best_score = d, score
+                if best is not None and best_score >= 0.75:
+                    old = best.get("name")
+                    best["name"] = target
+                    batch_deli.append(best)
+                    report["deliveryRenamed"].append(f"{old} -> {target}")
+                    return str(best["id"]), False, f"matched {old} (renamed)"
+                # via DSR assignments: if the sheet's DSRs map to one existing man
+                matched_sales = set()
+                for n in dsr_names:
+                    for srec in sales_records:
+                        if _debt_similarity(n, str(srec.get("name") or "")) >= 0.75:
+                            matched_sales.add(str(srec["id"]))
+                            break
+                if matched_sales:
+                    targets = {str(a.get("deliveryManId")) for a in assign_records
+                               if str(a.get("salesmanId")) in matched_sales and a.get("deliveryManId")}
+                    if len(targets) == 1:
+                        tid = targets.pop()
+                        for d in deli_records:
+                            if str(d["id"]) == tid:
+                                old = d.get("name")
+                                if str(d.get("name") or "").strip().lower() != key:
+                                    d["name"] = target
+                                    batch_deli.append(d)
+                                    report["deliveryRenamed"].append(f"{old} -> {target}")
+                                return tid, False, f"matched via DSRs ({old})"
+                fresh_id = new_id("d")
+                rec = {"id": fresh_id, "name": target, "phone": "", "zone": "", "vehicleType": "Van",
+                       "region": "", "active": True, "commissionRate": 0, "created": today,
+                       "debtImport": True}
+                deli_records.append(rec)
+                batch_deli.append(rec)
+                report["deliveryCreated"].append(target)
+                return fresh_id, True, "created"
+
+            def resolve_dsr(sheet_name: str, delivery_id: str) -> tuple[str, bool]:
+                target = re.sub(r"\s+", " ", sheet_name.strip())
+                key = target.lower()
+                for srec in sales_records:
+                    if str(srec.get("name") or "").strip().lower() == key:
+                        return str(srec["id"]), False
+                team_ids = {str(a.get("salesmanId")) for a in assign_records
+                            if str(a.get("deliveryManId")) == delivery_id}
+                best, best_score = None, 0.0
+                for srec in sales_records:
+                    score = _debt_similarity(target, str(srec.get("name") or ""))
+                    gate = 0.45 if str(srec["id"]) in team_ids else 0.8
+                    if score >= gate and score > best_score:
+                        best, best_score = srec, score
+                if best is not None:
+                    return str(best["id"]), False
+                sid = new_id("s")
+                rec = {"id": sid, "name": target or "UNNAMED DSR", "phone": "", "region": "",
+                       "zone": "", "active": True, "vehicleType": "", "commissionRate": 0,
+                       "created": today, "debtImport": True}
+                sales_records.append(rec)
+                batch_sales.append(rec)
+                report["dsrsCreated"].append(rec["name"])
+                return sid, True
+
+            def resolve_customer(name: str) -> tuple[str, bool]:
+                key = re.sub(r"\s+", " ", name.strip().lower())
+                if key in cust_by_name:
+                    return str(cust_by_name[key]["id"]), False
+                cid = new_id("c")
+                rec = {"id": cid, "name": name.strip()[:120], "aliases": [], "phone": "", "email": "",
+                       "address": "", "city": "", "group": "Retail", "creditLimit": 0, "termsDays": 30,
+                       "owes": 0, "status": "active", "created": today,
+                       "debtImport": True, "debtSource": "credits workbook"}
+                cust_by_name[key] = rec
+                batch_cust.append(rec)
+                return cid, True
+
+            def create_account(username: str, full_name: str, role: str, profile_id: str,
+                               supervisor_team: list[str] | None = None) -> dict | None:
+                base = re.sub(r"[^a-z0-9.]", "", username.lower())[:40]
+                if base in users_existing:
+                    return None  # already has an account from a previous import
+                candidate, n = base, 2
+                while candidate in users_existing:
+                    candidate = f"{base}{n}"
+                    n += 1
+                if not candidate:
+                    return None
+                first = re.sub(r"[^A-Za-z]", "", full_name.split()[0]) if full_name.split() else "User"
+                password = f"Guled!{first[:12].capitalize()}2026"
+                if len(password) < 12:
+                    password = "Guled!Change2026"
+                salt = secrets.token_hex(16)
+                uid = new_id("u")
+                db.execute("INSERT INTO users(id,username,full_name,password_hash,salt,role,profile_id,active,must_change_password,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,1,1)",
+                           (uid, candidate, full_name[:120], password_hash(password, salt), salt, role,
+                            profile_id[:100], now_iso(), now_iso()))
+                if role == "supervisor" and supervisor_team:
+                    db.executemany("INSERT INTO supervisor_team(supervisor_user_id,deliveryman_id) VALUES(?,?)",
+                                   [(uid, tid) for tid in supervisor_team])
+                users_existing.add(candidate)
+                return {"username": candidate, "password": password, "role": role,
+                        "name": full_name, "mustChange": True}
+
+            made_accounts = set()
+            for gid, tab_name in sheets:
+                page = _debt_fetch(f"{base_view}/sheet?headers=true&gid={gid}")
+                rows = _debt_sheet_rows(page)
+                delivery_name = tab_name or ""
+                for cells in rows:
+                    joined = " ".join(x for x in cells if x)
+                    if "DELIVERY NAME" in joined:
+                        delivery_name = joined.split(":", 1)[-1].strip() or tab_name or delivery_name
+                        break
+                sheet_report = {"sheet": tab_name or gid, "delivery": delivery_name,
+                                "blocks": [], "note": ""}
+                if not delivery_name:
+                    report["warnings"].append(f"Sheet '{tab_name}' has no DELIVERY NAME and was skipped.")
+                    continue
+                block, columns = None, {}
+                sheet_dsr_names = []
+                for cells in rows:
+                    joined = " ".join(x for x in cells if x)
+                    if "DSR NAME" in joined:
+                        block_dsr = joined.split(":", 1)[-1].strip() or "UNNAMED DSR"
+                        block = {"dsr": block_dsr, "rows": []}
+                        sheet_dsr_names.append(block_dsr)
+                        columns = {}
+                        continue
+                    if block is None:
+                        continue
+                    if any(str(x).strip().upper() == "JUMLA" for x in cells):
+                        jumla_balance = _debt_num(cells[columns["balance"]] if columns and len(cells) > columns["balance"] else "")
+                        if jumla_balance is None:
+                            # hand-made JUMLA rows are sometimes shifted left;
+                            # the last number on the row is the balance total
+                            # (cells[0] is the spreadsheet row number — skip it).
+                            numbers = [_debt_num(x) for x in cells[1:]]
+                            jumla_balance = next((v for v in reversed(numbers) if v is not None), None)
+                        block["jumla"] = {"deni": _debt_num(cells[columns["deni"]] if columns and len(cells) > columns["deni"] else ""),
+                                          "malipo": _debt_num(cells[columns["malipo"]] if columns and len(cells) > columns["malipo"] else ""),
+                                          "balance": jumla_balance}
+                        # flush this block
+                        sheet_report["blocks"].append(block)
+                        block, columns = None, {}
+                        continue
+                    uppered = [str(x).strip().upper() for x in cells]
+                    if "JINA LA MTEJA" in joined or "DENI" in uppered:
+                        columns = {}
+                        for idx, cell in enumerate(cells):
+                            upper = str(cell).strip().upper()
+                            if upper == "S/N":
+                                columns["sn"] = idx
+                            elif "JINA" in upper:
+                                columns["name"] = idx
+                            elif upper == "TAREHE":
+                                columns["date"] = idx
+                            elif upper == "DENI":
+                                columns["deni"] = idx
+                            elif upper == "MALIPO":
+                                columns["malipo"] = idx
+                            elif upper == "BALANCE":
+                                columns["balance"] = idx
+                        # hand-made sheets sometimes leave the JINA header cell
+                        # empty — fall back to positions relative to DENI.
+                        if "deni" in columns and "name" not in columns:
+                            columns["name"] = columns["deni"] - 2
+                            if columns["name"] < 1:
+                                columns = {}
+                        if "name" not in columns or "deni" not in columns:
+                            columns = {}
+                        continue
+                    if not columns:
+                        continue
+                    name = cells[columns["name"]] if len(cells) > columns["name"] else ""
+                    deni = _debt_num(cells[columns["deni"]] if len(cells) > columns["deni"] else "")
+                    malipo = _debt_num(cells[columns["malipo"]] if len(cells) > columns["malipo"] else "")
+                    balance = _debt_num(cells[columns["balance"]] if len(cells) > columns["balance"] else "")
+                    if not str(name).strip() and deni is None and malipo is None and balance is None:
+                        continue
+                    if balance is None and (deni is not None or malipo is not None):
+                        # many rows leave BALANCE empty — the ledger's own
+                        # arithmetic is DENI - MALIPO.
+                        balance = (deni or 0.0) - (malipo or 0.0)
+                    sheet_date = ""
+                    if "date" in columns and len(cells) > columns["date"]:
+                        sheet_date = _debt_date(cells[columns["date"]])
+                    block["rows"].append({"name": str(name).strip(), "deni": deni or 0.0,
+                                          "malipo": malipo or 0.0, "balance": balance or 0.0,
+                                          "date": sheet_date})
+                # resolve + import the sheet
+                delivery_id, created, note = resolve_delivery(delivery_name, sheet_dsr_names)
+                sheet_report["deliveryNote"] = note
+                for block_index, block in enumerate(sheet_report["blocks"]):
+                    dsr_id, dsr_created = resolve_dsr(block["dsr"], delivery_id)
+                    pair = (dsr_id, delivery_id)
+                    if pair not in {(str(a.get("salesmanId")), str(a.get("deliveryManId"))) for a in assign_records}:
+                        assign_records.append({"salesmanId": dsr_id, "deliveryManId": delivery_id})
+                        batch_assign.append({"id": new_id("a"), "salesmanId": dsr_id, "deliveryManId": delivery_id})
+                    block_out = {"dsr": block["dsr"] or "UNNAMED DSR", "dsrId": "", "rows": 0, "skipped": 0,
+                                 "deni": 0.0, "malipo": 0.0, "balance": 0.0, "jumlaBalance": (block.get("jumla") or {}).get("balance")}
+                    skipped_rows = 0
+                    for row_index, row in enumerate(block["rows"], start=1):
+                        row_key = (sheet_report["sheet"], block["dsr"] or "UNNAMED DSR", str(row_index))
+                        if row_key in existing_debt_keys:
+                            skipped_rows += 1
+                            block_out["skipped"] = (block_out.get("skipped") or 0) + 1
+                            continue
+                        block_out["dsrId"] = dsr_id
+                        label = row["name"] or f"(No name) · {block['dsr'] or 'DSR'} · row {row_index}"
+                        cid, c_created = resolve_customer(label)
+                        if c_created:
+                            report["customersCreated"] += 1
+                        else:
+                            report["customersMatched"] += 1
+                        amount = row["deni"] if row["deni"] else (row["malipo"] if row["malipo"] else 0.0)
+                        paid = row["malipo"] or 0.0
+                        rec = {"id": new_id("r"), "invoice": "", "customerId": cid, "salesmanId": dsr_id,
+                               "deliveryManId": delivery_id, "amount": amount, "paid": paid,
+                               "balance": row["balance"], "dueDate": "", "sourceDate": row.get("date") or today,
+                               "created": row.get("date") or today, "reference": "", "notes": "Opening balance from the CREDITS workbook",
+                               "isOpeningBalance": True, "debtImport": True,
+                               "debtSheet": {"sheet": sheet_report["sheet"], "delivery": delivery_name,
+                                             "dsr": block["dsr"], "sn": block_out["rows"] + 1},
+                               "status": "pending", "paymentHistory": []}
+                        batch_rcv.append(rec)
+                        block_out["rows"] += 1
+                        block_out["deni"] += row["deni"]
+                        block_out["malipo"] += row["malipo"]
+                        block_out["balance"] += row["balance"]
+                        report["receivables"] += 1
+                    jumla = block.get("jumla") or {}
+                    target_balance = jumla.get("balance")
+                    block_out["jumlaBalance"] = target_balance
+                    block_key = (sheet_report["sheet"], block["dsr"] or "UNNAMED DSR")
+                    prior = existing_block_balance.get(block_key, 0.0)
+                    computed_total = prior + block_out["balance"]
+                    if target_balance is not None and abs(target_balance - computed_total) > 1:
+                        delta = target_balance - computed_total
+                        label = f"(JUMLA reconciliation) · {block['dsr'] or 'DSR'}"
+                        cid, c_created = resolve_customer(label)
+                        if c_created:
+                            report["customersCreated"] += 1
+                        rec = {"id": new_id("r"), "invoice": "", "customerId": cid, "salesmanId": dsr_id,
+                               "deliveryManId": delivery_id, "amount": max(delta, 0.0), "paid": max(-delta, 0.0),
+                               "balance": delta, "dueDate": "", "sourceDate": today, "created": today,
+                               "reference": "", "notes": f"Reconciliation so {block['dsr'] or 'the DSR'} totals match the sheet JUMLA",
+                               "isOpeningBalance": True, "debtImport": True, "debtSheet": {"sheet": sheet_report["sheet"], "dsr": block["dsr"] or "UNNAMED DSR", "reconciliation": True},
+                               "status": "pending", "paymentHistory": []}
+                        batch_rcv.append(rec)
+                        report["receivables"] += 1
+                        report["reconciliations"].append(
+                            {"sheet": sheet_report["sheet"], "dsr": block_out["dsr"],
+                             "rowsSum": computed_total, "jumla": target_balance,
+                             "adjustment": delta})
+                    block_out["deliveryId"] = delivery_id
+                    sheet_report["blocks"][block_index] = block_out
+                report["sheets"].append(sheet_report)
+                # accounts for this delivery man + its DSRs
+                if delivery_name not in made_accounts:
+                    made_accounts.add(delivery_name)
+                    account = create_account(f"deli.{delivery_name.split()[0]}", delivery_name, "deliveryman", delivery_id)
+                    if account:
+                        report["accounts"].append(account)
+                for block in sheet_report["blocks"]:
+                    dsr_label = block["dsr"] or "UNNAMED DSR"
+                    if dsr_label in made_accounts:
+                        continue
+                    made_accounts.add(dsr_label)
+                    # find the dsr id again
+                    account = create_account(f"dsr.{dsr_label.split()[0]}", dsr_label, "salesman",
+                                             resolve_dsr(block["dsr"], delivery_id)[0])
+                    if account:
+                        report["accounts"].append(account)
+            # flush batches
+            for batch, collection in ((batch_cust, "cust"), (batch_rcv, "rcv"),
+                                      (batch_sales, "sales"), (batch_deli, "deli"), (batch_assign, "assign")):
+                if batch:
+                    db.executemany("INSERT OR REPLACE INTO records(collection,id,payload) VALUES(?,?,?)",
+                                   [(collection, item["id"], json_dump(item)) for item in batch])
+            # supervisor accounts with provisional team splits (editable later)
+            delivery_by_lower_name = {str(d.get("name") or "").strip().lower(): str(d["id"])
+                                       for d in deli_records}
+            for sup_name, team_tabs in SUPERVISOR_TEAMS.items():
+                uname = "sup." + sup_name.lower().replace(" ", "")
+                if uname in users_existing:
+                    continue
+                team_ids = []
+                for tab in team_tabs:
+                    tid = delivery_by_lower_name.get(tab.lower().strip())
+                    if tid:
+                        team_ids.append(tid)
+                team_ids = list(dict.fromkeys(team_ids))
+                account = create_account(uname, sup_name.title(), "supervisor", "", team_ids)
+                if account:
+                    account["team"] = ", ".join(team_tabs)
+                    report["accounts"].append(account)
+            # one sales manager who can see every salesman's debts
+            if "sales.manager" not in users_existing:
+                account = create_account("sales.manager", "Sales Manager", "sales_manager", "")
+                if account:
+                    account["team"] = "All salesmen"
+                    report["accounts"].append(account)
+            audit(db, user, "debt_import", "receivables", "credits workbook",
+                  f"Debt workbook import: {report['receivables']} opening balances, "
+                  f"{report['customersCreated']} new flagged customers, "
+                  f"{len(report['accounts'])} accounts created")
+            db.execute("COMMIT")
+        except Exception:
+            db.execute("ROLLBACK")
+            raise
+    return report
+
+
 def load_demo(user: dict) -> dict:
     """Clear business records and load the bundled demo dataset (customers, DSRs, routes, invoices, events)."""
     if user["role"] not in {"super_admin", "admin"}:
@@ -1504,6 +1964,7 @@ def clean_user(row: sqlite3.Row, team: list[str] | None = None) -> dict:
 
 
 def role_capabilities(role: str, edit_enabled: bool = False, customer_statements: bool = False) -> dict:
+    full_data = role in {"super_admin", "admin", "sales_manager"}
     return {
         "manageUsers": role in {"super_admin", "admin"},
         "superAdmin": role == "super_admin",
@@ -1517,6 +1978,7 @@ def role_capabilities(role: str, edit_enabled: bool = False, customer_statements
         "manageShortages": role in {"super_admin", "admin"},
         "viewCustomerStatements": customer_statements or role == "super_admin",
         "updateDeliveryStatus": role in {"super_admin", "admin", "deliveryman", "supervisor"},
+        "seeAllSalesmen": full_data,
     }
 
 
@@ -1560,7 +2022,7 @@ def session_cookie(token: str, secure: bool, cookie_name: str = COOKIE_NAME) -> 
 
 def records_for_user(db: sqlite3.Connection, user: dict) -> dict:
     role = user["role"]
-    if role in {"super_admin", "admin"}:
+    if role in {"super_admin", "admin", "sales_manager"}:
         return apply_report_window(db, user, {key: get_records(db, key) for key in COLLECTIONS})
 
     all_deli = get_records(db, "deli")
@@ -2211,6 +2673,16 @@ class Handler(BaseHTTPRequestHandler):
             if not data.startswith(b"PK"):
                 raise ValueError("That file is not an Excel (.xlsx) workbook. In Excel use Save As → Excel Workbook (.xlsx).")
             report = import_workbook(user, str(body.get("filename", "")), data)
+            return self.send_json(200, report)
+        if path == "/api/import-debtors":
+            user = self.require_session(csrf=True)
+            if not user:
+                return
+            body = self.read_json()
+            sheet_url = str(body.get("url", "")).strip()
+            if not sheet_url:
+                raise ValueError("Paste the Google Sheet link first.")
+            report = import_debt_workbook(user, sheet_url)
             return self.send_json(200, report)
         if path == "/api/import-erp":
             user = self.require_session(csrf=True)

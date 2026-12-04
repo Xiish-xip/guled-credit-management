@@ -4,6 +4,7 @@ const Auth = (()=>{
   const rolePages={
     super_admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','audit','users','settings'],
     admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','audit','users','settings'],
+    sales_manager:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements'],
     supervisor:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','settings'],
     deliveryman:['dashboard','receivables','customers','deliverymen','payments','statements','settings'],
     salesman:['dashboard','receivables','customers','salesmen','statements','settings'],

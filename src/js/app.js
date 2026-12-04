@@ -1547,8 +1547,8 @@ const App=(()=>{
     const existing=id?state.managedUsers.find(u=>u.id===id):null,current=Auth.currentUser();
     if(existing&&(existing.id===current?.id||current?.role!=='super_admin'&&['super_admin','admin'].includes(existing.role))){UI.toast('This account is protected from your role.','warn');return;}
     const roles=current?.role==='super_admin'?[
-      ['super_admin','Super Admin'],['admin','Admin'],['supervisor','Supervisor'],['deliveryman','Delivery Man'],['salesman','DSR Salesman'],['customer','Customer']
-    ]:[['supervisor','Supervisor'],['deliveryman','Delivery Man'],['salesman','DSR Salesman'],['customer','Customer']];
+      ['super_admin','Super Admin'],['admin','Admin'],['sales_manager','Sales Manager'],['supervisor','Supervisor'],['deliveryman','Delivery Man'],['salesman','DSR Salesman'],['customer','Customer']
+    ]:[['sales_manager','Sales Manager'],['supervisor','Supervisor'],['deliveryman','Delivery Man'],['salesman','DSR Salesman'],['customer','Customer']];
     const selectedRole=existing?.role||'salesman';
     const roleOptions=roles.map(([value,label])=>`<option value="${value}" ${value===selectedRole?'selected':''}>${label}</option>`).join('');
     const teamRows=Data.list(KEYS.deli).map(d=>`<label class="team-check"><input type="checkbox" data-team-delivery="${d.id}" ${(existing?.supervisorDeliveryIds||[]).includes(d.id)?'checked':''}><span>${UI.escapeHtml(d.name)}</span></label>`).join('');
@@ -1818,6 +1818,48 @@ const App=(()=>{
     UI.toast('ERP format template downloaded. Same columns as your ERP export.','success');
   };
 
+  // ---------------- Debt workbook (CREDITS Google Sheet) ----------------
+  const showDebtReport=report=>{
+    const fmt=v=>UI.formatMoney(v||0);
+    const sheetRows=(report.sheets||[]).map(sh=>({
+      sheet:sh.sheet,delivery:sh.delivery+(sh.deliveryNote?` (${sh.deliveryNote})`:''),
+      blocks:(sh.blocks||[]).map(b=>`${b.dsr}: ${b.rows} rows · owes ${fmt(b.balance)}${b.jumlaBalance!=null&&Math.abs((b.jumlaBalance||0)-b.balance)>1?' · reconciled':''}`).join('<br>')||'no blocks'
+    }));
+    const recs=(report.reconciliations||[]).slice(0,12).map(r=>`<div class="skip-row"><span>${UI.escapeHtml(r.sheet)} · ${UI.escapeHtml(r.dsr)}</span><small>rows summed ${fmt(r.rowsSum)} vs JUMLA ${fmt(r.jumla)} — added ${fmt(r.adjustment)} so the DSR total matches the sheet</small></div>`).join('');
+    const accounts=(report.accounts||[]).map(a=>`<tr><td>${UI.escapeHtml(a.username)}</td><td>${UI.escapeHtml(a.password)}</td><td>${UI.escapeHtml(a.role)}</td><td>${UI.escapeHtml(a.name)}</td><td class="muted">${UI.escapeHtml(a.team||'')}</td></tr>`).join('');
+    const body=`<div class="import-report">
+      <div class="import-report-totals"><div class="ir-chip success"><b>${report.receivables||0}</b><span>opening balances</span></div>
+      <div class="ir-chip"><b>${report.customersCreated||0}</b><span>new customers (flagged)</span></div>
+      <div class="ir-chip info"><b>${report.customersMatched||0}</b><span>matched existing</span></div></div>
+      ${report.deliveryRenamed?.length?`<div class="erp-auto"><strong>Delivery men matched &amp; renamed</strong><span>${report.deliveryRenamed.map(UI.escapeHtml).join(' · ')}</span></div>`:''}
+      ${report.deliveryCreated?.length?`<div class="erp-auto"><strong>New delivery men (flagged)</strong><span>${report.deliveryCreated.map(UI.escapeHtml).join(' · ')}</span></div>`:''}
+      ${report.dsrsCreated?.length?`<div class="erp-auto"><strong>New DSRs (flagged)</strong><span>${report.dsrsCreated.map(UI.escapeHtml).join(' · ')}</span></div>`:''}
+      ${sheetRows.length?`<div class="table-wrap"><table><thead><tr><th>Sheet</th><th>Delivery man</th><th>DSR blocks (owes = reconciled to JUMLA)</th></tr></thead><tbody>${sheetRows.map(r=>`<tr><td>${UI.escapeHtml(r.sheet)}</td><td>${UI.escapeHtml(r.delivery)}</td><td><small>${r.blocks}</small></td></tr>`).join('')}</tbody></table></div>`:''}
+      ${recs?`<div class="import-skips"><strong>JUMLA reconciliations</strong>${recs}</div>`:''}
+      ${accounts?`<div class="table-wrap"><table><thead><tr><th>Username</th><th>Temp password</th><th>Role</th><th>Name</th><th>Scope</th></tr></thead><tbody>${accounts}</tbody></table></div><p class="hint">Every account must choose a new password at first sign-in. Supervisor team splits are provisional — reassign them in User Management.</p>`:''}
+    </div>`;
+    UI.openModal('Debt workbook imported',body,()=>true,'Close','',{hideSave:true});
+  };
+
+  const openDebtImport=()=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can import the debt workbook.','warn');return;}
+    const body=`<div class="form-group"><label>Google Sheet link</label><input type="url" id="debtUrl" placeholder="https://docs.google.com/spreadsheets/d/…/htmlview" value="https://docs.google.com/spreadsheets/d/11zenlh9a_KAfUEdesgWa93c7xSe9yJM4tNXm0oWpRYI/htmlview"></div>
+    <p class="hint">Imports every sheet exactly as-is: each row becomes a customer (matched by name when possible, otherwise created and flagged), holding its opening balance under the sheet's DSR and delivery man. Each DSR's total is reconciled to the sheet's JUMLA. Accounts are created for all delivery men and DSRs, plus the supervisors and sales manager.</p>`;
+    UI.openModal('Import debt workbook',body,async()=>{
+      const url=($('#debtUrl').value||'').trim();
+      if(!url){UI.toast('Paste the Google Sheet link first.','error');return false;}
+      UX.loading(true,'Importing the debt workbook…');
+      try{
+        const report=await Auth.request('/api/import-debtors',{method:'POST',body:JSON.stringify({url})});
+        await Data.refreshServerData();
+        UX.loading(false);
+        showDebtReport(report);
+        render();
+      }catch(error){UX.loading(false);UI.toast(error.message,'error');}
+      return false;
+    },undefined,'Import');
+  };
+
   // ---------------- ERP bulk import ----------------
   const showErpReport=report=>{
     const chips=`<div class="import-report-totals"><div class="ir-chip success"><b>${report.created||0}</b><span>created</span></div><div class="ir-chip info"><b>${report.updated||0}</b><span>updated</span></div>${report.skipped?`<div class="ir-chip danger"><b>${report.skipped}</b><span>skipped</span></div>`:''}<div class="ir-chip"><b>${report.rows||0}</b><span>rows</span></div></div>`;
@@ -1895,12 +1937,14 @@ const App=(()=>{
       <button type="button" class="import-option" id="importErpOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span><span class="import-option-copy"><strong>ERP customer sheet (.xlsx / .csv)</strong><small>Bulk import from your ERP export — SAP-style columns, auto-creates routes and DSRs.</small></span></button>
       <button type="button" class="import-option" id="importTemplateOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="import-option-copy"><strong>Download the Excel template</strong><small>Blank workbook with instructions.</small></span></button>
       <button type="button" class="import-option" id="importMasterOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-7m7 5h-7m7 5h-7M5 5l3 3-3 3"/><path d="M5 17h3v-3"/></svg></span><span class="import-option-copy"><strong>Download the Master Data template</strong><small>Customers with routes, DSRs, delivery men and supervisor logins.</small></span></button>
+      <button type="button" class="import-option" id="importDebtOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M7 15h4"/></svg></span><span class="import-option-copy"><strong>Debt workbook (Google Sheet link)</strong><small>The CREDITS sheets: delivery men, DSR blocks, opening balances — imported as-is and flagged for later correction.</small></span></button>
       <button type="button" class="import-option" id="importErpTemplateOption"><span class="import-option-icon"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg></span><span class="import-option-copy"><strong>Download the ERP format sample</strong><small>The exact column layout with an example row.</small></span></button>
     </div><p class="hint">Rows are validated; skipped rows show the reason. ERP rows are matched by customer number, so re-uploading updates instead of duplicating.</p>`;
     UI.openModal('Import data',body,()=>true,'Close','',{hideSave:true});
     const excelBtn=$('#importExcelOption');if(excelBtn)excelBtn.onclick=()=>{const f=$('#rcvImportXlsx');if(f){f.value='';f.click();}};
     const csvBtn=$('#importCsvOption');if(csvBtn)csvBtn.onclick=()=>{const f=$('#rcvImportFile');if(f){f.value='';f.click();}};
     const erpBtn=$('#importErpOption');if(erpBtn)erpBtn.onclick=()=>{UI.closeModal();const f=$('#erpImportFile');if(f){f.value='';f.click();}};
+    const debtBtn=$('#importDebtOption');if(debtBtn)debtBtn.onclick=()=>{UI.closeModal();openDebtImport();};
     const tplBtn=$('#importTemplateOption');if(tplBtn)tplBtn.onclick=()=>{UI.closeModal();downloadImportTemplate();};
     const mstBtn=$('#importMasterOption');if(mstBtn)mstBtn.onclick=()=>{UI.closeModal();downloadMasterTemplate();};
     const erpTplBtn=$('#importErpTemplateOption');if(erpTplBtn)erpTplBtn.onclick=()=>{UI.closeModal();downloadErpTemplate();};
