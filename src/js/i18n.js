@@ -164,7 +164,12 @@ const SW = {
   'Matched by SalesRep name — each customer got its DSR and that team\'s delivery man.':
     'Wameunganishwa kwa jina la SalesRep — kila mteja amepata DSR wake na msafirishaji wa timu hiyo.',
   'from your ERP import still': 'kutoka ERP yako bado',
-  'driver': 'dereva', 'The ERP sheet links customers to routes, not to drivers. Assign a driver to each route below.':
+  'driver': 'dereva',
+  'Automatic backups are failing': 'Hifadhi za kiotomatiki zimesimama',
+  'Your data is still live, but a restart would lose new changes. Renew the GitHub token (GCM_BACKUP_TOKEN in Render) — see the RUNBOOK.':
+    'Data yako ipo hai, lakini kuanzisha upya kutaleta hasara ya mabadiliko mapya. Weka upya tokeni ya GitHub (GCM_BACKUP_TOKEN kwenye Render) — angalia RUNBOOK.',
+  'Restart could not restore your data from GitHub': 'Kuanzisha upya hakukuweza kurejesha data yako kutoka GitHub',
+  'Backups on, last saved': 'Hifadhi zinaendelea, zilihifadhiwa', 'The ERP sheet links customers to routes, not to drivers. Assign a driver to each route below.':
     'Karatasi ya ERP inaunganisha wateja na njia, si na madereva. Panga dereva kwa kila njia hapa chini.',
   'still need': 'bado inahitaji', 'still needs': 'bado zinahitaji', 'a delivery man': 'msafirishaji',
 

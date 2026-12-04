@@ -1,5 +1,5 @@
 const Auth = (()=>{
-  let user=null,csrf='',capabilities={},policySettings={},visiblePages=[],started=false,appStarted=false;
+  let user=null,csrf='',capabilities={},policySettings={},visiblePages=[],started=false,appStarted=false,backupHealth={};
   const $=s=>document.querySelector(s);
   const rolePages={
     super_admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','audit','users','settings'],
@@ -56,6 +56,7 @@ const Auth = (()=>{
     const payload=await request('/api/bootstrap');
     user=payload.user;capabilities=payload.capabilities||{};
     policySettings=payload.rolePolicies||{};
+    backupHealth={backupStatus:payload.backupStatus||null,restoreFailed:payload.restoreFailed||null};
     visiblePages=Array.isArray(payload.rolePages)?payload.rolePages:(rolePages[user.role]||[]);
     if(typeof Config!=='undefined'&&payload.companyName){Config.set('companyName',payload.companyName);}
     if(payload.companyProfile)Config.patch({companyTagline:payload.companyProfile.tagline||'',companyPhone:payload.companyProfile.phone||'',companyEmail:payload.companyProfile.email||'',companyAddress:payload.companyProfile.address||''});
@@ -95,6 +96,7 @@ const Auth = (()=>{
       const fresh=await request('/api/bootstrap');
       user=fresh.user;capabilities=fresh.capabilities||{};
       policySettings=fresh.rolePolicies||{};
+      backupHealth={backupStatus:fresh.backupStatus||null,restoreFailed:fresh.restoreFailed||null};
       visiblePages=Array.isArray(fresh.rolePages)?fresh.rolePages:(rolePages[user.role]||[]);
       if(fresh.companyName)Config.set('companyName',fresh.companyName);
       if(fresh.companyProfile)Config.patch({companyTagline:fresh.companyProfile.tagline||'',companyPhone:fresh.companyProfile.phone||'',companyEmail:fresh.companyProfile.email||'',companyAddress:fresh.companyProfile.address||''});
@@ -167,7 +169,7 @@ const Auth = (()=>{
   window.addEventListener('auth-sync-error',event=>{
     if(window.UI)UI.toast(event.detail?.message||'The server rejected that change. Reload your data and try again.','error');
   });
-  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies};
+  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies,backupHealth:()=>backupHealth};
 })();
 
 document.addEventListener('DOMContentLoaded',()=>Auth.start());

@@ -2134,11 +2134,20 @@ class Handler(BaseHTTPRequestHandler):
                 capabilities["manageCustomers"] = capabilities["manageCustomers"] and "customers" in pages
                 capabilities["manageRoutes"] = capabilities["manageRoutes"] and any(page in pages for page in ("customers", "salesmen", "deliverymen"))
                 capabilities["manageUsers"] = capabilities["manageUsers"] and "users" in pages
+                backup_health = {}
+                if user["role"] in {"super_admin", "admin"}:
+                    for key, name in (("backup_status", "backupStatus"), ("restore_failed", "restoreFailed")):
+                        row = db.execute("SELECT value FROM app_meta WHERE key=?", (key,)).fetchone()
+                        if row:
+                            try:
+                                backup_health[name] = json.loads(row["value"] or "{}")
+                            except json.JSONDecodeError:
+                                pass
             user["effectiveEditEnabled"] = bool(policy)
             return self.send_json(200, {"user": user, "capabilities": capabilities,
                                         "data": data, "companyName": company[0] if company else "Guled Credit Management",
                                         "companyProfile": company_profile, "rolePolicies": policies, "rolePages": pages,
-                                        "appConfig": shared})
+                                        "appConfig": shared, **backup_health})
         if path == "/api/users":
             if user["role"] not in {"super_admin", "admin"}:
                 raise PermissionError("User management is available to administrators only.")
@@ -2966,6 +2975,7 @@ def start_boot_restore() -> None:
         if backup_is_usable(latest):
             with db_connection() as db:
                 count = restore_business_payload(db, latest)
+            _clear_restore_failure()
             print(f"Boot restore: recovered {count} business records from the backup.", file=sys.stderr)
             return
         # Latest backup is empty/broken — recover from commit history instead.
@@ -2984,17 +2994,63 @@ def start_boot_restore() -> None:
                 if backup_is_usable(candidate):
                     with db_connection() as db:
                         count = restore_business_payload(db, candidate)
+                    _clear_restore_failure()
                     print(f"Boot restore: the latest backup was empty; recovered {count} records "
                           f"from commit {ref[:8]} in the backup history.", file=sys.stderr)
                     return
         if isinstance(latest, dict) and latest:
             with db_connection() as db:
                 count = restore_business_payload(db, latest)
+            _clear_restore_failure()
             print(f"Boot restore: history had no usable backup; loaded the latest ({count} records).", file=sys.stderr)
             return
+        _record_restore_failure("No backup content was found in the private repo.")
         print("Boot restore: no backup content found; starting with an empty ledger.", file=sys.stderr)
     except Exception as exc:
-        print(f"Boot restore failed ({type(exc).__name__}); starting with an empty ledger.", file=sys.stderr)
+        reason = f"{type(exc).__name__}: {exc}"
+        _record_restore_failure(reason + " — likely an expired or revoked GitHub token (GCM_SEED_TOKEN).")
+        print(f"Boot restore failed ({reason}); starting with an empty ledger.", file=sys.stderr)
+
+
+def _record_backup_health(*, last_ok: str | None = None, error: str | None = None) -> None:
+    """Track backup health so the UI can warn BEFORE a restart loses data
+    (e.g. an expired GitHub token stops the backup loop silently)."""
+    try:
+        with db_connection() as db:
+            status = {}
+            row = db.execute("SELECT value FROM app_meta WHERE key='backup_status'").fetchone()
+            if row:
+                try:
+                    status = json.loads(row["value"] or "{}")
+                except json.JSONDecodeError:
+                    status = {}
+            if last_ok:
+                status["lastOk"] = last_ok
+                status.pop("lastError", None)
+                status.pop("failedAt", None)
+            if error:
+                status["lastError"] = error[:200]
+                status["failedAt"] = now_iso()
+            db.execute("INSERT OR REPLACE INTO app_meta(key,value) VALUES('backup_status',?)", (json_dump(status),))
+    except Exception:
+        pass
+
+
+def _record_restore_failure(reason: str) -> None:
+    try:
+        with db_connection() as db:
+            db.execute("INSERT OR REPLACE INTO app_meta(key,value) VALUES('restore_failed',?)",
+                       (json_dump({"failedAt": now_iso(), "reason": reason[:200]}),))
+    except Exception:
+        pass
+
+
+def _clear_restore_failure() -> None:
+    try:
+        with db_connection() as db:
+            db.execute("DELETE FROM app_meta WHERE key='restore_failed'")
+    except Exception:
+        pass
 
 
 def github_backup_loop() -> None:
@@ -3038,8 +3094,10 @@ def github_backup_loop() -> None:
             with urllib.request.urlopen(request, timeout=30) as response:
                 response.read()
             last_synced = _write_counter["n"]
+            _record_backup_health(last_ok=now_iso())
             print(f"GitHub backup saved ({path}).", file=sys.stderr)
         except Exception as exc:
+            _record_backup_health(error=f"{type(exc).__name__}: {exc}")
             print(f"GitHub backup failed ({type(exc).__name__}); retrying next cycle.", file=sys.stderr)
 
 

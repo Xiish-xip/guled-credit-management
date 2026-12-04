@@ -279,8 +279,19 @@ const App=(()=>{
 
     const health=customerHealth(),healthEl=$('#dashDataHealth');
     if(healthEl){
+      const current=Auth.currentUser(),admin=current&&(current.role==='super_admin'||current.role==='admin');
+      const bh=admin?Auth.backupHealth():null;
+      let backupHtml='';
+      const ago=iso=>{const mins=Math.max(0,Math.round((Date.now()-new Date(iso).getTime())/60000));return mins<60?mins+' min ago':Math.round(mins/60)+' h ago';};
+      if(bh&&bh.restoreFailed&&bh.restoreFailed.failedAt){
+        backupHtml+=`<div class="health-banner"><div class="health-icon">!</div><div class="health-copy"><strong>Restart could not restore your data from GitHub</strong><span>${UI.escapeHtml(bh.restoreFailed.reason||'The backup could not be downloaded.')} Your data is safe in the private backups repo — renew the GitHub token (GCM_SEED_TOKEN in Render) and redeploy, then it restores automatically.</span></div></div>`;
+      }
+      if(bh&&bh.backupStatus&&bh.backupStatus.lastError){
+        backupHtml+=`<div class="health-banner"><div class="health-icon">!</div><div class="health-copy"><strong>Automatic backups are failing</strong><span>${bh.backupStatus.lastOk?'Last saved '+ago(bh.backupStatus.lastOk):'No backup has been saved yet'} · failing since ${UI.formatDate(bh.backupStatus.failedAt)}. Your data is still live, but a restart would lose new changes. Renew the GitHub token (GCM_BACKUP_TOKEN in Render) — see the RUNBOOK.</span></div></div>`;
+      }
       const issues=health.missingNames+health.brokenLinks+health.unassignedSalesmen+health.duplicateSuggestions;
-      healthEl.innerHTML=issues?`<div class="health-banner"><div class="health-icon">!</div><div class="health-copy"><strong>Records need review</strong><span>${health.missingNames} unnamed customer rows · ${health.brokenLinks} missing customer links · ${health.unassignedSalesmen} without a DSR · ${health.duplicateSuggestions} possible spelling matches</span></div><button class="btn-outline btn-sm" id="healthReviewBtn">Review customers</button></div>`:`<div class="health-banner healthy"><div class="health-icon">✓</div><div class="health-copy"><strong>Customer records tidy</strong><span>No missing names or broken links.</span></div></div>`;
+      const backupChip=bh&&bh.backupStatus&&bh.backupStatus.lastOk&&!bh.backupStatus.lastError?` · <span class="muted">Backups on, last saved ${ago(bh.backupStatus.lastOk)}</span>`:'';
+      healthEl.innerHTML=backupHtml+(issues?`<div class="health-banner"><div class="health-icon">!</div><div class="health-copy"><strong>Records need review</strong><span>${health.missingNames} unnamed customer rows · ${health.brokenLinks} missing customer links · ${health.unassignedSalesmen} without a DSR · ${health.duplicateSuggestions} possible spelling matches</span></div><button class="btn-outline btn-sm" id="healthReviewBtn">Review customers</button></div>`:`<div class="health-banner healthy"><div class="health-icon">✓</div><div class="health-copy"><strong>Customer records tidy</strong><span>No missing names or broken links.${backupChip}</span></div></div>`);
       const review=$('#healthReviewBtn');if(review)review.onclick=()=>{
         if(health.brokenLinks||health.unassignedSalesmen){state.pages.receivables=1;state.selected.clear();state.pendingRcvStatus=health.brokenLinks?'missing-customer':'unassigned';go('receivables');}
         else go('customers');
