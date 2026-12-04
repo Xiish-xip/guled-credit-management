@@ -925,6 +925,7 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
             today = now_iso()[:10]
             batch, batch_deli, batch_sales, new_pairs = [], [], {}, []
             saw_code = False
+            name_matched_rows = 0
             business_types = set()
             existing_route_counts = {}   # delivery id -> customers already linked (before this import)
             for c in existing:
@@ -951,6 +952,12 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                     return ""
 
                 code = pick("customer number", "customer no").upper()
+                phone_ref = ""
+                if not code:
+                    # The customer sheet has no ERP number column: the telephone
+                    # doubles as the customer reference (see the Nov 2026 layout).
+                    phone_ref = re.sub(r"[^0-9+]", "", pick("Mobile phone", "Mobile Phone", "Telephone", "Phone"))[:40]
+                    code = phone_ref.upper()
                 name = re.sub(r"\s+", " ", pick("Name1", "Name", "Customer Name"))[:120]
                 name2 = re.sub(r"\s+", " ", pick("Name2"))[:120]
                 if not valid_customer_name(name):
@@ -964,7 +971,9 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                 current = by_code.get(code) if code else None
                 if current is None:
                     current = by_name.get(name.lower())
-                    if current is not None and code:
+                    if current is not None and not code:
+                        name_matched_rows += 1
+                    elif current is not None and code:
                         report["warnings"].append(f"Row {row_num}: linked existing '{current['name']}' to ERP number {code}")
                 if current is not None:
                     item = dict(current)
@@ -1184,8 +1193,10 @@ def import_erp_customers(user: dict, filename: str, data: bytes, opts: dict | No
                     db.execute("INSERT OR REPLACE INTO app_meta(key,value) VALUES('app_config',?)",
                                (json_dump({**config, "customerGroups": groups + added}),))
                     report["businessTypesAdded"] = added
-            if not saw_code:
-                report["warnings"].append("No 'Customer number' column found — rows were matched by customer name.")
+            if name_matched_rows:
+                report["warnings"].append(
+                    f"{name_matched_rows} row{'' if name_matched_rows == 1 else 's'} had no Customer number and no Telephone "
+                    "— those were matched by customer name. Every other row was matched by its Telephone (the customer reference).")
             # ---- routes that still have no delivery man (the ERP sheet has no driver link)
             if erp_route_ids:
                 unlinked = []
