@@ -649,6 +649,17 @@ body.auth-locked .auth-screen{display:flex}
 .record-detail-grid>div{display:flex;flex-direction:column;gap:calc(2px * var(--density));padding:calc(0.625rem * var(--density)) calc(0.75rem * var(--density));border:1px solid var(--border);border-radius:0.625rem;background:var(--panel);min-width:0}
 .record-detail-grid span{color:var(--muted);font-size:0.625rem;font-weight:800;text-transform:uppercase;letter-spacing:.35px}
 .record-detail-grid strong{overflow-wrap:anywhere;font-size:0.7812rem}
+.record-detail-actions{display:flex;gap:calc(0.5rem * var(--density));margin-top:calc(0.75rem * var(--density));flex-wrap:wrap}
+.pay-trail{margin-top:calc(0.875rem * var(--density))}
+.pay-trail .ol-label{font-size:calc(0.6875rem * var(--density));font-weight:700;letter-spacing:0.06em;text-transform:uppercase;color:var(--muted);margin-bottom:calc(0.375rem * var(--density))}
+.pay-trail-row{display:grid;grid-template-columns:5.5em minmax(0,1.4fr) minmax(0,0.8fr) auto auto;gap:calc(0.5rem * var(--density));align-items:center;padding:calc(0.5rem * var(--density)) calc(0.625rem * var(--density));border:1px solid var(--border);border-radius:0.5rem;margin-bottom:calc(0.3rem * var(--density));font-size:calc(0.75rem * var(--density))}
+.pay-trail-row .ptr-when{color:var(--muted);white-space:nowrap}
+.pay-trail-row .ptr-what{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pay-trail-row .ptr-who{color:var(--muted);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pay-trail-row .ptr-amt{white-space:nowrap;text-align:right}
+.pay-trail-row .ptr-actions{display:flex;gap:4px}
+.pay-trail-row .btn-sm{padding:1px 6px;font-size:calc(0.65rem * var(--density))}
+@media (max-width:640px){.pay-trail-row{grid-template-columns:1fr auto;row-gap:2px}.pay-trail-row .ptr-who{grid-column:1/-1}.pay-trail-row .ptr-actions{grid-column:2;grid-row:1}}
 .role-guide{display:grid;grid-template-columns:repeat(auto-fit,minmax(11.25rem,1fr));gap:calc(0.5625rem * var(--density));margin:0 0 calc(1rem * var(--density))}
 .role-guide>div{display:flex;flex-direction:column;gap:calc(0.1875rem * var(--density));padding:calc(0.75rem * var(--density)) calc(0.875rem * var(--density));border:1px solid var(--border);border-radius:0.75rem;background:var(--surface)}
 .role-guide strong{font-size:0.75rem}

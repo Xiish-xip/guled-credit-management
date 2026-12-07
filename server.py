@@ -2846,8 +2846,21 @@ class Handler(BaseHTTPRequestHandler):
                         payload = json.loads(row[0])
                         db.execute("DELETE FROM records WHERE collection=? AND id=?", (collection, rid))
                         deleted += 1
-                        label = payload.get("invoice") or UI_none(payload.get("amount"))
+                        label = payload.get("invoice") or _label_text(payload.get("amount"))
                         audit(db, user, "delete", collection, rid, f"Deleted {collection} {label}")
+                        if collection == "pay":
+                            parent_id = str(payload.get("receivableId") or "")
+                            parent = get_record(db, "rcv", parent_id) if parent_id else None
+                            if parent:
+                                paid = float(parent.get("paid", 0) or 0)
+                                balance = float(parent.get("balance", 0) or 0)
+                                amount = float(payload.get("amount", 0) or 0)
+                                if payload.get("type") != "goods_return":
+                                    parent["paid"] = max(0.0, round(paid - amount, 2))
+                                parent["balance"] = round(balance + amount, 2)
+                                parent["status"] = "paid" if parent["balance"] <= 0 else ("partial" if parent.get("paid", 0) > 0 else "pending")
+                                db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(parent), parent_id))
+                                audit(db, user, "update", "receivable", parent_id, f"Reopened balance by {_label_text(amount)} after removing a payment")
                         if collection == "rcv":
                             for pid, ppayload in db.execute("SELECT id,payload FROM records WHERE collection='pay'").fetchall():
                                 payment = json.loads(ppayload)
@@ -2862,6 +2875,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, {"ok": True, "deleted": deleted})
         if path == "/api/payments":
             return self.record_payment(user, self.read_json())
+        if path == "/api/payments/update":
+            return self.update_payment(user, self.read_json())
         if path == "/api/shortages":
             return self.record_shortage(user, self.read_json())
         if path == "/api/shortages/status":
@@ -2967,6 +2982,80 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("ROLLBACK")
                 raise
         return self.send_json(201, {"receivable": row, "payment": payment})
+
+    def update_payment(self, user: dict, body: dict):
+        if user["role"] not in {"super_admin", "admin", "deliveryman", "salesman", "supervisor"}:
+            raise PermissionError("Only field staff or an administrator can modify a payment.")
+        payment_id = str(body.get("id", ""))
+        amount = body.get("amount")
+        try:
+            amount = float(amount)
+        except (TypeError, ValueError):
+            raise ValueError("Enter a valid payment amount.")
+        if not math.isfinite(amount) or amount <= 0 or amount > 10**12:
+            raise ValueError("Payment amount must be greater than zero.")
+        with db_connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                payment = get_record(db, "pay", payment_id)
+                if not payment:
+                    raise ValueError("That payment was not found.")
+                row = get_record(db, "rcv", str(payment.get("receivableId", "")))
+                if not row or not can_access_receivable(db, user, row):
+                    raise PermissionError("That payment is outside your assigned data.")
+                if not page_allowed(db, user, "payments"):
+                    raise PermissionError("Payments are disabled for your role.")
+                is_admin = user["role"] in {"super_admin", "admin"}
+                if not is_admin and payment.get("collectorUserId") != user["id"]:
+                    raise PermissionError("You can only modify payments you recorded yourself.")
+                event_type = str(body.get("type") or payment.get("type") or "cash")
+                if event_type not in {"cash", "goods_return"}:
+                    raise ValueError("Choose cash collection or goods returned.")
+                return_item = re.sub(r"\s+", " ", str(body.get("returnItem", payment.get("returnItem", ""))).strip())[:160]
+                return_reason = re.sub(r"\s+", " ", str(body.get("returnReason", payment.get("returnReason", ""))).strip())[:300]
+                try:
+                    return_quantity = float(body.get("returnQuantity", payment.get("returnQuantity", 0)) or 0)
+                except (TypeError, ValueError):
+                    return_quantity = 0
+                if event_type == "goods_return" and (not return_item or not return_reason or not math.isfinite(return_quantity) or return_quantity <= 0):
+                    raise ValueError("For a goods return, enter the item, quantity and reason.")
+                old_amount = float(payment.get("amount", 0) or 0)
+                old_type = str(payment.get("type") or "cash")
+                paid = float(row.get("paid", 0) or 0)
+                balance = float(row.get("balance", 0) or 0)
+                if old_type != "goods_return":
+                    paid = max(0.0, round(paid - old_amount, 2))
+                balance = round(balance + old_amount, 2)
+                if amount > balance:
+                    raise ValueError("Payment exceeds the current balance.")
+                if event_type != "goods_return":
+                    paid = round(paid + amount, 2)
+                balance = round(balance - amount, 2)
+                row["paid"] = paid
+                row["balance"] = max(0.0, balance)
+                row["status"] = "paid" if row["balance"] <= 0 else ("partial" if row.get("paid", 0) > 0 else "pending")
+                payment["amount"] = amount
+                payment["type"] = event_type
+                payment["method"] = "Goods Return" if event_type == "goods_return" else str(body.get("method", payment.get("method", "Cash")))[:60]
+                payment["date"] = str(body.get("date", payment.get("date", "")))[:30]
+                payment["reference"] = str(body.get("reference", payment.get("reference", "")))[:160]
+                payment["notes"] = str(body.get("notes", payment.get("notes", "")))[:500]
+                payment["returnItem"] = return_item if event_type == "goods_return" else ""
+                payment["returnQuantity"] = return_quantity if event_type == "goods_return" else 0
+                payment["returnReason"] = return_reason if event_type == "goods_return" else ""
+                payment["updatedAt"] = now_iso()
+                payment["updatedBy"] = user["id"]
+                db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(row), row["id"]))
+                db.execute("UPDATE records SET payload=? WHERE collection='pay' AND id=?", (json_dump(payment), payment_id))
+                verb = "goods return" if event_type == "goods_return" else "payment"
+                audit(db, user, "update", "pay", payment_id,
+                      f"Modified {verb} on {row.get('invoice', '')} to {_label_text(amount)}"
+                      + (f" ({return_quantity:g} x {return_item})" if event_type == "goods_return" else f" via {payment['method']}"))
+                db.execute("COMMIT")
+            except Exception:
+                db.execute("ROLLBACK")
+                raise
+        return self.send_json(200, {"receivable": row, "payment": payment})
 
     def record_shortage(self, user: dict, body: dict):
         if user["role"] not in {"super_admin", "admin"}:

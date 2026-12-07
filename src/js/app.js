@@ -862,7 +862,9 @@ const App=(()=>{
     const customer=findById(KEYS.cust,r.customerId),salesman=findById(KEYS.sales,r.salesmanId),delivery=findById(KEYS.deli,r.deliveryManId);
     const trail=(Data.list(KEYS.audit)||[]).filter(a=>String(a.entityId)===r.id).sort((a,b)=>String(b.timestamp).localeCompare(String(a.timestamp))).slice(0,6);
     const trailHtml=trail.length?`<div class="activity-trail"><div class="ol-label">Activity</div>${trail.map(a=>`<div class="trail-row"><span class="trail-action">${UI.escapeHtml(a.action)}</span><span class="trail-user">${UI.escapeHtml(a.user||'—')}</span><span class="trail-time">${UI.escapeHtml(UI.formatDate(a.timestamp))}</span>${a.details?`<small>${UI.escapeHtml(a.details)}</small>`:''}</div>`).join('')}</div>`:'';
-    const body=`<div class="pay-summary"><div><div class="ps-label">Invoice</div><div class="ps-val">${UI.escapeHtml(r.invoice)}</div></div><div><div class="ps-label">Status</div><div class="ps-val">${UI.escapeHtml(Data.effectiveStatus(r))}</div></div><div><div class="ps-label">Balance</div><div class="ps-val accent">${UI.formatMoney(r.balance)}</div></div></div><div class="record-detail-grid"><div><span>Customer</span><strong>${UI.escapeHtml(customer?.name||'Unknown Customer')}</strong></div><div><span>DSR</span><strong>${UI.escapeHtml(salesman?.name||'—')}</strong></div><div><span>Delivery route</span><strong>${UI.escapeHtml(delivery?.name||'—')}</strong></div><div><span>${r.isOpeningBalance?'Opening date':'Date'}</span><strong>${r.created?UI.formatDate(r.created):'—'}</strong></div>${r.sourceDate?`<div><span>Source sheet date</span><strong>${UI.formatDate(r.sourceDate)}</strong></div>`:''}<div><span>Original amount</span><strong>${UI.formatMoney(r.amount)}</strong></div><div><span>Paid</span><strong>${UI.formatMoney(r.paid)}</strong></div><div><span>Due date</span><strong>${r.dueDate?UI.formatDate(r.dueDate):'—'}</strong></div><div><span>Reference</span><strong>${UI.escapeHtml(r.reference||'—')}</strong></div><div><span>Notes</span><strong>${UI.escapeHtml(r.notes||'—')}</strong></div></div>${trailHtml}`;
+    const minePays=(Data.list(KEYS.pay)||[]).filter(p=>String(p.receivableId)===String(r.id)).sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||'')));
+    const payHtml=minePays.length?`<div class="pay-trail"><div class="ol-label">Payments & goods credits on this invoice (${minePays.length})</div>${minePays.map(p=>{const isRet=p.type==='goods_return';return `<div class="pay-trail-row"><span class="ptr-when">${p.date?UI.formatDate(p.date):'—'}</span><span class="ptr-what">${isRet?`Goods return · ${UI.escapeHtml(p.returnItem||'item')}${p.returnQuantity?` × ${UI.escapeHtml(String(p.returnQuantity))}`:''}`:UI.escapeHtml(p.method||'Cash')}${p.reference?` · ${UI.escapeHtml(p.reference)}`:''}</span><span class="ptr-who">${UI.escapeHtml(p.collectorName||'—')}</span><b class="ptr-amt">${UI.formatMoney(p.amount)}</b><span class="ptr-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${p.id}')">Info</button>${canEditPayment(p)?`<button class="btn-success btn-sm" onclick="App.editPayment('${p.id}')">Edit</button>`:''}</span></div>`;}).join('')}</div>`:'';
+    const body=`<div class="pay-summary"><div><div class="ps-label">Invoice</div><div class="ps-val">${UI.escapeHtml(r.invoice)}</div></div><div><div class="ps-label">Status</div><div class="ps-val">${UI.escapeHtml(Data.effectiveStatus(r))}</div></div><div><div class="ps-label">Balance</div><div class="ps-val accent">${UI.formatMoney(r.balance)}</div></div></div><div class="record-detail-grid"><div><span>Customer</span><strong>${UI.escapeHtml(customer?.name||'Unknown Customer')}</strong></div><div><span>DSR</span><strong>${UI.escapeHtml(salesman?.name||'—')}</strong></div><div><span>Delivery route</span><strong>${UI.escapeHtml(delivery?.name||'—')}</strong></div><div><span>${r.isOpeningBalance?'Opening date':'Date'}</span><strong>${r.created?UI.formatDate(r.created):'—'}</strong></div>${r.sourceDate?`<div><span>Source sheet date</span><strong>${UI.formatDate(r.sourceDate)}</strong></div>`:''}<div><span>Original amount</span><strong>${UI.formatMoney(r.amount)}</strong></div><div><span>Paid</span><strong>${UI.formatMoney(r.paid)}</strong></div><div><span>Due date</span><strong>${r.dueDate?UI.formatDate(r.dueDate):'—'}</strong></div><div><span>Reference</span><strong>${UI.escapeHtml(r.reference||'—')}</strong></div><div><span>Notes</span><strong>${UI.escapeHtml(r.notes||'—')}</strong></div></div>${payHtml}${trailHtml}`;
     UI.openModal('Receivable Details',body,()=>true,'Close','',{hideSave:true});
   };
 
@@ -888,6 +890,98 @@ const App=(()=>{
     const c=findById(KEYS.cust,r.customerId),s=findById(KEYS.sales,r.salesmanId),d=findById(KEYS.deli,r.deliveryManId);
     Data.audit('print','receipt',id,`Printed receipt ${r.invoice}`);
     UX.printReceipt({...r,customer:c?c.name:'—',salesman:s?s.name:'—',delivery:d?d.name:'—'});
+  };
+
+  const canEditPayment=(p)=>{
+    const u=Auth.currentUser();if(!u||!p)return false;
+    if(['super_admin','admin'].includes(u.role))return true;
+    return p.collectorUserId===u.id&&Auth.can('collectPayment');
+  };
+  const paymentTypeLabel=p=>p&&p.type==='goods_return'?'Goods return':'Cash / payment';
+
+  const viewPayment=(id)=>{
+    const p=findById(KEYS.pay,id);if(!p){UI.toast('Payment not found — it may have been deleted.','error');return;}
+    const r=findById(KEYS.rcv,p.receivableId),c=r?findById(KEYS.cust,r.customerId):null;
+    const isReturn=p.type==='goods_return';
+    const collector=entityLink(p.collectorRole==='salesman'?'salesman':'deliveryman',p.collectorProfileId,p.collectorName||'—');
+    const users=(Data.list(KEYS.users)||[]);
+    const recorder=users.find(u=>u.id===p.createdBy)||users.find(u=>u.id===p.collectorUserId);
+    const body=`<div class="pay-summary">
+        <div><div class="ps-label">${isReturn?'Goods credit':'Amount collected'}</div><div class="ps-val accent">${UI.formatMoney(p.amount)}</div></div>
+        <div><div class="ps-label">Type</div><div class="ps-val">${UI.escapeHtml(paymentTypeLabel(p))}</div></div>
+        <div><div class="ps-label">Date</div><div class="ps-val">${p.date?UI.formatDate(p.date):'—'}</div></div>
+      </div>
+      <div class="record-detail-grid">
+        <div><span>Original invoice</span><strong>${r?entityLink('receivable',r.id,r.invoice):'<span class="muted">Deleted invoice</span>'}</strong></div>
+        <div><span>Customer</span><strong>${c?entityLink('customer',c.id,c.name):'<span class="muted">—</span>'}</strong></div>
+        <div><span>Invoice balance now</span><strong>${r?UI.formatMoney(r.balance):'—'}</strong></div>
+        <div><span>Collected by</span><strong>${collector}</strong></div>
+        <div><span>Recorded by</span><strong>${UI.escapeHtml(recorder?(recorder.fullName||recorder.username):(p.collectorName||'—'))}</strong></div>
+        <div><span>Recorded on</span><strong>${p.createdAt?UI.formatDate(p.createdAt):(p.date?UI.formatDate(p.date):'—')}</strong></div>
+        <div><span>Method</span><strong>${UI.escapeHtml(p.method||'—')}</strong></div>
+        <div><span>Reference</span><strong>${UI.escapeHtml(p.reference||'—')}</strong></div>
+        ${isReturn?`<div><span>Returned item</span><strong>${UI.escapeHtml(p.returnItem||'—')}</strong></div><div><span>Quantity</span><strong>${UI.escapeHtml(String(p.returnQuantity||0))}</strong></div><div><span>Reason</span><strong>${UI.escapeHtml(p.returnReason||'—')}</strong></div>`:''}
+        <div><span>Notes</span><strong>${UI.escapeHtml(p.notes||'—')}</strong></div>
+      </div>
+      <div class="record-detail-actions">
+        ${r?`<button class="btn-outline btn-sm" onclick="App.viewReceivable('${r.id}')">Open invoice</button>`:''}
+        ${canEditPayment(p)?`<button class="btn-success btn-sm" onclick="App.editPayment('${p.id}')">Modify payment</button>`:''}
+      </div>`;
+    UI.openModal('Payment — original record',body,()=>true,'Close','',{hideSave:true});
+  };
+
+  const openPaymentForm=(id)=>{
+    const p=findById(KEYS.pay,id);if(!p)return;
+    if(!canEditPayment(p)){UI.toast('You can only modify payments you recorded yourself.','warn');return;}
+    const r=findById(KEYS.rcv,p.receivableId);if(!r){UI.toast('The invoice for this payment no longer exists.','error');return;}
+    const isReturn=p.type==='goods_return',methods=Config.getList('paymentMethods');
+    const body=`
+      <div class="pay-summary">
+        <div><div class="ps-label">Invoice</div><div class="ps-val">${UI.escapeHtml(r.invoice)}</div></div>
+        <div><div class="ps-label">Invoice balance</div><div class="ps-val">${UI.formatMoney(r.balance)}</div></div>
+        <div><div class="ps-label">Editing</div><div class="ps-val">${UI.escapeHtml(paymentTypeLabel(p))}</div></div>
+      </div>
+      <div class="form-row">
+        <div class="form-group"><label id="pAmountLabel">${isReturn?'Credit for returned goods *':'Cash collected *'}</label><input type="number" id="pAmt" min="0" step="0.01" value="${(p.amount||0).toFixed(2)}"></div>
+        <div class="form-group"><label>Collection type</label><select id="pType"><option value="cash"${isReturn?'':' selected'}>Cash / payment</option><option value="goods_return"${isReturn?' selected':''}>Returned goods</option></select></div>
+      </div>
+      <div class="form-group" id="pMethodGroup" ${isReturn?'hidden':''}><label>Payment method</label><select id="pMethod">${listOptions(methods,p.method||'Cash')}</select></div>
+      <div class="form-row" id="pReturnGroup" ${isReturn?'':'hidden'}>
+        <div class="form-group"><label>Returned item *</label><input id="pReturnItem" maxlength="160" placeholder="Product or item name" value="${UI.escapeHtml(p.returnItem||'')}"></div>
+        <div class="form-group"><label>Quantity *</label><input id="pReturnQuantity" type="number" min="0.01" step="0.01" placeholder="0" value="${p.returnQuantity||''}"></div>
+      </div>
+      <div class="form-group" id="pReasonGroup" ${isReturn?'':'hidden'}><label>Return reason *</label><input id="pReturnReason" maxlength="300" placeholder="Damaged, expired, customer rejected…" value="${UI.escapeHtml(p.returnReason||'')}"></div>
+      <div class="form-row">
+        <div class="form-group"><label>Date</label><input type="date" id="pDate" value="${p.date||Data.today()}"></div>
+        <div class="form-group"><label>Reference</label><input type="text" id="pRef" placeholder="Receipt no." value="${UI.escapeHtml(p.reference||'')}"></div>
+      </div>
+      <div class="form-group"><label>Notes</label><textarea id="pNotes" rows="2">${UI.escapeHtml(p.notes||'')}</textarea></div>
+      <p class="hint">The invoice balance and paid amount are corrected automatically when you save.</p>`;
+    const typeSelect=()=>{const isRet=$('#pType')?.value==='goods_return';$('#pReturnGroup').hidden=!isRet;$('#pReasonGroup').hidden=!isRet;$('#pMethodGroup').hidden=isRet;$('#pAmountLabel').textContent=isRet?'Credit for returned goods *':'Cash collected *';};
+    UI.openModal('Modify Payment',body,()=>{
+      const amt=Data.num($('#pAmt').value);
+      if(amt<=0){UI.toast('Enter a valid amount','error');return false;}
+      const maxAllowed=(r.balance||0)+(p.amount||0);
+      if(amt>maxAllowed){UI.toast('Amount exceeds what this invoice can carry','error');return false;}
+      const type=$('#pType').value,returnItem=Data.sanitizeText($('#pReturnItem').value),returnReason=Data.sanitizeText($('#pReturnReason').value),returnQuantity=Data.num($('#pReturnQuantity').value);
+      if(type==='goods_return'&&(!returnItem||!returnReason||returnQuantity<=0)){UI.toast('Enter the item, quantity and reason for the return.','error');return false;}
+      const updated={...p,amount:amt,type,method:type==='goods_return'?'Goods Return':$('#pMethod').value,date:$('#pDate').value||p.date,reference:Data.sanitizeText($('#pRef').value),notes:Data.sanitizeText($('#pNotes').value),returnItem:type==='goods_return'?returnItem:'',returnQuantity:type==='goods_return'?returnQuantity:0,returnReason:type==='goods_return'?returnReason:'',updatedAt:new Date().toISOString()};
+      if(Data.serverMode){
+        Data.updateServerPayment(updated).then(()=>{UI.toast('Payment updated','success');render();}).catch(error=>UI.toast(error.message,'error'));
+        return true;
+      }
+      const oldAmount=p.amount||0;
+      if(p.type!=='goods_return')r.paid=Math.max(0,(r.paid||0)-oldAmount);
+      r.balance=Math.max(0,Math.round(((r.balance||0)+oldAmount-amt)*100)/100);
+      if(type!=='goods_return')r.paid=(r.paid||0)+amt;
+      r.status=r.balance<=0?'paid':(r.paid>0?'partial':'pending');
+      Data.upsert(KEYS.rcv,r);
+      Data.upsert(KEYS.pay,updated);
+      Data.audit('update','pay',p.id,`Modified payment on ${r.invoice} to ${UI.formatMoney(amt)}`);
+      render();return true;
+    });
+    const sel=$('#pType');if(sel)sel.onchange=typeSelect;
+    setTimeout(()=>{const m=$('#pMethod');if(m){m.value=p.method||'Cash';}},0);
   };
 
   // ---------------- Customers ----------------
@@ -1243,11 +1337,11 @@ const App=(()=>{
     const page=filtered.slice(start,start+per);
     UI.table($('#payTable'),[
       {key:'date',label:'Date',type:'date'},{key:'reference',label:'Reference'},{key:'invoice',label:'Invoice',type:'html',render:p=>p.receivableId?entityLink('receivable',p.receivableId,p.invoice):'<span class="muted">—</span>'},{key:'customer',label:'Customer',type:'html',render:p=>entityLink('customer',p.customerId,p.customer)},{key:'amount',label:'Amount / credit',type:'money',align:'right'},{key:'method',label:'Type',type:'badge'},{key:'collector',label:'Collected by',type:'html',render:p=>entityLink(p.collectorRole==='salesman'?'salesman':'deliveryman',p.collectorProfileId,p.collector)},{key:'notes',label:'Details'}
-    ],page.map(p=>{const r=rcv.find(y=>y.id===p.receivableId);const c=r?cust.find(y=>y.id===r.customerId):null;const isReturn=p.type==='goods_return';return{_id:r?r.id:'',receivableId:r?r.id:'',customerId:r?r.customerId:'',date:p.date,reference:p.reference||'—',invoice:r?r.invoice:'—',customer:c?c.name:'—',amount:p.amount,method:isReturn?'Goods return · '+(p.returnItem||'item'):(p.method||'Cash'),collector:p.collectorName||'—',collectorProfileId:p.collectorProfileId||'',collectorRole:p.collectorRole||'',notes:isReturn?`${p.returnQuantity||''} × ${p.returnItem||'item'} · ${p.returnReason||''}`:(p.notes||'—')};}),{
+    ],page.map(p=>{const r=rcv.find(y=>y.id===p.receivableId);const c=r?cust.find(y=>y.id===r.customerId):null;const isReturn=p.type==='goods_return';return{payId:p.id,_id:r?r.id:'',receivableId:r?r.id:'',customerId:r?r.customerId:'',date:p.date,reference:p.reference||'—',invoice:r?r.invoice:'—',customer:c?c.name:'—',amount:p.amount,method:isReturn?'Goods return · '+(p.returnItem||'item'):(p.method||'Cash'),collector:p.collectorName||'—',collectorProfileId:p.collectorProfileId||'',collectorRole:p.collectorRole||'',notes:isReturn?`${p.returnQuantity||''} × ${p.returnItem||'item'} · ${p.returnReason||''}`:(p.notes||'—')};}),{
       empty:{title:'No payments recorded',text:'Use + Record Payment to collect cash or record returned goods.'},
       totals:filtered.length?{invoice:filtered.length+' shown',amount:filtered.reduce((a,p)=>a+(p.amount||0),0)}:null,
-      onRowClick:(p)=>p._id?viewReceivable(p._id):null,
-      rowActions:(r)=>r._id?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewReceivable('${r._id}')">View</button></div>`:''
+      onRowClick:(p)=>p.payId?viewPayment(p.payId):(p._id?viewReceivable(p._id):null),
+      rowActions:(r)=>r.payId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${r.payId}')">Info</button>${canEditPayment(findById(KEYS.pay,r.payId))?`<button class="btn-success btn-sm" onclick="App.editPayment('${r.payId}')">Edit</button>`:''}<button class="btn-outline btn-sm" onclick="App.viewReceivable('${r._id}')">Invoice</button></div>`:''
     });
     UI.pagination($('#payPagination'),filtered.length,state.pages.payments,per,(p)=>{state.pages.payments=p;renderPayments();});
     renderShortages();
@@ -1500,23 +1594,23 @@ const App=(()=>{
     const workerShortages=(Data.list(KEYS.short)||[]).filter(s=>s.workerProfileId===profileId);
     const shortageRow=s=>({date:s.date||s.createdAt||'',kind:'Shortage · '+shortageCategoryLabel(s.category),reference:s.invoice||'—',customer:s.customerId?customerName(s.customerId):'—',debit:0,cash:0,returned:0,collector:s.workerName||'—',details:UI.formatMoney(s.amount)+' · '+shortageStatusLabel(s.status)+(s.notes?' · '+s.notes:'')});
     if(type==='deliveryman'){
-      scoped.forEach(r=>{const deliveryState=r.deliveryStatus||(r.isOpeningBalance?'delivered':'pending');allRows.push({date:r.deliveredAt||r.created||Data.today(),kind:'Order · '+(({pending:'Awaiting delivery',out_for_delivery:'Out for delivery',delivered:'Delivered',partially_delivered:'Part delivered',returned:'Returned'})[deliveryState]||deliveryState),reference:r.invoice||'—',customer:customerName(r.customerId),orderAmount:r.amount||0,debit:0,cash:0,returned:0,details:r.deliveryNotes||'Delivery status'});});
+      scoped.forEach(r=>{const deliveryState=r.deliveryStatus||(r.isOpeningBalance?'delivered':'pending');allRows.push({receivableId:r.id,date:r.deliveredAt||r.created||Data.today(),kind:'Order · '+(({pending:'Awaiting delivery',out_for_delivery:'Out for delivery',delivered:'Delivered',partially_delivered:'Part delivered',returned:'Returned'})[deliveryState]||deliveryState),reference:r.invoice||'—',customer:customerName(r.customerId),orderAmount:r.amount||0,debit:0,cash:0,returned:0,details:r.deliveryNotes||'Delivery status'});});
       payments.filter(p=>p.collectorProfileId===profileId||(!p.collectorProfileId&&!p.collectorUserId&&scopedIds.has(p.receivableId))).forEach(p=>{
         const receivable=records.find(r=>r.id===p.receivableId);if(!receivable)return;
         const goods=p.type==='goods_return';
-        allRows.push({date:p.date||p.createdAt||'',kind:goods?'Goods returned':'Cash collected',reference:receivable.invoice||p.reference||'—',customer:customerName(receivable.customerId),orderAmount:0,debit:0,cash:goods?0:(p.amount||0),returned:goods?(p.amount||0):0,details:(goods?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.method||'Cash')+' · '+(p.reference||''))+(p.collectorName?' · Collected by '+p.collectorName:'')});
+        allRows.push({receivableId:receivable.id,paymentId:p.id,date:p.date||p.createdAt||'',kind:goods?'Goods returned':'Cash collected',reference:receivable.invoice||p.reference||'—',customer:customerName(receivable.customerId),orderAmount:0,debit:0,cash:goods?0:(p.amount||0),returned:goods?(p.amount||0):0,details:(goods?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.method||'Cash')+' · '+(p.reference||''))+(p.collectorName?' · Collected by '+p.collectorName:'')});
       });
       workerShortages.forEach(s=>allRows.push({date:s.date||s.createdAt||'',kind:'Shortage · '+shortageCategoryLabel(s.category),reference:s.invoice||'—',customer:s.customerId?customerName(s.customerId):'—',orderAmount:0,debit:0,cash:0,returned:0,details:UI.formatMoney(s.amount)+' · '+shortageStatusLabel(s.status)+(s.notes?' · '+s.notes:'')}));
     }else{
       scoped.forEach(r=>{
         const invoice=String(r.invoice||'Opening balance');
-        allRows.push({date:r.created||r.sourceDate||Data.today(),kind:r.isOpeningBalance?'Opening receivable':'Order',reference:invoice,customer:customerName(r.customerId),debit:r.amount||0,cash:0,returned:0,collector:'',details:r.notes||''});
+        allRows.push({receivableId:r.id,date:r.created||r.sourceDate||Data.today(),kind:r.isOpeningBalance?'Opening receivable':'Order',reference:invoice,customer:customerName(r.customerId),debit:r.amount||0,cash:0,returned:0,collector:'',details:r.notes||''});
         const recordedCash=payments.filter(p=>p.receivableId===r.id&&p.type!=='goods_return').reduce((sum,p)=>sum+(p.amount||0),0);
         const carriedPaid=Math.max(0,(r.paid||0)-recordedCash);
-        if(carriedPaid>0)allRows.push({date:r.created||r.sourceDate||Data.today(),kind:r.isOpeningBalance?'Opening payments already on sheet':'Initial payment',reference:invoice,customer:customerName(r.customerId),debit:0,cash:carriedPaid,returned:0,collector:r.isOpeningBalance?'Opening sheet':'Recorded with order',details:r.isOpeningBalance?'Paid before this app began':'Initial cash received with this order'});
+        if(carriedPaid>0)allRows.push({receivableId:r.id,date:r.created||r.sourceDate||Data.today(),kind:r.isOpeningBalance?'Opening payments already on sheet':'Initial payment',reference:invoice,customer:customerName(r.customerId),debit:0,cash:carriedPaid,returned:0,collector:r.isOpeningBalance?'Opening sheet':'Recorded with order',details:r.isOpeningBalance?'Paid before this app began':'Initial cash received with this order'});
         payments.filter(p=>p.receivableId===r.id).forEach(p=>{
           const goods=p.type==='goods_return';
-          allRows.push({date:p.date||p.createdAt||'',kind:goods?'Goods returned':'Cash collected',reference:invoice,customer:customerName(r.customerId),debit:0,cash:goods?0:(p.amount||0),returned:goods?(p.amount||0):0,collector:p.collectorName||'—',details:goods?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.method||'Cash')+(p.reference?' · '+p.reference:'')});
+          allRows.push({receivableId:r.id,paymentId:p.id,date:p.date||p.createdAt||'',kind:goods?'Goods returned':'Cash collected',reference:invoice,customer:customerName(r.customerId),debit:0,cash:goods?0:(p.amount||0),returned:goods?(p.amount||0):0,collector:p.collectorName||'—',details:goods?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.method||'Cash')+(p.reference?' · '+p.reference:'')});
         });
       });
       if(type==='salesman')workerShortages.forEach(s=>allRows.push(shortageRow(s)));
@@ -1568,7 +1662,10 @@ const App=(()=>{
       ?(rangeStart&&rangeEnd?UI.formatDate(rangeStart)+' → '+UI.formatDate(rangeEnd):rangeStart?'From '+UI.formatDate(rangeStart):rangeEnd?'Up to '+UI.formatDate(rangeEnd):'Choose dates')
       :(rangeSelect?.selectedOptions?.[0]?.textContent||'All available history');
     state.statementView={type,title:(type==='customer'?'Customer':type==='salesman'?'DSR Salesman':'Delivery Man')+' statement',profileName:profile?.name||'—',profileMeta,rangeLabel,summary:summaryItems,columns,rows};
-    UI.table($('#statementTable'),columns,rows,{empty:{title:'No activity in this period',text:'Try a wider range or another profile.'}});
+    UI.table($('#statementTable'),columns,rows,{empty:{title:'No activity in this period',text:'Try a wider range or another profile.'},
+      onRowClick:row=>row.paymentId?viewPayment(row.paymentId):(row.receivableId?viewReceivable(row.receivableId):null),
+      rowActions:row=>row.paymentId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${row.paymentId}')">Info</button>${canEditPayment(findById(KEYS.pay,row.paymentId))?`<button class="btn-success btn-sm" onclick="App.editPayment('${row.paymentId}')">Edit</button>`:''}</div>`:(row.receivableId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewReceivable('${row.receivableId}')">Open</button>${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${row.receivableId}')">Edit</button>`:''}</div>`:'')
+    });
     try{UI.enhanceAllSelects();}catch(e){}
   };
 
@@ -2265,7 +2362,7 @@ const App=(()=>{
 
   const api={
     start,go,render,clearSessionData,
-    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,
+    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,assignDriver,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,

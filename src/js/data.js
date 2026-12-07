@@ -42,6 +42,7 @@ const Data = (()=>{
   const enableServerMode=enabled=>{serverMode=!!enabled;if(!serverMode){memory={};serverWriteQueue=Promise.resolve();}};
   const refreshServerData=async()=>{const fresh=await Auth.request('/api/bootstrap');hydrate(fresh.data||{});return fresh;};
   const recordServerPayment=async(body)=>{const result=await Auth.recordPayment(body);await refreshServerData();return result;};
+  const updateServerPayment=async(body)=>{const result=await Auth.request('/api/payments/update',{method:'POST',body:JSON.stringify(body)});await refreshServerData();return result;};
 
   const uid=()=>'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   const today=()=>new Date().toISOString().slice(0,10);
@@ -339,7 +340,7 @@ const Data = (()=>{
     init,list,upsert,remove,deleteRecords,get,set,aggregate,monthlyTrend,importCSV,exportCSV,
     loadCreditsSeed,clearAll,backup,restore,audit,KEYS,num,uid,today,
     normalizeRecord,normalizeCustomer,normalizeParty,storageOk,
-    enableServerMode,hydrate,refreshServerData,recordServerPayment,get serverMode(){return serverMode;},
+    enableServerMode,hydrate,refreshServerData,recordServerPayment,updateServerPayment,get serverMode(){return serverMode;},
     cleanName,sanitizeName,sanitizeText,sanitizePhone,titleCase,statusFor,agingBucket,agingLabels,effectiveStatus,daysOverdue
   };
 })();
