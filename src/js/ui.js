@@ -120,7 +120,7 @@ const UI = (()=>{
     panel.innerHTML='<input type="search" class="combo-search" placeholder="Type to filter…" autocomplete="off"><div class="combo-list" role="listbox"></div>';
     wrap.appendChild(btn);wrap.appendChild(panel);
     const search=panel.querySelector('.combo-search'),list=panel.querySelector('.combo-list');
-    const showSearch=()=>select.options.length>=4;
+    const showSearch=()=>select.options.length>=3;
     const currentLabel=()=>select.selectedOptions[0]?.textContent||select.options[0]?.textContent||'—';
     const sync=()=>{btn.querySelector('.combo-val').textContent=truncate(currentLabel(),34);btn.disabled=select.disabled;};
     const close=()=>{panel.hidden=true;btn.setAttribute('aria-expanded','false');};

@@ -54,15 +54,50 @@ const UX = (()=>{
     el.classList.toggle('show',!!show);
   };
 
-  const printReceipt=(data)=>{
+  // ---- In-app document preview + save to device ----
+  const previewState={title:'',filename:'',html:''};
+  let previewBound=false;
+  const downloadFile=(filename,content,mime)=>{
+    try{
+      const blob=new Blob([content],{type:mime||'text/html;charset=utf-8'});
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();
+      setTimeout(()=>{a.remove();URL.revokeObjectURL(url);},500);
+      UI.toast('Saved to your device: '+filename,'success');
+    }catch(e){UI.toast('This browser could not save the file. Use Print instead.','error');}
+  };
+  const closePreview=()=>{
+    const o=document.getElementById('previewOverlay');if(o)o.hidden=true;
+    const f=document.getElementById('previewFrame');if(f)f.srcdoc='';
+    document.body.classList.remove('preview-open');
+  };
+  const bindPreview=()=>{
+    if(previewBound)return;previewBound=true;
+    const dl=document.getElementById('previewDownload'),pr=document.getElementById('previewPrint'),cl=document.getElementById('previewClose');
+    if(dl)dl.onclick=()=>downloadFile(previewState.filename,previewState.html);
+    if(pr)pr.onclick=()=>{const f=document.getElementById('previewFrame');try{f.contentWindow.focus();f.contentWindow.print();}catch(e){UI.toast('Open the preview and use your browser\'s print option.','warn');}};
+    if(cl)cl.onclick=closePreview;
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('previewOverlay')?.hidden)closePreview();});
+  };
+  const showPreview=(title,filename,html)=>{
+    const overlay=document.getElementById('previewOverlay'),frame=document.getElementById('previewFrame'),titleEl=document.getElementById('previewTitle');
+    if(!overlay||!frame){downloadFile(filename,html);return;}
+    bindPreview();
+    previewState.title=title;previewState.filename=filename;previewState.html=html;
+    if(titleEl)titleEl.textContent=title;
+    overlay.hidden=false;document.body.classList.add('preview-open');
+    frame.srcdoc=html;
+  };
+  const slug=value=>String(value||'document').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'document';
+
+  const receiptHtml=(data)=>{
     const company=Config.get('companyName')||'Guled Credit Management';
+    const owner=Config.get('companyOwner')||'Abdirisaq Xiish';
     const money=UI.formatMoney, date=UI.formatDate, esc=UI.escapeHtml;
-    const win=window.open('','_blank');
-    if(!win){UI.toast('Allow pop-ups to print receipts','warn');return;}
-    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt ${esc(data.invoice)}</title>
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt ${esc(data.invoice)}</title>
       <style>
-        *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:40px;color:#0f172a;margin:0}
-        .receipt{max-width:640px;margin:0 auto;border:2px solid #0f172a;padding:32px;border-radius:18px}
+        *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:40px;color:#0f172a;margin:0;background:#f1f5f9}
+        .receipt{max-width:640px;margin:0 auto;border:2px solid #0f172a;padding:32px;border-radius:18px;background:#fff}
         .header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;border-bottom:2px solid #0f172a;padding-bottom:18px}
         .logo{font-size:22px;font-weight:900;letter-spacing:-.5px}.tag{font-size:11px;color:#64748b;margin-top:2px}
         .rno{text-align:right;font-size:13px;font-weight:700}
@@ -70,8 +105,8 @@ const UX = (()=>{
         .line{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:10px 0;font-size:14px}
         .total{display:flex;justify-content:space-between;font-size:20px;font-weight:900;margin-top:18px;padding-top:16px;border-top:2px solid #0f172a}
         .footer{margin-top:28px;font-size:11px;color:#64748b;text-align:center;border-top:1px dashed #cbd5e1;padding-top:14px}
-        @media print{body{padding:0}.receipt{border:none}}
-      </style></head><body onload="window.print()">
+        @media print{body{padding:0;background:#fff}.receipt{border:none}}
+      </style></head><body>
       <div class="receipt">
         <div class="header"><div><div class="logo">${esc(company)}</div><div class="tag">${esc(Config.get('companyTagline')||'Receivables Management')}</div></div><div class="rno">Receipt<br>${esc(data.invoice)}</div></div>
         <div class="details">
@@ -82,18 +117,20 @@ const UX = (()=>{
         <div class="line"><span>Paid</span><span>${money(data.paid)}</span></div>
         <div class="line"><span>Balance Due</span><span>${money(data.balance)}</span></div>
         <div class="total"><span>Total Due</span><span>${money(data.balance)}</span></div>
-        <div class="footer">Thank you for your business. Generated by ${esc(company)}.</div>
-      </div></body></html>`);
-    win.document.close();
+        <div class="footer">Thank you for your business.<br>${esc(company)} · Owned by ${esc(owner)}</div>
+      </div></body></html>`;
   };
 
-  const printStatement=(view)=>{
+  const printReceipt=(data)=>{
+    showPreview('Receipt '+data.invoice,'receipt_'+slug(data.invoice)+'.html',receiptHtml(data));
+  };
+
+  const statementHtml=(view)=>{
     const company=Config.get('companyName')||'Guled Credit Management';
+    const owner=Config.get('companyOwner')||'Abdirisaq Xiish';
     const esc=UI.escapeHtml,money=UI.formatMoney,date=UI.formatDate;
     const rows=Array.isArray(view?.rows)?view.rows:[];
     const columns=Array.isArray(view?.columns)?view.columns:[];
-    const win=window.open('','_blank');
-    if(!win){UI.toast('Allow pop-ups to print statements','warn');return;}
     const companyMeta=[Config.get('companyPhone'),Config.get('companyEmail'),Config.get('companyAddress')].filter(Boolean).map(esc).join(' · ');
     const summary=(view.summary||[]).map(item=>`<div class="metric${item.accent?' accent':''}${item.danger?' metric-danger':''}"><span>${esc(item.label)}</span><strong>${esc(item.value)}</strong></div>`).join('');
     const head=columns.map(c=>`<th class="${c.align==='right'?'num':''}">${esc(c.label)}</th>`).join('');
@@ -114,15 +151,11 @@ const UX = (()=>{
     }).join('');
     const generated=new Date().toLocaleString();
     const title=esc(view.title||'Account statement');
-    win.document.open();
-    win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title} — ${esc(view.profileName||'')}</title>
+    return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title} — ${esc(view.profileName||'')}</title>
       <style>
         @page{size:A4 landscape;margin:10mm}
         *{box-sizing:border-box}
         body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
-        .toolbar{position:sticky;top:0;z-index:2;display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;background:#0f172a}
-        .toolbar button{border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer;background:#2563eb;color:#fff}
-        .toolbar button.ghost{background:#334155;color:#e2e8f0}
         .sheet{width:min(1120px,100%);margin:16px auto;background:#fff;padding:28px 30px;border-radius:12px;box-shadow:0 8px 30px rgba(15,23,42,.12)}
         .head{display:flex;justify-content:space-between;gap:24px;border-bottom:3px solid #0f172a;padding-bottom:16px}
         .brand h1{margin:0;font-size:24px;letter-spacing:-.4px}
@@ -157,22 +190,23 @@ const UX = (()=>{
         .signatures{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px}
         .signatures div{border-top:1px solid #94a3b8;padding-top:6px;color:#64748b;font-size:10px}
         .footer{margin-top:16px;padding-top:10px;border-top:1px dashed #cbd5e1;display:flex;justify-content:space-between;gap:20px;color:#64748b;font-size:9px}
-        @media print{body{background:#fff}.toolbar{display:none}.sheet{width:auto;margin:0;padding:0;box-shadow:none;border-radius:0}}
+        @media print{body{background:#fff}.sheet{width:auto;margin:0;padding:0;box-shadow:none;border-radius:0}}
         @media (max-width:700px){.summary{grid-template-columns:repeat(2,1fr)}.head,.profile{flex-direction:column}.doc,.profile .period{text-align:left}}
       </style></head><body>
-      <div class="toolbar"><button onclick="window.print()">Print / Save PDF</button><button class="ghost" onclick="window.close()">Close</button></div>
       <div class="sheet">
-        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${companyMeta?'<br>'+companyMeta:''}</p></div><div class="doc"><strong>${title}</strong><span>${esc(view.profileName||'')}</span><span>Generated ${esc(generated)}</span></div></div>
+        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${companyMeta?'<br>'+companyMeta:''}<br>Owned by ${esc(owner)}</p></div><div class="doc"><strong>${title}</strong><span>${esc(view.profileName||'')}</span><span>Generated ${esc(generated)}</span></div></div>
         <div class="profile"><div><h2>${esc(view.profileName||'Account')}</h2><p>${esc(view.profileMeta||'Account activity and balance')}</p></div><div class="period"><strong>Period:</strong> ${esc(view.rangeLabel||'All available history')}<br><strong>Rows:</strong> ${rows.length}</div></div>
         <div class="summary">${summary}</div>
         <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
         <div class="note">Payments are credited to the invoice when recorded by the delivery team, DSR or office. Returned goods are shown as a separate credit. The running balance is calculated from the statement opening balance.</div>
         <div class="signatures"><div>Prepared by / Date</div><div>Customer or receiver / Date</div></div>
         <div class="footer"><span>${esc(company)} · ${esc(Config.get('companyPhone')||'')} · ${esc(Config.get('companyEmail')||'')}</span><span>Computer-generated statement</span></div>
-      </div></body></html>`);
-    win.document.close();
-    win.focus();
+      </div></body></html>`;
   };
 
-  return{debounce,validate,required,positive,nonNegative,email,maxLength,confirmModal,toastUndo,performUndo,loading,printReceipt,printStatement};
+  const printStatement=(view)=>{
+    showPreview(view?.title||'Account statement','statement_'+slug(view?.profileName||'account')+'.html',statementHtml(view));
+  };
+
+  return{debounce,validate,required,positive,nonNegative,email,maxLength,confirmModal,toastUndo,performUndo,loading,printReceipt,printStatement,downloadFile,closePreview};
 })();

@@ -681,24 +681,56 @@ const App=(()=>{
     },{confirmLabel:'Delete'});
   };
 
+  const formMemoryKey=()=>{const u=Auth.currentUser();return u?'guled_formmemory_'+u.id:'';};
+  const loadFormMemory=()=>{try{const k=formMemoryKey();return k?JSON.parse(localStorage.getItem(k)||'{}')||{}:{};}catch(e){return {};}};
+  const saveFormMemory=(patch)=>{try{const k=formMemoryKey();if(!k)return;const mem={...loadFormMemory(),...patch};localStorage.setItem(k,JSON.stringify(mem));}catch(e){}};
+  const customerUsage=()=>{const counts={};Data.list(KEYS.rcv).forEach(r=>{if(r.customerId)counts[r.customerId]=(counts[r.customerId]||0)+1;});return counts;};
+
   const openReceivableForm=(id)=>{
     if(id&&!Auth.can('editReceivable')){UI.toast('You can only create receivables for your assigned DSR profile.','warn');return;}
     if(!id&&!Auth.can('createReceivable')){UI.toast('Your account cannot create receivables.','warn');return;}
     const r=id?findById(KEYS.rcv,id):null;
     const cust=Data.list(KEYS.cust),sales=Data.list(KEYS.sales),deli=Data.list(KEYS.deli);
     const current=Auth.currentUser(),salesperson=current?.role==='salesman';
+    const smart=!r&&Config.get('smartDefaults')!==false;
+    const memory=smart?loadFormMemory():{};
+    const usage=smart?customerUsage():{};
+    const suggestedSales=(()=>{
+      if(!smart)return '';
+      if(memory.salesmanId&&sales.some(x=>x.id===memory.salesmanId))return memory.salesmanId;
+      if(current?.profileId&&sales.some(x=>x.id===current.profileId))return current.profileId;
+      if(sales.length===1)return sales[0].id;
+      return '';
+    })();
+    const suggestedDelivery=(()=>{
+      if(!smart)return '';
+      const routes=suggestedSales?Data.list(KEYS.assign).filter(a=>a.salesmanId===suggestedSales).map(a=>a.deliveryManId).filter(x=>deli.some(d=>d.id===x)):[];
+      if(memory.deliveryManId&&deli.some(x=>x.id===memory.deliveryManId)&&(!routes.length||routes.includes(memory.deliveryManId)))return memory.deliveryManId;
+      if(routes.length===1)return routes[0];
+      if(deli.length===1)return deli[0].id;
+      return '';
+    })();
+    const orderedCustomers=()=>{
+      if(!smart)return cust;
+      return cust.slice().sort((a,b)=>{
+        if(a.id===memory.customerId)return -1;if(b.id===memory.customerId)return 1;
+        const ca=usage[a.id]||0,cb=usage[b.id]||0;
+        if(ca!==cb)return cb-ca;
+        return String(a.name||'').localeCompare(String(b.name||''));
+      });
+    };
     const restrictedSalesEdit=!!(r&&salesperson);
     const assignedRoutes=Data.list(KEYS.assign).filter(a=>a.salesmanId===current?.profileId).map(a=>a.deliveryManId);
     const routeList=salesperson?deli.filter(d=>assignedRoutes.includes(d.id)):deli;
-    const salesmanField=Auth.can('manageRoutes')?`<div class="form-group"><label>DSR *</label><select id="fSales">${options(KEYS.sales,r?r.salesmanId:'','Select DSR…')}</select></div>`:`<div class="form-group"><label>Your DSR profile</label><div class="readonly-profile">${UI.escapeHtml(sales.find(s=>s.id===current?.profileId)?.name||current?.fullName||'Assigned profile')}</div><input type="hidden" id="fSales" value="${UI.escapeHtml(current?.profileId||'')}"></div>`;
-    const deliveryField=Auth.can('manageRoutes')?`<div class="form-group"><label>Delivery Man *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}>${options(KEYS.deli,r?r.deliveryManId:'','Select delivery route…')}</select></div>`:`<div class="form-group"><label>Assigned Delivery Route *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}><option value="">Select delivery route…</option>${routeList.map(d=>`<option value="${d.id}" ${r?.deliveryManId===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>`;
+    const salesmanField=Auth.can('manageRoutes')?`<div class="form-group"><label>DSR *</label><select id="fSales">${options(KEYS.sales,r?r.salesmanId:suggestedSales,'Select DSR…')}</select></div>`:`<div class="form-group"><label>Your DSR profile</label><div class="readonly-profile">${UI.escapeHtml(sales.find(s=>s.id===current?.profileId)?.name||current?.fullName||'Assigned profile')}</div><input type="hidden" id="fSales" value="${UI.escapeHtml(current?.profileId||'')}"></div>`;
+    const deliveryField=Auth.can('manageRoutes')?`<div class="form-group"><label>Delivery Man *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}>${options(KEYS.deli,r?r.deliveryManId:suggestedDelivery,'Select delivery route…')}</select></div>`:`<div class="form-group"><label>Assigned Delivery Route *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}><option value="">Select delivery route…</option>${routeList.map(d=>`<option value="${d.id}" ${(r?r.deliveryManId:suggestedDelivery)===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>`;
     const paidByField=!r&&!salesperson&&Auth.can('collectPayment')
       ?`<div class="form-group"><label>Initial cash received by</label><select id="fPaidBy"><option value="delivery">Delivery man (selected route)</option><option value="salesman">DSR salesman (selected)</option><option value="office">Office / admin</option></select></div>`
       :`<div class="form-group"><label>Payment recording</label><div class="readonly-profile">${r?'Use Collect or Record Payment.':'Delivery staff record collections.'}</div><input type="hidden" id="fPaidBy" value="office"></div>`;
     const today=Data.today();
     const body=`
       <div class="form-row">
-        <div class="form-group"><label>Customer *</label><select id="fCust" ${restrictedSalesEdit?'disabled':''}>${options(KEYS.cust,r?r.customerId:'',cust.length?'Select customer…':'No customers yet')}</select><input type="text" id="fCustNew" class="mt-8" placeholder="Or type a new customer name" ${restrictedSalesEdit?'hidden':''}></div>
+        <div class="form-group"><label>Customer *</label><select id="fCust" ${restrictedSalesEdit?'disabled':''}><option value="">${cust.length?'Select customer…':'No customers yet'}</option>${orderedCustomers().map(x=>`<option value="${x.id}" ${x.id===(r?r.customerId:(smart?memory.customerId:''))?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('')}</select><input type="text" id="fCustNew" class="mt-8" placeholder="Or type a new customer name" ${restrictedSalesEdit?'hidden':''}>${smart?'<p class="hint">Suggestions follow your recent work — change anything freely.</p>':''}</div>
         ${salesmanField}
       </div>
       <div class="form-row">
@@ -759,6 +791,7 @@ const App=(()=>{
         Data.audit('payment','receivable',rec.id,'Initial payment '+UI.formatMoney(paid)+' recorded for '+rec.invoice+' by '+collectorName);
       }
       Data.audit(r?'update':'create','receivable',rec.id,(r?'Updated ':'Created ')+rec.invoice);
+      if(smart)saveFormMemory({customerId,salesmanId,deliveryManId});
       UI.toast(r?'Receivable updated':'Receivable created','success');
       render();
       return true;
@@ -883,6 +916,56 @@ const App=(()=>{
       UX.toastUndo('Receivable deleted',()=>{Data.upsert(KEYS.rcv,r);render();});
       render();
     },{confirmLabel:'Delete'});
+  };
+
+  const openAbout=()=>{
+    const company=Config.get('companyName')||'Guled Credit Management';
+    const owner=Config.get('companyOwner')||'Abdirisaq Xiish';
+    const version=Config.get('appVersion')||'4.1';
+    const body=`<div class="about-hero"><div class="about-mark">G</div><div><h2>${UI.escapeHtml(company)}</h2><p class="muted">Debtors ledger · Collections · Team management</p></div></div>
+      <div class="record-detail-grid">
+        <div><span>Owner & designer</span><strong>${UI.escapeHtml(owner)}</strong></div>
+        <div><span>Version</span><strong>v${UI.escapeHtml(version)}</strong></div>
+        <div><span>Platform</span><strong>Web app — works on phone, tablet and PC</strong></div>
+        <div><span>Data safety</span><strong>Automatic cloud backups after every change</strong></div>
+        <div><span>Languages</span><strong>English · Kiswahili</strong></div>
+        <div><span>Currency</span><strong>TZS with live formatting</strong></div>
+      </div>
+      <p class="hint" style="margin-top:10px">Receivables & collections · goods returns · DSR, route and supervisor teams · statements with PDF export · aging analysis · worker shortages · audit log · role-based dashboards · Excel imports and CSV exports.</p>`;
+    UI.openModal('About '+company,body,()=>true,'Close','',{hideSave:true});
+  };
+  const openContact=()=>{
+    const phone=Config.get('companyPhone')||'',email=Config.get('companyEmail')||'',address=Config.get('companyAddress')||'';
+    const owner=Config.get('companyOwner')||'Abdirisaq Xiish';
+    const body=`<div class="about-hero"><div class="about-mark">☎</div><div><h2>Contact & support</h2><p class="muted">We are here to help — reach the office on any channel below.</p></div></div>
+      <div class="record-detail-grid">
+        <div><span>Owner</span><strong>${UI.escapeHtml(owner)}</strong></div>
+        <div><span>Phone</span><strong>${phone?UI.escapeHtml(phone):'<span class="muted">Add in Settings → Business Profile</span>'}</strong></div>
+        <div><span>Email</span><strong>${email?UI.escapeHtml(email):'<span class="muted">Add in Settings → Business Profile</span>'}</strong></div>
+        <div><span>Address</span><strong>${address?UI.escapeHtml(address):'<span class="muted">Add in Settings → Business Profile</span>'}</strong></div>
+      </div>
+      <div class="record-detail-actions">
+        ${phone?`<a class="btn-outline btn-sm" href="tel:${UI.escapeHtml(phone)}">Call office</a>`:''}
+        ${email?`<a class="btn-outline btn-sm" href="mailto:${UI.escapeHtml(email)}?subject=Guled%20Credit%20Management">Email support</a>`:''}
+        <button class="btn-outline btn-sm" id="contactSettingsBtn" type="button">Business profile settings</button>
+      </div>`;
+    UI.openModal('Contact & Support',body,()=>true,'Close','',{hideSave:true});
+    const b=$('#contactSettingsBtn');if(b)b.onclick=()=>{UI.closeModal();go('settings');};
+  };
+  const openHelp=()=>{
+    const body=`<div class="about-hero"><div class="about-mark">?</div><div><h2>Help & shortcuts</h2><p class="muted">Everything you can do, and how to move fast.</p></div></div>
+      <div class="record-detail-grid">
+        <div><span>Global search</span><strong>Ctrl + K (or the search icon in the header)</strong></div>
+        <div><span>Switch theme</span><strong>Tap the moon/sun button in the sidebar</strong></div>
+        <div><span>Close pop-ups</span><strong>Esc — or tap outside the panel</strong></div>
+        <div><span>Record a payment</span><strong>Receivables → Collect — only your own invoices are listed</strong></div>
+        <div><span>Fix a payment</span><strong>Payments → click a row → Modify payment (own records; admins any)</strong></div>
+        <div><span>Print / PDF</span><strong>Any Print button opens an in-app preview — then Print or Save to device</strong></div>
+        <div><span>Statements</span><strong>Pick a customer, DSR, route or delivery man — rows open the original documents</strong></div>
+        <div><span>Bulk actions</span><strong>Receivables → Select — tick rows to delete or update in bulk</strong></div>
+      </div>
+      <p class="hint" style="margin-top:10px">Need something explained? Use Contact — the business profile phone and email are shown there.</p>`;
+    UI.openModal('Help & Shortcuts',body,()=>true,'Close','',{hideSave:true});
   };
 
   const printReceipt=(id)=>{
@@ -1846,6 +1929,12 @@ const App=(()=>{
   };
 
   const renderSettings=()=>{
+    const fy=$('#footYear');if(fy)fy.textContent=String(new Date().getFullYear());
+    const avl=$('#appVersionLabel');if(avl)avl.textContent='v'+(Config.get('appVersion')||'4.1');
+    const smartToggle=$('#setSmartDefaults');
+    if(smartToggle){smartToggle.checked=Config.get('smartDefaults')!==false;if(!smartToggle.dataset.bound){smartToggle.dataset.bound='1';smartToggle.onchange=()=>{Config.set('smartDefaults',smartToggle.checked);UI.toast(smartToggle.checked?'Smart form defaults on':'Smart form defaults off','info');};}}
+    const road=$('#roadmapList');
+    if(road&&!road.dataset.bound){road.dataset.bound='1';road.innerHTML=['SMS & WhatsApp payment reminders','Email statements with PDF attachment','Barcode / QR scan for goods returns','Route cash reconciliation sheet','Multi-currency & multi-branch ledgers','Customer portal PIN sign-in','Scheduled backup health reports','Bulk customer merge & cleanup','DSR sales targets & commission reports','Installable offline app (PWA)'].map(x=>`<span class="badge-soft">${UI.escapeHtml(x)}</span>`).join('');}
     const isAdmin=Auth.can('admin');
     const currentRole=(Auth.currentUser()||{}).role;
     const canSync=isAdmin;
@@ -2303,6 +2392,9 @@ const App=(()=>{
     on('#statementFrom','onchange',renderStatements);
     on('#statementTo','onchange',renderStatements);
     on('#statementExport','onclick',exportStatement);
+    on('#footAbout','onclick',openAbout);on('#footContact','onclick',openContact);on('#footHelp','onclick',openHelp);
+    on('#footTop','onclick',()=>window.scrollTo({top:0,behavior:'smooth'}));
+    on('#setAbout','onclick',openAbout);on('#setContact','onclick',openContact);on('#setHelp','onclick',openHelp);
     on('#statementPrint','onclick',()=>{const view=state.statementView;if(!view||!view.rows.length){UI.toast('There is no statement activity to print.','info');return;}Data.audit('print','statement',state.statementProfileId||'',`Printed ${view.type} statement`);UX.printStatement(view);});
     on('#viewAllReceivables','onclick',()=>go('receivables'));
     $$('#dashRange .range-chip').forEach(chip=>chip.onclick=()=>{state.dashRange=chip.dataset.range;state.dashRangeTouched=true;state.dashAnimated=false;$$('#dashRange .range-chip').forEach(c=>c.classList.toggle('active',c===chip));renderDashboard();});
@@ -2362,7 +2454,7 @@ const App=(()=>{
 
   const api={
     start,go,render,clearSessionData,
-    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,
+    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,assignDriver,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
