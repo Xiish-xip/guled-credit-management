@@ -662,7 +662,18 @@ const App=(()=>{
     if(!Auth.can('editReceivable')){UI.toast('Only an administrator can delete receivables.','warn');return;}
     if(!state.selected.size){UI.toast('Nothing selected','warn');return;}
     const ids=[...state.selected];const removed=ids.map(id=>findById(KEYS.rcv,id)).filter(Boolean);
-    UX.confirmModal('Delete '+ids.length+' receivable'+(ids.length===1?'':'s'),'This will remove the selected records. You can undo right after.',()=>{
+    UX.confirmModal('Delete '+ids.length+' receivable'+(ids.length===1?'':'s'),'This permanently removes the selected records and their payments. You can undo right after.',()=>{
+      if(Data.serverMode){
+        Data.deleteRecords('rcv',ids).then(()=>{
+          state.selected.clear();state.bulk=false;
+          UX.toastUndo('Deleted '+removed.length+' receivable'+(removed.length===1?'':'s'),async()=>{
+            for(const r of removed){Data.upsert(KEYS.rcv,r);}
+            await Data.refreshServerData();render();
+          });
+          render();
+        }).catch(error=>UI.toast(error.message,'error'));
+        return;
+      }
       removed.forEach(r=>{Data.remove(KEYS.rcv,r.id);Data.audit('delete','receivable',r.id,'Bulk deleted '+r.invoice);});
       state.selected.clear();state.bulk=false;
       UX.toastUndo('Deleted '+removed.length+' receivable'+(removed.length===1?'':'s'),()=>{removed.forEach(r=>Data.upsert(KEYS.rcv,r));render();});
@@ -769,8 +780,13 @@ const App=(()=>{
     if(!id){
       const cust=Data.list(KEYS.cust),rows=Data.list(KEYS.rcv).filter(x=>(x.balance||0)>0).map(r=>({r,c:cust.find(y=>y.id===r.customerId)})).sort((a,b)=>String(a.c?.name||'').localeCompare(String(b.c?.name||''))||String(a.r.invoice||'').localeCompare(String(b.r.invoice||'')));
       if(!rows.length){UI.toast('There are no outstanding invoices to collect.','info');return;}
-      const opts=()=>{const q=($('#payPickSearch')?.value||'').toLowerCase();return rows.filter(({r,c})=>`${r.invoice} ${c?c.name:''} ${c?c.phone:''}`.toLowerCase().includes(q)).map(({r,c})=>`<option value="${r.id}">${UI.escapeHtml(r.invoice)} · ${UI.escapeHtml(c?c.name:'—')} · ${UI.formatMoney(r.balance)}</option>`).join('')||'<option value="">No matching outstanding invoice</option>';};
-      const body=`<div class="form-group"><label>Find invoice or customer</label><input type="search" id="payPickSearch" placeholder="Type invoice, customer or phone"></div><div class="form-group"><label>Outstanding invoice *</label><select id="payPickInvoice">${opts()}</select></div><p class="hint">Only invoices with a balance are listed.</p>`;
+      const totalDue=rows.reduce((sum,x)=>sum+(x.r.balance||0),0);
+      const current=Auth.currentUser();
+      const opts=()=>{const q=($('#payPickSearch')?.value||'').toLowerCase();return rows.filter(({r,c})=>`${r.invoice} ${c?c.name:''} ${c?c.phone:''}`.toLowerCase().includes(q)).map(({r,c})=>`<option value="${r.id}">${UI.escapeHtml(c?c.name:'—')} · ${UI.escapeHtml(r.invoice)} · ${UI.formatMoney(r.balance)}</option>`).join('')||'<option value="">No matching outstanding invoice</option>';};
+      const body=`<div class="pay-summary"><div><div class="ps-label">Your outstanding invoices</div><div class="ps-val">${rows.length}</div></div><div><div class="ps-label">Total to collect</div><div class="ps-val accent">${UI.formatMoney(totalDue)}</div></div></div>
+        <div class="form-group"><label>Find invoice or customer</label><input type="search" id="payPickSearch" placeholder="Type invoice, customer or phone"></div>
+        <div class="form-group"><label>Outstanding invoice *</label><select id="payPickInvoice">${opts()}</select></div>
+        <p class="hint">Only your own outstanding invoices are listed — each customer's exact balance is shown and the amount is filled in for you.</p>`;
       UI.openModal('Record a Payment',body,()=>{const picked=$('#payPickInvoice')?.value;if(!picked){UI.toast('Choose an outstanding invoice','error');return false;}UI.closeModal();setTimeout(()=>collectPayment(picked),30);return false;},undefined,'Continue');
       const search=$('#payPickSearch');if(search)search.oninput=()=>{const sel=$('#payPickInvoice');if(sel)sel.innerHTML=opts();};
       return;
@@ -853,7 +869,14 @@ const App=(()=>{
   const deleteReceivable=(id)=>{
     if(!Auth.can('editReceivable')){UI.toast('Only an administrator can delete receivables.','warn');return;}
     const r=findById(KEYS.rcv,id);if(!r)return;
-    UX.confirmModal('Delete Receivable','Delete '+r.invoice+'? You can undo right after.',()=>{
+    UX.confirmModal('Delete Receivable','Delete '+r.invoice+' and its payments? You can undo right after.',()=>{
+      if(Data.serverMode){
+        Data.deleteRecords('rcv',[id]).then(()=>{
+          UX.toastUndo('Receivable deleted',async()=>{Data.upsert(KEYS.rcv,r);await Data.refreshServerData();render();});
+          render();
+        }).catch(error=>UI.toast(error.message,'error'));
+        return;
+      }
       Data.remove(KEYS.rcv,id);Data.audit('delete','receivable',id,'Deleted '+r.invoice);
       UX.toastUndo('Receivable deleted',()=>{Data.upsert(KEYS.rcv,r);render();});
       render();
@@ -1674,10 +1697,10 @@ const App=(()=>{
     ]:[['sales_manager','Sales Manager'],['supervisor','Supervisor'],['deliveryman','Delivery Man'],['salesman','DSR Salesman'],['customer','Customer']];
     const selectedRole=existing?.role||'salesman';
     const roleOptions=roles.map(([value,label])=>`<option value="${value}" ${value===selectedRole?'selected':''}>${label}</option>`).join('');
-    const teamRows=Data.list(KEYS.deli).map(d=>`<label class="team-check"><input type="checkbox" data-team-delivery="${d.id}" ${(existing?.supervisorDeliveryIds||[]).includes(d.id)?'checked':''}><span>${UI.escapeHtml(d.name)}</span></label>`).join('');
+    const teamRows=Data.list(KEYS.deli).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(d=>`<label class="team-check" data-team-name="${UI.escapeHtml(String(d.name||'').toLowerCase())}"><input type="checkbox" data-team-delivery="${d.id}" ${(existing?.supervisorDeliveryIds||[]).includes(d.id)?'checked':''}><span>${UI.escapeHtml(d.name)}</span></label>`).join('');
     const body=`<div class="form-row"><div class="form-group"><label>Full name *</label><input id="uFullName" value="${UI.escapeHtml(existing?.fullName||'')}" required></div><div class="form-group"><label>Username *</label><input id="uUsername" value="${UI.escapeHtml(existing?.username||'')}" ${existing?'disabled':''} autocomplete="off" required></div></div>
       <div class="form-row"><div class="form-group"><label>Role *</label><select id="uRole">${roleOptions}</select></div><div class="form-group"><label id="uProfileLabel">Linked profile</label><select id="uProfile"></select></div></div>
-      <div id="uTeamGroup" class="form-group"><label>Supervisor delivery team *</label><p class="hint">The supervisor will see these routes and all DSRs assigned to them.</p><div class="team-picker">${teamRows||'<span class="muted">Add delivery profiles first.</span>'}</div></div>
+      <div id="uTeamGroup" class="form-group"><label>Supervisor delivery team *</label><p class="hint">The supervisor will see these routes and all DSRs assigned to them. Use the search to find routes quickly.</p><div class="team-picker-tools"><input type="search" id="uTeamSearch" placeholder="Search routes…"><span class="desc" id="uTeamCount">0 selected</span><button type="button" class="btn-outline btn-sm" id="uTeamAll">Select shown</button><button type="button" class="btn-outline btn-sm" id="uTeamNone">Clear</button></div><div class="team-picker" id="uTeamPicker">${teamRows||'<span class="muted">Add delivery profiles first.</span>'}</div></div>
       <div class="form-group"><label>${existing?'Reset password (optional)':'Temporary password *'}</label><input id="uPassword" type="password" minlength="12" autocomplete="new-password" placeholder="At least 12 characters"><div class="hint">${existing?'A reset password must be changed at next sign-in.':'The user will change this password at first sign-in.'}</div></div>
       <div class="user-policy-fields"><div class="form-group"><label>Receivable editing permission</label><select id="uEditEnabled"><option value="inherit" ${existing?.editEnabled==null?'selected':''}>Use role rule</option><option value="yes" ${existing?.editEnabled===true?'selected':''}>Allow</option><option value="no" ${existing?.editEnabled===false?'selected':''}>Block</option></select></div><div class="form-group"><label>Edit window (days)</label><select id="uEditDays"><option value="-1" ${!existing||existing.editWindowDays===-1?'selected':''}>Use role rule</option><option value="0" ${existing?.editWindowDays===0?'selected':''}>Unlimited</option>${[1,3,7,14,30,60,90,180,365].map(x=>`<option value="${x}" ${existing?.editWindowDays===x?'selected':''}>${x} days</option>`).join('')}</select></div><div class="form-group"><label>Report history</label><select id="uReportDays"><option value="-1" ${!existing||existing.reportRangeDays===-1?'selected':''}>Use role rule</option><option value="0" ${existing?.reportRangeDays===0?'selected':''}>Full history</option>${[7,30,90,180,365].map(x=>`<option value="${x}" ${existing?.reportRangeDays===x?'selected':''}>Last ${x} days</option>`).join('')}</select></div></div>
       ${existing?`<label class="toggle inline account-active"><input type="checkbox" id="uActive" ${existing.active?'checked':''}><span>Account enabled</span></label>`:''}`;
@@ -1697,6 +1720,14 @@ const App=(()=>{
       return true;
     },undefined,existing?'Save User':'Create Login');
     const roleSelect=$('#uRole'),profileSelect=$('#uProfile'),teamGroup=$('#uTeamGroup'),profileLabel=$('#uProfileLabel');
+    const teamPicker=$('#uTeamPicker'),teamSearch=$('#uTeamSearch'),teamCount=$('#uTeamCount');
+    const teamBoxes=()=>$$('#modalBody [data-team-delivery]');
+    const updateTeamCount=()=>{if(teamCount){const n=teamBoxes().filter(x=>x.checked).length;teamCount.textContent=n+' selected';}};
+    if(teamSearch){teamSearch.oninput=()=>{const q=teamSearch.value.trim().toLowerCase();$$('#modalBody .team-check').forEach(lbl=>{lbl.hidden=!!q&&!String(lbl.dataset.teamName||'').includes(q);});};}
+    const teamAll=$('#uTeamAll');if(teamAll)teamAll.onclick=()=>{$$('#modalBody .team-check').filter(l=>!l.hidden).forEach(l=>{const box=l.querySelector('input[data-team-delivery]');if(box)box.checked=true;});updateTeamCount();};
+    const teamNone=$('#uTeamNone');if(teamNone)teamNone.onclick=()=>{teamBoxes().forEach(box=>{box.checked=false;});updateTeamCount();};
+    if(teamPicker)teamPicker.addEventListener('change',updateTeamCount);
+    updateTeamCount();
     const updateRoleFields=()=>{
       const role=roleSelect.value,items=role==='salesman'?Data.list(KEYS.sales):role==='deliveryman'?Data.list(KEYS.deli):role==='customer'?Data.list(KEYS.cust):[];
       profileLabel.textContent=role==='salesman'?'DSR profile':role==='deliveryman'?'Delivery profile':role==='customer'?'Customer account profile':'Linked profile';

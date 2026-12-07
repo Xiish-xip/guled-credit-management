@@ -48,7 +48,7 @@ DEFAULT_ROLE_POLICIES = {
     "sales_manager": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements"})},
     "supervisor": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements", "settings"})},
     "deliveryman": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": False, "pages": sorted({"dashboard", "receivables", "customers", "deliverymen", "payments", "statements", "settings"})},
-    "salesman": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": False, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "statements", "settings"})},
+    "salesman": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": False, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "payments", "statements", "settings"})},
     "customer": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "statements", "settings"})},
 }
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
@@ -133,6 +133,10 @@ def json_dump(value) -> str:
 
 
 _write_counter = {"n": 0}
+
+
+def _label_text(value) -> str:
+    return "" if value is None else str(value)
 
 
 def mark_dirty() -> None:
@@ -2008,7 +2012,7 @@ def role_capabilities(role: str, edit_enabled: bool = False, customer_statements
         "admin": role in {"super_admin", "admin"},
         "createReceivable": role in {"super_admin", "admin", "salesman"},
         "editReceivable": role in {"super_admin", "admin", "supervisor", "deliveryman", "salesman"} and edit_enabled,
-        "collectPayment": role in {"super_admin", "admin", "deliveryman"},
+        "collectPayment": role in {"super_admin", "admin", "deliveryman", "salesman", "supervisor"},
         "manageCustomers": role in {"super_admin", "admin"},
         "createCustomers": role in {"super_admin", "admin", "supervisor"},
         "manageRoutes": role in {"super_admin", "admin"},
@@ -2818,6 +2822,44 @@ class Handler(BaseHTTPRequestHandler):
                 audit(db, user, str(body.get("action", "update"))[:40], str(body.get("entity", "system"))[:40],
                       str(body.get("entityId", ""))[:80], str(body.get("details", ""))[:500])
             return self.send_json(201, {"ok": True})
+        if path == "/api/delete-records":
+            user = self.require_session(csrf=True)
+            if not user:
+                return
+            if user["role"] not in {"super_admin", "admin"}:
+                raise PermissionError("Only an administrator can delete ledger records.")
+            body = self.read_json()
+            collection = str(body.get("collection", ""))
+            ids = [str(x) for x in (body.get("ids") or [])][:500]
+            if collection not in {"rcv", "pay"}:
+                raise ValueError("Only receivables and payments can be deleted here.")
+            with db_connection() as db:
+                if not page_allowed(db, user, "receivables" if collection == "rcv" else "payments"):
+                    raise PermissionError("That section is disabled for your role.")
+                db.execute("BEGIN IMMEDIATE")
+                try:
+                    deleted = 0
+                    for rid in ids:
+                        row = db.execute("SELECT payload FROM records WHERE collection=? AND id=?", (collection, rid)).fetchone()
+                        if not row:
+                            continue
+                        payload = json.loads(row[0])
+                        db.execute("DELETE FROM records WHERE collection=? AND id=?", (collection, rid))
+                        deleted += 1
+                        label = payload.get("invoice") or UI_none(payload.get("amount"))
+                        audit(db, user, "delete", collection, rid, f"Deleted {collection} {label}")
+                        if collection == "rcv":
+                            for pid, ppayload in db.execute("SELECT id,payload FROM records WHERE collection='pay'").fetchall():
+                                payment = json.loads(ppayload)
+                                if str(payment.get("receivableId") or "") == rid:
+                                    db.execute("DELETE FROM records WHERE collection='pay' AND id=?", (pid,))
+                                    audit(db, user, "delete", "pay", pid,
+                                          f"Deleted payment {_label_text(payment.get('amount'))} linked to the removed receivable")
+                    db.execute("COMMIT")
+                except Exception:
+                    db.execute("ROLLBACK")
+                    raise
+            return self.send_json(200, {"ok": True, "deleted": deleted})
         if path == "/api/payments":
             return self.record_payment(user, self.read_json())
         if path == "/api/shortages":
@@ -2852,8 +2894,8 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json(404, {"error": "Not found."})
 
     def record_payment(self, user: dict, body: dict):
-        if user["role"] not in {"super_admin", "admin", "deliveryman"}:
-            raise PermissionError("Only a delivery man or administrator can record a collection.")
+        if user["role"] not in {"super_admin", "admin", "deliveryman", "salesman", "supervisor"}:
+            raise PermissionError("Only field staff or an administrator can record a collection.")
         with db_connection() as db:
             if not page_allowed(db, user, "payments"):
                 raise PermissionError("Payment collection is disabled for your role.")

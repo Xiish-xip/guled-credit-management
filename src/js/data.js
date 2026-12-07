@@ -207,6 +207,11 @@ const Data = (()=>{
   const list=(key)=>get(key);
   const upsert=(key,item)=>{const arr=get(key);const i=arr.findIndex(x=>x.id===item.id);if(i>=0)arr[i]=item;else arr.push(item);set(key,arr);return item;};
   const remove=(key,id)=>{set(key,get(key).filter(x=>x.id!==id));};
+  const deleteRecords=async(collection,ids)=>{
+    const result=await Auth.request('/api/delete-records',{method:'POST',body:JSON.stringify({collection,ids})});
+    await refreshServerData();
+    return result;
+  };
 
   const audit=(action,entity,entityId,details,user='Super User')=>{
     const arr=get(KEYS.audit);
@@ -331,7 +336,7 @@ const Data = (()=>{
   };
 
   return {
-    init,list,upsert,remove,get,set,aggregate,monthlyTrend,importCSV,exportCSV,
+    init,list,upsert,remove,deleteRecords,get,set,aggregate,monthlyTrend,importCSV,exportCSV,
     loadCreditsSeed,clearAll,backup,restore,audit,KEYS,num,uid,today,
     normalizeRecord,normalizeCustomer,normalizeParty,storageOk,
     enableServerMode,hydrate,refreshServerData,recordServerPayment,get serverMode(){return serverMode;},

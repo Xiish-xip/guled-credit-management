@@ -7,7 +7,7 @@ const Auth = (()=>{
     sales_manager:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements'],
     supervisor:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','settings'],
     deliveryman:['dashboard','receivables','customers','deliverymen','payments','statements','settings'],
-    salesman:['dashboard','receivables','customers','salesmen','statements','settings'],
+    salesman:['dashboard','receivables','customers','salesmen','payments','statements','settings'],
     customer:['dashboard','statements','settings']
   };
   const announce=(message,type='error')=>{
