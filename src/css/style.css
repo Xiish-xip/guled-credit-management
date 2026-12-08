@@ -402,10 +402,13 @@ details[open]>.settings-head .chev{transform:rotate(180deg)}
 .swatch.active{border-color:var(--text);box-shadow:0 0 0 2px var(--surface) inset}
 .toggle{display:inline-flex;align-items:center;gap:calc(0.625rem * var(--density));cursor:pointer;font-size:0.8125rem;font-weight:600}
 .toggle input{position:absolute;opacity:0;width:0;height:0}
-.toggle .track{width:2.625rem;height:1.5rem;border-radius:0.75rem;background:var(--border);position:relative;transition:background var(--transition)}
-.toggle .track::after{content:'';position:absolute;top:2px;left:2px;width:1.25rem;height:1.25rem;border-radius:50%;background:var(--onAccent);transition:transform var(--transition);box-shadow:var(--shadow)}
-.toggle input:checked + .track{background:var(--accent)}
+.toggle .track{width:2.625rem;height:1.5rem;border-radius:0.75rem;background:color-mix(in srgb,var(--muted) 18%,var(--panel));border:1px solid var(--glassBorder);position:relative;transition:background var(--transition),box-shadow var(--transition),border-color var(--transition);box-shadow:var(--glassInner);backdrop-filter:var(--glassBlur);-webkit-backdrop-filter:var(--glassBlur);overflow:hidden}
+.toggle .track::before{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(180deg,color-mix(in srgb,var(--onAccent) 16%,transparent),transparent 55%);opacity:.65;pointer-events:none}
+.toggle .track::after{content:'';position:absolute;top:2px;left:2px;width:1.25rem;height:1.25rem;border-radius:50%;background:linear-gradient(180deg,var(--onAccent),color-mix(in srgb,var(--onAccent) 82%,var(--muted)));transition:transform var(--transition);box-shadow:0 1px 3px rgba(0,0,0,.22),var(--glassInner);z-index:1}
+.toggle input:checked + .track{background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 62%,var(--surface)));border-color:color-mix(in srgb,var(--accent) 55%,transparent)}
 .toggle input:checked + .track::after{transform:translateX(1.125rem)}
+.toggle input:focus-visible + .track{outline:2px solid color-mix(in srgb,var(--accent) 65%,transparent);outline-offset:2px}
+body.glass-off .toggle .track{backdrop-filter:none;-webkit-backdrop-filter:none}
 .toggle.inline input{position:static;opacity:1;width:1rem;height:1rem;accent-color:var(--accent)}
 .ol-label{font-size:0.75rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.4px}
 .chips{display:flex;flex-wrap:wrap;gap:calc(0.4375rem * var(--density));align-items:center}

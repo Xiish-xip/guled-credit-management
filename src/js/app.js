@@ -155,6 +155,21 @@ const App=(()=>{
     document.body.classList.toggle('no-sticky-table',Config.get('stickyTableHeaders')===false);
     document.body.classList.toggle('striped-tables',!!Config.get('stripedTables'));
     document.body.classList.toggle('reduce-motion',!!Config.get('reduceMotion'));
+    const glassOn=Config.get('glassEnabled')!==false;
+    const glassBlurPx=clampInt(Config.get('glassBlur'),0,40,18);
+    const glassStrengthPct=clampInt(Config.get('glassStrength'),20,100,68);
+    const glassSatPct=clampInt(Config.get('glassSat'),100,240,170);
+    if(glassOn&&glassBlurPx>0){
+      root.style.setProperty('--glassBlur',`saturate(${glassSatPct}%) blur(${glassBlurPx}px)`);
+      root.style.setProperty('--glassBg',`color-mix(in srgb,var(--surface) ${glassStrengthPct}%,transparent)`);
+      root.style.setProperty('--glassStrong',`color-mix(in srgb,var(--surface) ${Math.min(100,glassStrengthPct+16)}%,transparent)`);
+      document.body.classList.remove('glass-off');
+    }else{
+      root.style.setProperty('--glassBlur','none');
+      root.style.setProperty('--glassBg','var(--surface)');
+      root.style.setProperty('--glassStrong','var(--surface)');
+      document.body.classList.add('glass-off');
+    }
     const current=Auth.currentUser();
     const chip=$('#chipTheme');if(chip)chip.textContent=current?.roleLabel||'Signed in';
     const cn=$('#chipCompany');if(cn)cn.textContent=current?.fullName||Config.get('companyName')||'User';
@@ -2312,6 +2327,23 @@ const App=(()=>{
     }
     const us=$('#setUiScale'),usl=$('#uiScaleLabel');
     if(us){us.value=String(Config.get('uiScale')||100);if(usl)usl.textContent=us.value+'%';us.oninput=()=>{Config.set('uiScale',clampInt(us.value,60,130,100));if(usl)usl.textContent=us.value+'%';applyTheme();};}
+    const glassLabels=()=>{
+      const bl=$('#glassBlurLabel'),sl=$('#glassStrengthLabel'),tl=$('#glassSatLabel');
+      if(bl)bl.textContent=clampInt(Config.get('glassBlur'),0,40,18)+' px';
+      if(sl)sl.textContent=clampInt(Config.get('glassStrength'),20,100,68)+'%';
+      if(tl)tl.textContent=clampInt(Config.get('glassSat'),100,240,170)+'%';
+    };
+    glassLabels();
+    const ge=$('#setGlassEnabled');
+    if(ge){ge.checked=Config.get('glassEnabled')!==false;ge.onchange=()=>{Config.set('glassEnabled',ge.checked);applyTheme();};}
+    const gb=$('#setGlassBlur');
+    if(gb){gb.value=String(clampInt(Config.get('glassBlur'),0,40,18));gb.oninput=()=>{Config.set('glassBlur',clampInt(gb.value,0,40,18));glassLabels();applyTheme();};}
+    const gs=$('#setGlassStrength');
+    if(gs){gs.value=String(clampInt(Config.get('glassStrength'),20,100,68));gs.oninput=()=>{Config.set('glassStrength',clampInt(gs.value,20,100,68));glassLabels();applyTheme();};}
+    const gt=$('#setGlassSat');
+    if(gt){gt.value=String(clampInt(Config.get('glassSat'),100,240,170));gt.oninput=()=>{Config.set('glassSat',clampInt(gt.value,100,240,170));glassLabels();applyTheme();};}
+    const gr=$('#glassReset');
+    if(gr)gr.onclick=()=>{['glassEnabled','glassBlur','glassStrength','glassSat'].forEach(k=>Config.set(k,Config.DEFAULTS[k]));applyTheme();renderSettings();UI.toast('Glass settings reset','success');};
     const dn=$('#setDensity');if(dn){dn.value=Config.get('density')||'standard';dn.onchange=()=>{Config.set('density',dn.value);applyTheme();};}
     const tt=$('#setTouchTarget');if(tt){tt.value=Config.get('touchTarget')||'default';tt.onchange=()=>{Config.set('touchTarget',tt.value);applyTheme();};}
     const swd=$('#setSidebarWidth'),swl=$('#sidebarWidthLabel');
@@ -2327,7 +2359,7 @@ const App=(()=>{
     const cw=$('#setContentWidth');if(cw){cw.value=Config.get('contentWidth')||'wide';cw.onchange=()=>{Config.set('contentWidth',cw.value);applyTheme();};}
     const rm=$('#setReduceMotion');if(rm){rm.checked=!!Config.get('reduceMotion');rm.onchange=()=>{Config.set('reduceMotion',rm.checked);applyTheme();};}
     const rd=$('#resetDisplay');
-    if(rd)rd.onclick=()=>UX.confirmModal('Reset display settings?','Theme, accent, scale, density, touch size, sidebar width, radius, fonts, tables and mobile layout return to defaults. Business data and accounts are not changed.',()=>{['theme','accent','uiScale','density','touchTarget','sidebarWidth','mobileLayout','radius','fontFamily','fontSize','tableDensity','tableFontSize','stickyTableHeaders','stripedTables','contentWidth','reduceMotion'].forEach(k=>Config.set(k,Config.DEFAULTS[k]));applyTheme();renderSettings();UI.toast('Display settings reset','success');},{confirmLabel:'Reset display'});
+    if(rd)rd.onclick=()=>UX.confirmModal('Reset display settings?','Theme, accent, scale, density, touch size, sidebar width, radius, fonts, tables and mobile layout return to defaults. Business data and accounts are not changed.',()=>{['theme','accent','uiScale','density','touchTarget','sidebarWidth','mobileLayout','radius','fontFamily','fontSize','tableDensity','tableFontSize','stickyTableHeaders','stripedTables','contentWidth','reduceMotion','glassEnabled','glassBlur','glassStrength','glassSat'].forEach(k=>Config.set(k,Config.DEFAULTS[k]));applyTheme();renderSettings();UI.toast('Display settings reset','success');},{confirmLabel:'Reset display'});
 
     // Format — shared with every signed-in device
     const cur=$('#setCurrency');if(cur){cur.innerHTML=Config.CURRENCIES.map(c=>`<option ${c===Config.get('currency')?'selected':''}>${c}</option>`).join('');cur.disabled=!canSync;cur.onchange=()=>syncSharedConfig({currency:cur.value});}

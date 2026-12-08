@@ -363,6 +363,11 @@
         <summary class="settings-head">Personal Preferences<span class="chev" aria-hidden="true"></span></summary>
         <div class="settings-row"><label>Theme</label><select id="setTheme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></div>
         <div class="settings-row"><label>Language / Lugha</label><select id="setLanguage"><option value="en">English</option><option value="sw">Kiswahili</option></select></div>
+        <div class="settings-row"><label>Glass effect</label><label class="toggle"><input type="checkbox" id="setGlassEnabled"><span class="track"></span></label></div>
+        <div class="settings-row"><label>Glass blur<span class="desc" id="glassBlurLabel"></span></label><input type="range" id="setGlassBlur" min="0" max="40" step="1"></div>
+        <div class="settings-row"><label>Glass opacity<span class="desc" id="glassStrengthLabel"></span></label><input type="range" id="setGlassStrength" min="20" max="100" step="1"></div>
+        <div class="settings-row"><label>Glass saturation<span class="desc" id="glassSatLabel"></span></label><input type="range" id="setGlassSat" min="100" max="240" step="5"></div>
+        <div class="settings-row wrap"><button type="button" class="btn-outline" id="glassReset">Reset glass settings</button><span class="desc">The fluid glass follows your theme and works in light and dark.</span></div>
         <div class="settings-row"><span class="desc">These follow you on this device.</span></div>
       </details>
       <details class="settings-group" id="profileSettings" open>
