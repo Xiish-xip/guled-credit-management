@@ -1046,49 +1046,164 @@ const App=(()=>{
     },{confirmLabel:'Delete'});
   };
 
+  // ---------------- Physical guided tour (spotlight coach marks) ----------------
   const tourSteps=()=>{
     const role=(Auth.currentUser()||{}).role;
-    const steps=[{t:'Welcome to your workspace',d:'This app keeps the debtors ledger live: what customers owe, who collected what, and every change is audited.'}];
+    const nav=p=>`.nav-item[data-view="${p}"]`;
+    const base=[{title:'Welcome to Guled Credit Management',text:'I am your guide. I will point at real buttons on your screen — try them as we go. Nothing is saved during this tour.',center:true}];
     if(['super_admin','admin'].includes(role)){
-      steps.push({t:'Dashboard first',d:'The dashboard adapts to your role. Use the period filters and the Live badge; layout toggles are in Settings → Dashboard Layout.'});
-      steps.push({t:'Receivables — one action button per row',d:'Create invoices with smart defaults, then use the ⋯ Actions button for collect, delivery, edit, print or delete.'});
-      steps.push({t:'Collect properly',d:'Record Payment shows only outstanding invoices with exact balances. Payments can be modified by their collector; balance corrections are automatic.'});
-      steps.push({t:'Statements & exports',d:'Statements drill to the original documents. Every export opens a chooser: styled Excel or a PDF preview you can print or save.'});
-      steps.push({t:'Team, audit & glass',d:'Manage accounts with activity, session and sign-out controls; review the deep audit log; tune the glass in Settings → Personal Preferences.'});
-    }else if(role==='supervisor'){
-      steps.push({t:'Your team at a glance',d:'The dashboard and team panel are scoped to your team routes — you only ever see your own routes and DSRs.'});
-      steps.push({t:'Record orders on your routes',d:'New Receivable pre-selects your routes and DSRs. Customer balances shown are your team totals.'});
-      steps.push({t:'Collect & fix',d:'Collect payments from your invoices; admins can correct anything later. Your customers and shortages stay visible in payments.'});
-      steps.push({t:'Statements',d:'Open the Route / Region report or any customer statement — rows drill into original invoices and payments.'});
-    }else if(['deliveryman','salesman'].includes(role)){
-      steps.push({t:'Record what you delivered or sold',d:'+ New Receivable in the top bar fills in your own profile/route and suggests your most-used customers with their exact outstanding.'});
-      steps.push({t:'Collect payments fast',d:'Record Payment lists only your own outstanding invoices with exact balances — the amount is filled for you.'});
-      steps.push({t:'Proof when people ask',d:'Statements show only your scope. Receipts and statements open in a preview you can print or save as PDF.'});
-      steps.push({t:'Make it yours',d:'Settings → Personal Preferences has theme, language and glass; My Profile lets you change your password any time.'});
-    }else{
-      steps.push({t:'Your private portal',d:'You see only your own invoices, payments and balance — nobody else\'s.'});
-      steps.push({t:'Open your statement',d:'Statements lists every order, payment and returned item with a running balance you can print or save.'});
-      steps.push({t:'Profile & language',d:'Settings → Personal Preferences holds theme, language and your password.'});
+      return [...base,
+        {title:'Everything starts with the debt',text:'Open Receivables — every invoice and balance lives here.',page:'dashboard',target:nav('receivables'),position:'right'},
+        {title:'Try it — press the button',text:'Press + New Receivable. Smart defaults will pick your team; in the tour nothing is saved.',page:'receivables',target:'#rcvAdd',action:{selector:'#rcvAdd',after:'closeModal'},position:'bottom'},
+        {title:'One Actions button per row',text:'When an invoice exists, this ⋯ Actions button holds collect, delivery, edit, print and delete — so rows stay short.',page:'receivables',target:'#rcvTable tbody .row-action-trigger',position:'top',fallbackText:'No invoices yet — the same ⋯ button appears once your first invoice is created.'},
+        {title:'Your daily to-dos',text:'The bell collects overdue invoices, backups, shortage and security alerts — one tap opens the right page.',page:'dashboard',target:'#notifyBtn',position:'bottom'},
+        {title:'Watch the numbers',text:'Reports turns collections into weekly charts, DSR rankings and a risk watchlist.',page:'dashboard',target:nav('reports'),position:'right'},
+        {title:'Make it yours',text:'Theme, language, glass fluidity and your profile live in Settings. That is the whole tour — enjoy!',page:'dashboard',target:nav('settings'),position:'right'}
+      ];
     }
-    return steps;
+    if(role==='supervisor'){
+      return [...base,
+        {title:'Your team, your routes',text:'Open Receivables — everything you see is scoped to your team routes.',page:'dashboard',target:nav('receivables'),position:'right'},
+        {title:'Try it — record on your route',text:'Press + New Receivable: routes and DSRs are pre-selected from your team. Nothing is saved during the tour.',page:'receivables',target:'#rcvAdd',action:{selector:'#rcvAdd',after:'closeModal'},position:'bottom'},
+        {title:'Collect from the row',text:'The ⋯ Actions button collects cash, prints receipts or updates delivery for that invoice.',page:'receivables',target:'#rcvTable tbody .row-action-trigger',position:'top',fallbackText:'No invoices on your routes yet — the ⋯ button appears with your first invoice.'},
+        {title:'Team performance',text:'Reports shows your team\'s collections, DSR rankings and route standings.',page:'dashboard',target:nav('reports'),position:'right'},
+        {title:'Pocket it',text:'Install the app and set the theme in Settings — then you are done!',page:'dashboard',target:nav('settings'),position:'right'}
+      ];
+    }
+    if(['deliveryman','salesman'].includes(role)){
+      return [...base,
+        {title:'Record as you work',text:'Cover Receivables first — your own orders and balances only.',page:'dashboard',target:nav('receivables'),position:'right'},
+        {title:'Try it — new receivable',text:'Press + New Receivable. Your profile and route fill in automatically and customers show exactly what they owe you.',page:'receivables',target:'#rcvAdd',action:{selector:'#rcvAdd',after:'closeModal'},position:'bottom'},
+        {title:'Collect in two taps',text:'On your invoice row, ⋯ Actions → Collect lists only your outstanding invoices with exact balances.',page:'receivables',target:'#rcvTable tbody .row-action-trigger',position:'top',fallbackText:'The ⋯ button appears as soon as you have one invoice.'},
+        {title:'Stay ahead',text:'The bell reminds you about overdue customers on your route.',page:'dashboard',target:'#notifyBtn',position:'bottom'},
+        {title:'Your style',text:'Toggle the theme here, and open Settings for language, glass and your password.',page:'dashboard',target:'#themeBtn',position:'right'}
+      ];
+    }
+    return [...base,
+      {title:'Your private statement',text:'Open Statements — you only ever see your own invoices, payments and balance.',page:'dashboard',target:nav('statements'),position:'right'},
+      {title:'Pick yourself',text:'Choose Customer, then your name, and read the running balance line by line.',page:'statements',target:'#statementType',position:'bottom'},
+      {title:'Save or print',text:'Print / Save PDF opens a preview you can print or save to your device.',page:'statements',target:'#statementPrint',position:'top'},
+      {title:'Your preferences',text:'Theme, language and your password live in Settings.',page:'dashboard',target:'#themeBtn',position:'right'}
+    ];
+  };
+  let coachState=null;
+  const coachCleanup=()=>{
+    if(!coachState)return;
+    if(coachState.actionHandler)document.removeEventListener('click',coachState.actionHandler,true);
+    if(coachState.keyHandler)document.removeEventListener('keydown',coachState.keyHandler,true);
+    const root=$('#coachRoot');
+    if(root)root.remove();
+    coachState=null;
+  };
+  const coachRender=(index)=>{
+    const steps=tourSteps();
+    const stepIndex=Math.min(Math.max(0,index),steps.length-1);
+    const step=steps[stepIndex];
+    coachCleanup();
+    const root=document.createElement('div');
+    root.id='coachRoot';
+    root.className='coach-root';
+    root.innerHTML='<div class="coach-dim"></div><div class="coach-hole" hidden></div><div class="coach-card" role="dialog" aria-modal="true"><div class="coach-eyebrow"></div><h3 class="coach-title"></h3><p class="coach-text"></p><div class="coach-foot"><span class="coach-progress"></span><div class="coach-actions"><button type="button" class="btn-outline btn-sm coach-skip">Skip</button><button type="button" class="btn-outline btn-sm coach-back">Back</button><button type="button" class="btn-primary btn-sm coach-next">Next</button></div></div></div><div class="coach-arrow" hidden></div>';
+    document.body.appendChild(root);
+    const place=()=>{
+      const hole=root.querySelector('.coach-hole');
+      const card=root.querySelector('.coach-card');
+      const arrow=root.querySelector('.coach-arrow');
+      let target=null;
+      if(step.center||!step.target)target=null;
+      else{try{target=document.querySelector(step.target);}catch(e){}}
+      if(!target){
+        hole.hidden=true;arrow.hidden=true;
+        root.querySelector('.coach-dim').hidden=false;
+        card.classList.add('center');
+        card.style.left='50%';card.style.top='50%';card.style.transform='translate(-50%,-50%)';
+        return;
+      }
+      root.querySelector('.coach-dim').hidden=true;
+      try{target.scrollIntoView({block:'center',behavior:'smooth'});}catch(e){}
+      const rect=target.getBoundingClientRect();
+      const pad=8;
+      hole.hidden=false;
+      hole.classList.add('snap');
+      hole.style.left=(rect.left-pad)+'px';
+      hole.style.top=(rect.top-pad)+'px';
+      hole.style.width=(rect.width+pad*2)+'px';
+      hole.style.height=(rect.height+pad*2)+'px';
+      requestAnimationFrame(()=>hole.classList.remove('snap'));
+      const cardWidth=Math.min(340,window.innerWidth-32);
+      let left=rect.left+rect.width/2-cardWidth/2;
+      let top=rect.bottom+18;
+      let placeTop=false;
+      if(top+260>window.innerHeight-16&&rect.top>270){top=rect.top-18;placeTop=true;}
+      left=Math.max(16,Math.min(left,window.innerWidth-cardWidth-16));
+      top=Math.max(16,Math.min(top,window.innerHeight-220));
+      card.classList.remove('center');
+      card.style.width=cardWidth+'px';
+      card.style.left=left+'px';
+      card.style.top=top+'px';
+      card.style.transform='none';
+      arrow.hidden=false;
+      const ax=Math.max(24,Math.min(rect.left+rect.width/2-left,cardWidth-24));
+      if(placeTop){arrow.style.left=(left+ax)+'px';arrow.style.top=(top-10)+'px';arrow.classList.add('up');}
+      else{arrow.style.left=(left+ax)+'px';arrow.style.top=(top-10)+'px';arrow.classList.remove('up');}
+    };
+    root.querySelector('.coach-eyebrow').textContent=`Guided tour · ${stepIndex+1} of ${steps.length}`;
+    root.querySelector('.coach-title').textContent=step.title;
+    root.querySelector('.coach-text').textContent=step.text;
+    root.querySelector('.coach-progress').innerHTML=steps.map((x,i)=>`<span class="coach-dot ${i<=stepIndex?'done':''} ${i===stepIndex?'on':''}"></span>`).join('');
+    const backBtn=root.querySelector('.coach-back');
+    const nextBtn=root.querySelector('.coach-next');
+    const skipBtn=root.querySelector('.coach-skip');
+    backBtn.hidden=stepIndex===0;
+    nextBtn.textContent=stepIndex===steps.length-1?'Finish':'Next';
+    if(step.action)nextBtn.textContent='Skip this step';
+    skipBtn.onclick=()=>{coachCleanup();UI.toast('You can replay the tour any time from Help.','info');};
+    backBtn.onclick=()=>coachRender(stepIndex-1);
+    nextBtn.onclick=()=>{if(stepIndex===steps.length-1){coachCleanup();UI.toast('Tour complete — you are ready to go!','success');}else coachRender(stepIndex+1);};
+    window.applyI18n&&window.applyI18n(root);
+    const navigate=()=>{
+      if(step.page&&state.page!==step.page){go(step.page);return true;}
+      return false;
+    };
+    const finishPosition=(tries=24)=>{
+      const hasTarget=!step.center&&step.target;
+      if(hasTarget){
+        let el=null;try{el=document.querySelector(step.target);}catch(e){}
+        if(!el){
+          if(tries>0){setTimeout(()=>finishPosition(tries-1),120);return;}
+          const text=root.querySelector('.coach-text');
+          if(text&&step.fallbackText)text.textContent=step.fallbackText;
+        }
+      }
+      place();
+    };
+    const rerouted=navigate();
+    setTimeout(()=>finishPosition(),rerouted?420:30);
+    coachState={actionHandler:null,keyHandler:null};
+    if(step.action){
+      coachState.actionHandler=event=>{
+        const picked=event.target.closest&&event.target.closest(step.action.selector);
+        if(!picked)return;
+        setTimeout(()=>{
+          if(step.action.after==='closeModal'){try{UI.closeModal();}catch(e){}}
+          setTimeout(()=>coachRender(stepIndex+1),240);
+        },850);
+      };
+      document.addEventListener('click',coachState.actionHandler,true);
+    }
+    coachState.keyHandler=event=>{
+      if(event.key==='Escape'){event.preventDefault();coachCleanup();}
+      else if(event.key==='ArrowRight'&&!step.action){event.preventDefault();nextBtn.click();}
+      else if(event.key==='ArrowLeft'&&stepIndex>0){event.preventDefault();backBtn.click();}
+    };
+    document.addEventListener('keydown',coachState.keyHandler,true);
+    const onResize=()=>place();
+    window.addEventListener('resize',onResize,{once:true});
+    setTimeout(()=>{const next=root.querySelector('.coach-next');if(next)next.focus({preventScroll:true});},60);
   };
   const openTour=(step=0)=>{
-    const steps=tourSteps();
-    const index=Math.min(Math.max(0,step),steps.length-1);
-    const current=steps[index];
-    const progress=steps.map((x,i)=>`<span class="tour-dot ${i===index?'on':''}"></span>`).join('');
-    const body=`<div class="tour-card">
-        <div class="tour-eyebrow">Quick tour · step ${index+1} of ${steps.length}</div>
-        <h2 class="tour-title">${UI.escapeHtml(current.t)}</h2>
-        <p class="tour-text">${UI.escapeHtml(current.d)}</p>
-        <div class="tour-progress">${progress}</div>
-      </div>`;
-    UI.openModal('Quick tour',body,()=>{
-      if(index+1<steps.length){UI.closeModal();setTimeout(()=>openTour(index+1),20);return false;}
-      return true;
-    },index===0?'Skip':'Back',index+1<steps.length?'Next':'Finish');
-    const cancelBtn=$('#modalCancel');
-    if(cancelBtn&&index>0)cancelBtn.onclick=()=>{UI.closeModal();setTimeout(()=>openTour(index-1),20);};
+    coachCleanup();
+    coachRender(step);
   };
 
   const openNotifications=async()=>{

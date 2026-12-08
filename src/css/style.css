@@ -1024,3 +1024,27 @@ body.no-fluid .nav-item,body.no-fluid .nav-item::before,body.no-fluid .nav-item 
 .rank-bar.danger i{background:linear-gradient(90deg,var(--danger),color-mix(in srgb,var(--danger) 55%,var(--surface)))}
 .report-export{margin-top:calc(0.625rem * var(--density))}
 @media (max-width:640px){.report-grid{padding:calc(0.75rem * var(--density)) calc(0.875rem * var(--density));grid-template-columns:1fr}.report-bars{height:7rem}}
+/* ---- physical guided tour (spotlight coach marks) ---- */
+.coach-root{position:fixed;inset:0;z-index:350;pointer-events:none}
+.coach-dim{position:absolute;inset:0;background:var(--backdrop);backdrop-filter:blur(0.125rem);-webkit-backdrop-filter:blur(0.125rem);animation:fadeIn .3s ease}
+.coach-hole{position:absolute;border-radius:16px;pointer-events:none;box-shadow:0 0 0 9999px var(--backdrop);transition:left .45s cubic-bezier(.22,.9,.28,1),top .45s cubic-bezier(.22,.9,.28,1),width .45s cubic-bezier(.22,.9,.28,1),height .45s cubic-bezier(.22,.9,.28,1);z-index:1}
+.coach-hole.snap{transition:none}
+.coach-hole::before{content:'';position:absolute;inset:-6px;border-radius:22px;border:2px solid color-mix(in srgb,var(--accent) 75%,transparent);box-shadow:0 0 18px color-mix(in srgb,var(--accent) 55%,transparent),inset 0 0 14px color-mix(in srgb,var(--accent) 25%,transparent);animation:coachPulse 1.8s ease-in-out infinite;pointer-events:none}
+@keyframes coachPulse{0%,100%{opacity:.95;transform:scale(1)}50%{opacity:.55;transform:scale(1.012)}}
+.coach-card{position:absolute;z-index:3;pointer-events:auto;background:var(--glassStrong);backdrop-filter:var(--glassBlur);-webkit-backdrop-filter:var(--glassBlur);border:1px solid var(--glassBorder);border-radius:1rem;box-shadow:var(--glassInner),0 24px 60px -20px rgba(0,0,0,.45);padding:calc(0.875rem * var(--density)) calc(1rem * var(--density));animation:coachCard .4s cubic-bezier(.2,.9,.3,1.1)}
+.coach-card.center{transition:left .3s ease,top .3s ease}
+@keyframes coachCard{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+.coach-eyebrow{font-size:0.6rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--accent)}
+.coach-title{margin:2px 0 calc(0.25rem * var(--density));font-size:0.9375rem;line-height:1.3}
+.coach-text{margin:0 0 calc(0.625rem * var(--density));font-size:0.7812rem;color:var(--muted);line-height:1.55}
+.coach-foot{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap}
+.coach-actions{display:flex;gap:.4rem;flex-wrap:wrap}
+.coach-progress{display:flex;gap:4px;align-items:center}
+.coach-dot{width:0.4rem;height:0.4rem;border-radius:50%;background:var(--border);transition:all var(--transition)}
+.coach-dot.done{background:color-mix(in srgb,var(--accent) 55%,var(--border))}
+.coach-dot.on{background:var(--accent);transform:scale(1.35);box-shadow:0 0 8px color-mix(in srgb,var(--accent) 65%,transparent)}
+.coach-arrow{position:fixed;z-index:4;width:18px;height:11px;transform:translate(-50%,-50%);background:linear-gradient(180deg,var(--accent),color-mix(in srgb,var(--accent) 55%,transparent));clip-path:polygon(50% 0,100% 100%,0 100%);filter:drop-shadow(0 0 8px color-mix(in srgb,var(--accent) 60%,transparent));animation:coachBob 1.3s ease-in-out infinite;pointer-events:none}
+.coach-arrow.up{transform:translate(-50%,-50%) rotate(180deg)}
+@keyframes coachBob{0%,100%{margin-top:0}50%{margin-top:-5px}}
+body.no-fluid .coach-card,body.no-fluid .coach-arrow,body.no-fluid .coach-hole,body.no-fluid .coach-hole::before{animation:none!important;transition:none!important}
+@media (prefers-reduced-motion:reduce){.coach-card,.coach-arrow,.coach-hole,.coach-hole::before{animation:none!important;transition:none!important}}
