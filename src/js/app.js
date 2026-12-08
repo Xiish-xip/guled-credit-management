@@ -12,6 +12,7 @@ const App=(()=>{
     aging:['Aging Analysis','Outstanding by age'],
     payments:['Payments','Collections and shortages'],
     statements:['Statements','Balances and activity'],
+    reports:['Reports & Analytics','Collections, rankings and risk'],
     audit:['Audit Log','Who did what, when'],
     users:['User Management','Accounts and roles'],
     settings:['Settings','App configuration']
@@ -123,6 +124,22 @@ const App=(()=>{
   // ---------------- Appearance ----------------
   const clampInt=(value,min,max,fallback)=>{const n=parseInt(value,10);return Number.isFinite(n)?Math.min(max,Math.max(min,n)):fallback;};
   const remPx=(value)=>{const n=Number(value)||0;if(!n)return '0rem';return (n/16).toFixed(4).replace(/0+$/,'').replace(/\.$/,'')+'rem';};
+  let deferredInstallPrompt=null;
+  window.addEventListener('beforeinstallprompt',event=>{
+    event.preventDefault();
+    deferredInstallPrompt=event;
+    const button=document.querySelector('#installAppBtn');
+    if(button)button.hidden=false;
+  });
+  window.addEventListener('appinstalled',()=>{deferredInstallPrompt=null;const button=document.querySelector('#installAppBtn');if(button)button.hidden=true;});
+  const registerServiceWorker=()=>{
+    try{
+      if('serviceWorker' in navigator&&(location.protocol==='https:'||['localhost','127.0.0.1'].includes(location.hostname))){
+        window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{});});
+      }
+    }catch(e){}
+  };
+  registerServiceWorker();
   const applyTheme=()=>{
     const root=document.documentElement;
     const company=Config.get('companyName')||'Guled Credit Management';
@@ -134,6 +151,7 @@ const App=(()=>{
     root.setAttribute('data-theme',t);
     const accent=Config.get('accent')||'#2563eb';
     root.style.setProperty('--accent',accent);
+    try{const meta=document.querySelector('meta[name=\"theme-color\"]');if(meta)meta.setAttribute('content',t==='dark'?'#0b1120':accent);}catch(e){}
     root.style.setProperty('--accentHover',shade(accent,-12));
     const radiusValue=Number(Config.get('radius'));
     root.style.setProperty('--radius',remPx(Number.isFinite(radiusValue)?Math.min(30,Math.max(0,radiusValue)):14));
@@ -230,11 +248,22 @@ const App=(()=>{
       else if(state.page==='aging')renderAging();
       else if(state.page==='payments')renderPayments();
       else if(state.page==='statements')renderStatements();
+      else if(state.page==='reports')renderReports();
       else if(state.page==='audit')renderAudit();
       else if(state.page==='users')renderUserManagement();
       else if(state.page==='settings')renderSettings();
     }catch(e){UI.toast('Page error: '+e.message,'error');console.error(e);}
     try{window.applyI18n&&window.applyI18n();}catch(e){}
+    if(!render.tourChecked){
+      const u=Auth.currentUser();
+      if(u){
+        render.tourChecked=true;
+        try{
+          const key='guled_tour_'+u.id;
+          if(!localStorage.getItem(key)){localStorage.setItem(key,'1');setTimeout(()=>{try{openTour(0);}catch(e){}},1200);}
+        }catch(e){}
+      }
+    }
     try{UI.enhanceAllSelects();}catch(e){}
     try{document.title=(Config.get('companyName')||'Guled Credit Management')+' — '+(window.I18N_T?I18N_T(meta[0]):meta[0]);}catch(e){}
   };
@@ -635,6 +664,7 @@ const App=(()=>{
     const cd=dSel.value,cs=sSel.value,cst=stSel.value;
     dSel.innerHTML='<option value="">All Delivery Men</option>'+deli.map(d=>`<option value="${d.id}">${UI.escapeHtml(d.name)}</option>`).join('');
     sSel.innerHTML='<option value="">All Salesmen</option>'+sales.map(s=>`<option value="${s.id}">${UI.escapeHtml(s.name)}</option>`).join('');
+    maybeRestoreViewPrefs('receivables',{rcvSearch:'search',rcvFilterStatus:'status',rcvFilterDeli:'deli',rcvFilterSalesman:'salesman',rcvSort:'sort'});
     const hasUnassigned=arr.some(x=>!x.salesmanId||!sales.some(s=>s.id===x.salesmanId));
     const hasMissingCustomer=arr.some(x=>!x.customerId||!cust.some(c=>c.id===x.customerId));
     stSel.innerHTML='<option value="">All Status</option><option value="paid">Paid</option><option value="pending">Pending</option><option value="partial">Partial</option><option value="overdue">Overdue</option>'+
@@ -1016,6 +1046,98 @@ const App=(()=>{
     },{confirmLabel:'Delete'});
   };
 
+  const tourSteps=()=>{
+    const role=(Auth.currentUser()||{}).role;
+    const steps=[{t:'Welcome to your workspace',d:'This app keeps the debtors ledger live: what customers owe, who collected what, and every change is audited.'}];
+    if(['super_admin','admin'].includes(role)){
+      steps.push({t:'Dashboard first',d:'The dashboard adapts to your role. Use the period filters and the Live badge; layout toggles are in Settings → Dashboard Layout.'});
+      steps.push({t:'Receivables — one action button per row',d:'Create invoices with smart defaults, then use the ⋯ Actions button for collect, delivery, edit, print or delete.'});
+      steps.push({t:'Collect properly',d:'Record Payment shows only outstanding invoices with exact balances. Payments can be modified by their collector; balance corrections are automatic.'});
+      steps.push({t:'Statements & exports',d:'Statements drill to the original documents. Every export opens a chooser: styled Excel or a PDF preview you can print or save.'});
+      steps.push({t:'Team, audit & glass',d:'Manage accounts with activity, session and sign-out controls; review the deep audit log; tune the glass in Settings → Personal Preferences.'});
+    }else if(role==='supervisor'){
+      steps.push({t:'Your team at a glance',d:'The dashboard and team panel are scoped to your team routes — you only ever see your own routes and DSRs.'});
+      steps.push({t:'Record orders on your routes',d:'New Receivable pre-selects your routes and DSRs. Customer balances shown are your team totals.'});
+      steps.push({t:'Collect & fix',d:'Collect payments from your invoices; admins can correct anything later. Your customers and shortages stay visible in payments.'});
+      steps.push({t:'Statements',d:'Open the Route / Region report or any customer statement — rows drill into original invoices and payments.'});
+    }else if(['deliveryman','salesman'].includes(role)){
+      steps.push({t:'Record what you delivered or sold',d:'+ New Receivable in the top bar fills in your own profile/route and suggests your most-used customers with their exact outstanding.'});
+      steps.push({t:'Collect payments fast',d:'Record Payment lists only your own outstanding invoices with exact balances — the amount is filled for you.'});
+      steps.push({t:'Proof when people ask',d:'Statements show only your scope. Receipts and statements open in a preview you can print or save as PDF.'});
+      steps.push({t:'Make it yours',d:'Settings → Personal Preferences has theme, language and glass; My Profile lets you change your password any time.'});
+    }else{
+      steps.push({t:'Your private portal',d:'You see only your own invoices, payments and balance — nobody else\'s.'});
+      steps.push({t:'Open your statement',d:'Statements lists every order, payment and returned item with a running balance you can print or save.'});
+      steps.push({t:'Profile & language',d:'Settings → Personal Preferences holds theme, language and your password.'});
+    }
+    return steps;
+  };
+  const openTour=(step=0)=>{
+    const steps=tourSteps();
+    const index=Math.min(Math.max(0,step),steps.length-1);
+    const current=steps[index];
+    const progress=steps.map((x,i)=>`<span class="tour-dot ${i===index?'on':''}"></span>`).join('');
+    const body=`<div class="tour-card">
+        <div class="tour-eyebrow">Quick tour · step ${index+1} of ${steps.length}</div>
+        <h2 class="tour-title">${UI.escapeHtml(current.t)}</h2>
+        <p class="tour-text">${UI.escapeHtml(current.d)}</p>
+        <div class="tour-progress">${progress}</div>
+      </div>`;
+    UI.openModal('Quick tour',body,()=>{
+      if(index+1<steps.length){UI.closeModal();setTimeout(()=>openTour(index+1),20);return false;}
+      return true;
+    },index===0?'Skip':'Back',index+1<steps.length?'Next':'Finish');
+    const cancelBtn=$('#modalCancel');
+    if(cancelBtn&&index>0)cancelBtn.onclick=()=>{UI.closeModal();setTimeout(()=>openTour(index-1),20);};
+  };
+
+  const openNotifications=async()=>{
+    const current=Auth.currentUser();
+    const agg=Data.aggregate();
+    const overdue=Data.list(KEYS.rcv).filter(r=>(r.balance||0)>0&&r.dueDate&&r.dueDate<Data.today()).sort((a,b)=>String(a.dueDate||'').localeCompare(String(b.dueDate||'')));
+    const security=Data.list(KEYS.audit).filter(a=>a.severity==='alert').slice(0,6);
+    const shortages=(Data.list(KEYS.short)||[]).filter(s=>(s.status||'open')==='open');
+    let pendingUsers=[];
+    if(Auth.can('manageUsers')){
+      try{const result=await Auth.users();pendingUsers=(result.users||[]).filter(u=>u.active&&u.mustChangePassword);}catch(e){}
+    }
+    const health=Auth.backupHealth?Auth.backupHealth():null;
+    const backupIssue=health&&(health.restoreFailed||health.backupStatus==='failed'||health.backupStatus==='error');
+    const item=(title,sub,action,cls='')=>`<button type="button" class="notif-row ${cls}" ${action?`data-notif="${action}"`:''}><div><strong>${UI.escapeHtml(title)}</strong><small>${UI.escapeHtml(sub)}</small></div><span class="notif-go">Open</span></button>`;
+    const sections=[];
+    if(overdue.length){
+      sections.push(`<div class="notif-section"><div class="notif-head">Overdue invoices <b>${overdue.length}</b></div>${overdue.slice(0,8).map(r=>{const c=findById(KEYS.cust,r.customerId);return item(`${c?c.name:r.invoice} — ${UI.formatMoney(r.balance)}`, `Due ${UI.formatDate(r.dueDate)} · ${r.invoice||''}`,'overdue');}).join('')}${overdue.length>8?`<div class="notif-more">+${overdue.length-8} more overdue</div>`:''}</div>`);
+    }
+    if(backupIssue){
+      sections.push(`<div class="notif-section"><div class="notif-head danger">Backup health</div>${item('Automatic backup needs attention','Open Settings → Data Management to review or retry','settings','danger')}</div>`);
+    }
+    if(pendingUsers.length){
+      sections.push(`<div class="notif-section"><div class="notif-head">Password resets pending <b>${pendingUsers.length}</b></div>${pendingUsers.slice(0,6).map(u=>item(u.fullName||u.username, `@${u.username} · temporary password not changed yet`,'users')).join('')}${pendingUsers.length>6?`<div class="notif-more">+${pendingUsers.length-6} more</div>`:''}</div>`);
+    }
+    if(shortages.length){
+      sections.push(`<div class="notif-section"><div class="notif-head">Open worker shortages <b>${shortages.length}</b></div>${shortages.slice(0,6).map(s2=>item(s2.workerName||'Worker',`${UI.formatMoney(s2.amount||0)} · ${s2.category||'shortage'}`,'shortages')).join('')}</div>`);
+    }
+    if(security.length){
+      sections.push(`<div class="notif-section"><div class="notif-head">Recent security events <b>${security.length}</b></div>${security.map(a2=>item(String(a2.action||'').replace(/_/g,' '),`${a2.user||''} · ${timeAgo(a2.timestamp)}`,'security')).join('')}</div>`);
+    }
+    const pendingDeliveries=Data.list(KEYS.rcv).filter(r=>(r.deliveryStatus||'pending')==='pending').length;
+    if((current?.role==='deliveryman'||current?.role==='supervisor')&&pendingDeliveries){
+      sections.push(`<div class="notif-section"><div class="notif-head">Awaiting delivery <b>${pendingDeliveries}</b></div>${item('Orders still to deliver',`${pendingDeliveries} order${pendingDeliveries===1?'':'s'} on your route${current?.role==='supervisor'?'s':''}`,'receivables')}</div>`);
+    }
+    const body=sections.length?`<div class="notif-list">${sections.join('')}</div>`:`<div class="empty small"><h3>All clear</h3><p>No overdue invoices, backups healthy, nothing pending for you.</p></div>`;
+    UI.openModal('Notifications',body,()=>true,'Close','',{hideSave:true});
+    $$('#modalBody [data-notif]').forEach(btn=>btn.onclick=()=>{
+      const target=btn.dataset.notif;
+      UI.closeModal();
+      if(target==='overdue'){if(Auth.canPage('receivables')){go('receivables');const f=$('#rcvFilterStatus');if(f){f.value='overdue';}state.pages.receivables=1;renderReceivables();}else go('statements');}
+      else if(target==='settings'){if(Auth.canPage('settings'))go('settings');}
+      else if(target==='users'){if(Auth.canPage('users')){go('users');setTimeout(()=>{const f=$('#userStatusFilter');if(f)f.value='password';renderUserManagement(false);},200);}}
+      else if(target==='shortages'){if(Auth.canPage('payments'))go('payments');}
+      else if(target==='security'){if(Auth.canPage('audit')){go('audit');setTimeout(()=>{const f=$('#auditSeverity');if(f)f.value='alert';state.pages.audit=1;renderAudit();},200);}}
+      else if(target==='receivables'){if(Auth.canPage('receivables'))go('receivables');}
+    });
+  };
+
   const openAbout=()=>{
     const company=Config.get('companyName')||'Guled Credit Management';
     const owner=Config.get('companyOwner')||'Abdirisaq Xiish';
@@ -1062,8 +1184,11 @@ const App=(()=>{
         <div><span>Statements</span><strong>Pick a customer, DSR, route or delivery man — rows open the original documents</strong></div>
         <div><span>Bulk actions</span><strong>Receivables → Select — tick rows to delete or update in bulk</strong></div>
       </div>
+      <div class="record-detail-actions"><button type="button" class="btn-outline btn-sm" id="replayTour">Replay quick tour</button></div>
       <p class="hint" style="margin-top:10px">Need something explained? Use Contact — the business profile phone and email are shown there.</p>`;
     UI.openModal('Help & Shortcuts',body,()=>true,'Close','',{hideSave:true});
+    const replay=$('#replayTour');
+    if(replay)replay.onclick=()=>{UI.closeModal();setTimeout(()=>openTour(0),30);};
   };
 
   const printReceipt=(id)=>{
@@ -1167,6 +1292,7 @@ const App=(()=>{
 
   // ---------------- Customers ----------------
   const renderCustomers=()=>{
+    const cleanup=$('#custCleanup');if(cleanup)cleanup.hidden=!Auth.can('manageRoutes');
     const arr=Data.list(KEYS.cust);
     const search=($('#custSearch').value||'').toLowerCase();
     const suggestions=likelyDuplicateCustomers();
@@ -1270,6 +1396,91 @@ const App=(()=>{
         ${Auth.can('viewCustomerStatements')?`<button type="button" class="btn-primary" onclick="UI.closeModal();App.openEntity('customer','${c.id}')">View statement</button>`:''}
       </div>`;
     UI.openModal('Customer profile',body,()=>true,'','',{hideSave:true});
+  };
+
+  const customerLedgerStats=()=>{
+    const stats={};
+    Data.list(KEYS.rcv).forEach(r=>{
+      if(!r.customerId)return;
+      const entry=stats[r.customerId]||{count:0,due:0};
+      entry.count+=1;entry.due+=r.balance||0;
+      stats[r.customerId]=entry;
+    });
+    return stats;
+  };
+  const customerRouteLabel=c=>{
+    const linked=findById(KEYS.deli,c.deliveryManId);
+    return String((c.routeName&&String(c.routeName).trim())||linked?.name||'No route').trim();
+  };
+  const mergeCustomersRequest=(keepId,mergeIds)=>{
+    const keep=findById(KEYS.cust,keepId);
+    if(!keep||!mergeIds.length)return;
+    const names=mergeIds.map(id=>findById(KEYS.cust,id)?.name).filter(Boolean);
+    UX.confirmModal('Merge '+names.length+' customer'+(names.length===1?'':'s')+'?','Everything (invoices, balances, payments) moves to "'+keep.name+'". The duplicate records are removed, their names kept as aliases. You can undo by restoring a backup only, so review carefully.',async()=>{
+      try{
+        const result=await Auth.request('/api/customers/merge',{method:'POST',body:JSON.stringify({keepId,mergeIds})});
+        await Data.refreshServerData();
+        UI.toast(`Merged ${result.merged} customer${result.merged===1?'':'s'} · moved ${result.moved} invoice${result.moved===1?'':'s'}`,'success');
+        render();
+      }catch(error){UI.toast(error.message,'error');}
+    },{confirmLabel:'Merge customers',danger:true});
+  };
+  const reviewMerge=(keepId,ids)=>{
+    const keep=findById(KEYS.cust,keepId);if(!keep)return;
+    const stats=customerLedgerStats();
+    const candidates=ids.split(',').map(id=>findById(KEYS.cust,id)).filter(Boolean);
+    const body=`<div class="pay-summary">
+        <div><div class="ps-label">Keeping</div><div class="ps-val">${UI.escapeHtml(keep.name)}</div></div>
+        <div><div class="ps-label">Route</div><div class="ps-val">${UI.escapeHtml(customerRouteLabel(keep))}</div></div>
+        <div><div class="ps-label">Duplicates</div><div class="ps-val">${candidates.length}</div></div>
+      </div>
+      <div class="merge-list">${candidates.map(c=>{const st=stats[c.id]||{count:0,due:0};return `<label class="merge-row"><input type="checkbox" checked data-merge-id="${c.id}"><div><strong>${UI.escapeHtml(c.name)}</strong><small>${UI.escapeHtml(customerRouteLabel(c))} · ${st.count} invoice${st.count===1?'':'s'} · ${UI.formatMoney(st.due)} due</small></div></label>`;}).join('')}</div>
+      <p class="hint">Uncheck anything that is not truly the same customer. Invoices and payments stay linked; names become aliases for search.</p>`;
+    UI.openModal('Merge duplicates into '+keep.name,body,()=>{
+      const idsToMerge=$$('#modalBody [data-merge-id]').filter(x=>x.checked).map(x=>x.dataset.mergeId);
+      if(!idsToMerge.length){UI.toast('Select at least one duplicate to merge.','error');return false;}
+      UI.closeModal();
+      setTimeout(()=>mergeCustomersRequest(keepId,idsToMerge),30);
+      return false;
+    },undefined,'Continue');
+  };
+  const openCustomerCleaner=()=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can clean up customers.','warn');return;}
+    const cust=Data.list(KEYS.cust),stats=customerLedgerStats();
+    const statsFor=id=>stats[id]||{count:0,due:0};
+    const norm=name=>String(name||'').toLowerCase().replace(/\s+/g,' ').trim();
+    const groups={};
+    cust.forEach(c=>{const key=norm(c.name);if(!key)return;(groups[key]=groups[key]||[]).push(c);});
+    const duplicates=Object.values(groups).filter(group=>group.length>1).sort((a,b)=>b.length-a.length).slice(0,15);
+    const flagged=cust.filter(c=>missingCustomerName(c.name)||/^unnamed/i.test(String(c.name||'')));
+    const groupHtml=duplicates.length?duplicates.map(group=>{
+      const keep=group[0];
+      const ids=group.slice(1).map(c=>c.id).join(',');
+      return `<div class="merge-group"><div class="merge-keep"><strong>${UI.escapeHtml(group[0].name)}</strong><small>keep this record</small></div>${group.slice(1).map(c=>{const st=statsFor(c.id);return `<div class="merge-dup"><span>${UI.escapeHtml(c.name)}</span><small>${UI.escapeHtml(customerRouteLabel(c))} · ${st.count} invoice${st.count===1?'':'s'} · ${UI.formatMoney(st.due)}</small></div>`;}).join('')}<button type="button" class="btn-outline btn-sm" onclick="App.reviewMerge('${keep.id}','${ids}')">Review &amp; merge</button></div>`;
+    }).join(''):'<p class="hint">No duplicate names detected — good.</p>';
+    const body=`<div class="pay-summary">
+        <div><div class="ps-label">Customers</div><div class="ps-val">${cust.length}</div></div>
+        <div><div class="ps-label">Duplicate groups</div><div class="ps-val accent">${duplicates.length}</div></div>
+        <div><div class="ps-label">Flagged names</div><div class="ps-val">${flagged.length}</div></div>
+      </div>
+      <div class="record-detail-grid">
+        <div class="wide"><span>Duplicate name groups</span><strong>Merge them so statements and balances are for one true customer.</strong></div>
+      </div>
+      <div class="merge-groups">${groupHtml}</div>
+      <div class="form-row">
+        <div class="form-group"><label>Keep this customer</label><select id="mergeKeep"><option value="">Select customer…</option>${cust.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(c=>`<option value="${c.id}">${UI.escapeHtml(c.name)} — ${UI.escapeHtml(customerRouteLabel(c))}</option>`).join('')}</select></div>
+        <div class="form-group"><label>Merge this duplicate into it</label><select id="mergeDup"><option value="">Select duplicate…</option>${cust.slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(c=>`<option value="${c.id}">${UI.escapeHtml(c.name)} — ${UI.escapeHtml(customerRouteLabel(c))}</option>`).join('')}</select></div>
+      </div>
+      <button type="button" class="btn-primary" id="mergeManualBtn">Merge duplicate into keep</button>
+      <p class="hint">Merging moves every invoice and payment to the kept customer, keeps the duplicate names as search aliases, and removes the duplicate record. A customer portal login linked to a duplicate blocks the merge (reassign it first).</p>`;
+    UI.openModal('Customer cleanup',body,()=>true,'Close','',{hideSave:true});
+    const manual=$('#mergeManualBtn');
+    if(manual)manual.onclick=()=>{
+      const keepId=$('#mergeKeep').value,dupId=$('#mergeDup').value;
+      if(!keepId||!dupId){UI.toast('Choose the customer to keep and a duplicate.','error');return;}
+      if(keepId===dupId){UI.toast('Those are the same customer.','error');return;}
+      UI.closeModal();setTimeout(()=>mergeCustomersRequest(keepId,[dupId]),30);
+    };
   };
 
   const openCustomerForm=(id)=>{
@@ -1507,6 +1718,7 @@ const App=(()=>{
 
   // ---------------- Payments ----------------
   const renderPayments=()=>{
+    maybeRestoreViewPrefs('payments',{paySearch:'search'});
     const pay=Data.list(KEYS.pay),rcv=Data.list(KEYS.rcv),cust=Data.list(KEYS.cust);
     const add=$('#payAdd');if(add)add.hidden=!Auth.can('collectPayment');
     const search=($('#paySearch').value||'').toLowerCase();
@@ -1868,6 +2080,115 @@ const App=(()=>{
     downloadExcel('guled_statement_'+Data.sanitizeName(profile?.name||'customer').replace(/\s+/g,'_')+'_'+Data.today(),(view?.title||'Statement')+(profile?.name?' — '+profile.name:''),cols.map(c=>[c.key,c.label]),rows,{moneyKeys,dateKeys});
   };
 
+  // ---------------- Reports & analytics ----------------
+  const reportRangeCutoff=(days)=>{
+    if(!days)return '';
+    const d=new Date(Data.today()+'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate()-days);
+    return d.toISOString().slice(0,10);
+  };
+  const reportWeekLabel=(date)=>{
+    const d=new Date(date+'T00:00:00Z');
+    return d.toLocaleDateString(undefined,{day:'2-digit',month:'short'});
+  };
+  const renderReports=()=>{
+    const rangeDays=parseInt($('#reportRange')?.value,10)||0;
+    const cutoff=reportRangeCutoff(rangeDays);
+    const inRange=value=>!cutoff||String(value||'').slice(0,10)>=cutoff;
+    const rcv=Data.list(KEYS.rcv)||[],payments=Data.list(KEYS.pay)||[],cust=Data.list(KEYS.cust)||[],sales=Data.list(KEYS.sales)||[],deli=Data.list(KEYS.deli)||[];
+    const cash=payments.filter(p=>p.type!=='goods_return'&&inRange(p.date||p.createdAt));
+    const collected=cash.reduce((sum,p)=>sum+(p.amount||0),0);
+    const billed=rcv.filter(r=>inRange(r.created||r.sourceDate)).reduce((sum,r)=>sum+(r.amount||0),0);
+    const outstanding=rcv.reduce((sum,r)=>sum+(r.balance||0),0);
+    const today=Data.today();
+    const overdueRows=rcv.filter(r=>(r.balance||0)>0&&r.dueDate&&r.dueDate<today);
+    const overdueAmount=overdueRows.reduce((sum,r)=>sum+(r.balance||0),0);
+    const totalBilledAll=rcv.reduce((sum,r)=>sum+(r.amount||0),0);
+    const rate=totalBilledAll>0?Math.round(((totalBilledAll-outstanding)/totalBilledAll)*100):0;
+    const stats=$('#reportStats');
+    if(stats){
+      stats.innerHTML=[
+        `<span class="audit-stat"><span>Collected ${rangeDays?('· last '+rangeDays+' days'):'· all time'}</span><b>${UI.formatMoney(collected)}</b></span>`,
+        `<span class="audit-stat"><span>Billed in range</span><b>${UI.formatMoney(billed)}</b></span>`,
+        `<span class="audit-stat"><span>Outstanding now</span><b>${UI.formatMoney(outstanding)}</b></span>`,
+        `<span class="audit-stat ${overdueAmount?'danger':''}"><span>Overdue now</span><b>${UI.formatMoney(overdueAmount)}</b></span>`,
+        `<span class="audit-stat"><span>Collection rate</span><b>${rate}%</b></span>`
+      ].join('');
+    }
+    // weekly collections (8 weeks)
+    const weeklyEl=$('#reportWeekly');
+    if(weeklyEl){
+      const weeks=[];const anchor=new Date(today+'T00:00:00Z');
+      anchor.setUTCDate(anchor.getUTCDate()-((anchor.getUTCDay()+6)%7));
+      for(let i=7;i>=0;i--){
+        const start=new Date(anchor);start.setUTCDate(start.getUTCDate()-i*7);
+        const end=new Date(start);end.setUTCDate(end.getUTCDate()+6);
+        const startKey=start.toISOString().slice(0,10),endKey=end.toISOString().slice(0,10);
+        const total=cash.filter(p=>{const d=String(p.date||p.createdAt||'').slice(0,10);return d>=startKey&&d<=endKey;}).reduce((sum,p)=>sum+(p.amount||0),0);
+        weeks.push({label:reportWeekLabel(startKey),total});
+      }
+      const max=Math.max(1,...weeks.map(week=>week.total));
+      weeklyEl.innerHTML=weeks.map(week=>`<div class="report-bar-wrap" title="${UI.formatMoney(week.total)}"><span class="report-bar-value">${week.total?UI.formatMoney(week.total):'—'}</span><div class="report-bar" style="height:${Math.max(4,Math.round(week.total/max*100))}%"></div><span class="report-bar-label">${week.label}</span></div>`).join('');
+    }
+    // DSR performance (collected)
+    const bySales={};
+    cash.forEach(p=>{const r=rcv.find(x=>x.id===p.receivableId);if(!r||!r.salesmanId)return;bySales[r.salesmanId]=(bySales[r.salesmanId]||0)+(p.amount||0);});
+    const dsrRows=Object.entries(bySales).map(([id,amount])=>({id,name:sales.find(s=>s.id===id)?.name||'Unknown DSR',amount})).sort((a,b)=>b.amount-a.amount).slice(0,8);
+    const dsrEl=$('#reportDsr');
+    if(dsrEl){
+      const max=Math.max(1,...dsrRows.map(r2=>r2.amount));
+      dsrEl.innerHTML=dsrRows.length?dsrRows.map((r2,i)=>`<div class="rank-row"><span class="rank-no">${i+1}</span><div class="rank-main"><div class="rank-name">${UI.escapeHtml(r2.name)}</div><div class="rank-bar"><i style="width:${Math.round(r2.amount/max*100)}%"></i></div></div><div class="rank-val">${UI.formatMoney(r2.amount)}</div></div>`).join(''):'<p class="hint">No collections in this period.</p>';
+    }
+    // route standings (outstanding now)
+    const byRoute={};
+    rcv.forEach(r=>{if((r.balance||0)>0&&r.deliveryManId)byRoute[r.deliveryManId]=(byRoute[r.deliveryManId]||0)+(r.balance||0);});
+    const routeRows=Object.entries(byRoute).map(([id,amount])=>({id,name:deli.find(d=>d.id===id)?.name||'Unknown route',amount})).sort((a,b)=>b.amount-a.amount).slice(0,8);
+    const routesEl=$('#reportRoutes');
+    if(routesEl){
+      const max=Math.max(1,...routeRows.map(r2=>r2.amount));
+      routesEl.innerHTML=routeRows.length?routeRows.map((r2,i)=>`<div class="rank-row"><span class="rank-no">${i+1}</span><div class="rank-main"><div class="rank-name">${UI.escapeHtml(r2.name)}</div><div class="rank-bar"><i style="width:${Math.round(r2.amount/max*100)}%"></i></div></div><div class="rank-val">${UI.formatMoney(r2.amount)}</div></div>`).join(''):'<p class="hint">No outstanding balances.</p>';
+    }
+    // risk watchlist (overdue customers)
+    const byCustomer={};
+    overdueRows.forEach(r=>{
+      if(!r.customerId)return;
+      const entry=byCustomer[r.customerId]||{amount:0,days:0,name:''};
+      entry.amount+=r.balance||0;
+      const days=Math.max(1,Math.round((new Date(today)-new Date(r.dueDate))/86400000));
+      entry.days=Math.max(entry.days,days);
+      entry.name=cust.find(c=>c.id===r.customerId)?.name||'Unknown customer';
+      byCustomer[r.customerId]=entry;
+    });
+    const riskRows=Object.values(byCustomer).sort((a,b)=>b.amount-a.amount).slice(0,8);
+    const riskEl=$('#reportRisk');
+    if(riskEl){
+      const max=Math.max(1,...riskRows.map(r2=>r2.amount));
+      riskEl.innerHTML=riskRows.length?riskRows.map((r2,i)=>`<div class="rank-row"><span class="rank-no">${i+1}</span><div class="rank-main"><div class="rank-name">${UI.escapeHtml(r2.name)}</div><div class="rank-sub">${r2.days} day${r2.days===1?'':'s'} overdue</div><div class="rank-bar danger"><i style="width:${Math.round(r2.amount/max*100)}%"></i></div></div><div class="rank-val">${UI.formatMoney(r2.amount)}</div></div>`).join(''):'<p class="hint">No overdue customers — nice.</p>';
+    }
+    // export handlers (idempotent)
+    const bindReportExport=(id,fn)=>{const el=$(id);if(el)el.onclick=fn;};
+    bindReportExport('#reportExport',()=>{
+      const weeks=[];const anchor=new Date(today+'T00:00:00Z');anchor.setUTCDate(anchor.getUTCDate()-((anchor.getUTCDay()+6)%7));
+      for(let i=7;i>=0;i--){
+        const start=new Date(anchor);start.setUTCDate(start.getUTCDate()-i*7);
+        const end=new Date(start);end.setUTCDate(end.getUTCDate()+6);
+        const startKey=start.toISOString().slice(0,10),endKey=end.toISOString().slice(0,10);
+        const total=cash.filter(p=>{const d=String(p.date||p.createdAt||'').slice(0,10);return d>=startKey&&d<=endKey;}).reduce((sum,p)=>sum+(p.amount||0),0);
+        weeks.push({week:startKey+' → '+endKey,collected:total});
+      }
+      exportChooser('Weekly collections','weekly_collections_'+Data.today(),[['week','Week'],['collected','Collected']],weeks,{moneyKeys:['collected']});
+    });
+    bindReportExport('#reportExportDsr',()=>{
+      exportChooser('DSR performance','dsr_performance_'+Data.today(),[['name','DSR'],['amount','Collected in range']],dsrRows,{moneyKeys:['amount']});
+    });
+    bindReportExport('#reportExportRoutes',()=>{
+      exportChooser('Route standings','route_standings_'+Data.today(),[['name','Route'],['amount','Outstanding now']],routeRows,{moneyKeys:['amount']});
+    });
+    bindReportExport('#reportExportRisk',()=>{
+      exportChooser('Risk watchlist','risk_watchlist_'+Data.today(),[['name','Customer'],['days','Days overdue'],['amount','Overdue balance']],riskRows,{moneyKeys:['amount'],numbers:['days']});
+    });
+  };
+
   // ---------------- Audit ----------------
   const auditActionClass=action=>{
     const a=String(action||'').toLowerCase();
@@ -1996,6 +2317,7 @@ const App=(()=>{
         state.auditPresetUser=null;
       }
     }
+    maybeRestoreViewPrefs('audit',{auditSearch:'search',auditAction:'action',auditEntity:'entity',auditUser:'user',auditSeverity:'severity',auditRange:'range',auditSort:'sort',auditFrom:'from',auditTo:'to'});
     const rangeSel=$('#auditRange'),fromEl=$('#auditFrom'),toEl=$('#auditTo');
     const customRange=rangeSel?.value==='custom';
     if(fromEl)fromEl.hidden=!customRange;
@@ -2069,6 +2391,50 @@ const App=(()=>{
     if(days<30)return days+' d ago';
     return UI.formatDate(iso);
   };
+  const viewUserSessions=async(id)=>{
+    if(!Auth.can('manageUsers')){UI.toast('Only an administrator can view sessions.','warn');return;}
+    const existing=state.managedUsers.find(u=>u.id===id);if(!existing)return;
+    try{
+      const result=await Auth.userSessions(id);
+      const sessions=result.sessions||[];
+      const rows=sessions.length?sessions.map(s2=>`<div class="merge-row"><div><strong>Signed in ${s2.createdAt?UI.formatDate(s2.createdAt):'—'}</strong><small>Started ${s2.createdAt?new Date(s2.createdAt).toLocaleString():'—'} · expires ${s2.expiresAt?new Date(s2.expiresAt).toLocaleString():'—'}</small></div></div>`).join(''):'<p class="hint">No active sessions — this account is currently signed out everywhere.</p>';
+      const body=`<div class="pay-summary">
+          <div><div class="ps-label">Account</div><div class="ps-val">${UI.escapeHtml(existing.fullName||existing.username)}</div></div>
+          <div><div class="ps-label">Active sessions</div><div class="ps-val accent">${sessions.length}</div></div>
+          <div><div class="ps-label">Last seen</div><div class="ps-val">${existing.online?'Online now':timeAgo(existing.lastSeenAt)}</div></div>
+        </div>
+        <div class="merge-list">${rows}</div>
+        <p class="hint">Sessions are device sign-ins. Tokens are never shown. Use Sign out everywhere to cut every device immediately.</p>`;
+      UI.openModal('Sessions — '+existing.username,body,()=>true,'Close','',{hideSave:true});
+    }catch(error){UI.toast(error.message,'error');}
+  };
+  const prefStorageKey=page=>{const u=Auth.currentUser();return u?'guled_viewprefs_'+u.id+'_'+page:'';};
+  const loadViewPrefs=page=>{try{const key=prefStorageKey(page);return key?JSON.parse(localStorage.getItem(key)||'{}')||{}:{};}catch(e){return {};}};
+  const saveViewPref=(page,name,value)=>{try{const key=prefStorageKey(page);if(!key)return;const prefs=loadViewPrefs(page);prefs[name]=value;localStorage.setItem(key,JSON.stringify(prefs));}catch(e){}};
+  const maybeRestoreViewPrefs=(page,mapping)=>{
+    state.prefsRestored=state.prefsRestored||{};
+    if(state.prefsRestored[page])return;
+    state.prefsRestored[page]=true;
+    const prefs=loadViewPrefs(page);
+    Object.entries(mapping).forEach(([id,name])=>{
+      const el=$('#'+id);if(!el||prefs[name]===undefined||prefs[name]===null)return;
+      if(el.tagName==='SELECT'){
+        if([...el.options].some(option=>option.value===String(prefs[name])))el.value=prefs[name];
+      }else if(el.type==='checkbox'){el.checked=!!prefs[name];}
+      else if(prefs[name]!==''){el.value=prefs[name];}
+    });
+  };
+  const bindViewPrefs=(mapping)=>{
+    Object.entries(mapping).forEach(([id,name])=>{
+      const el=$('#'+id);if(!el||el.dataset.prefsBound)return;
+      el.dataset.prefsBound='1';
+      const page=el.dataset.prefsPage||'';
+      if(!page)return;
+      const event=el.tagName==='SELECT'||el.type==='checkbox'?'change':'input';
+      el.addEventListener(event,()=>saveViewPref(page,name,el.type==='checkbox'?el.checked:el.value));
+    });
+  };
+
   const signOutUser=(id)=>{
     if(!Auth.can('manageUsers')){UI.toast('Only an administrator can manage accounts.','warn');return;}
     const existing=state.managedUsers.find(u=>u.id===id);if(!existing)return;
@@ -2084,6 +2450,7 @@ const App=(()=>{
   const renderUserManagement=async(fetch=true)=>{
     if(!Auth.can('manageUsers'))return;
     const table=$('#usersTable');if(table&&fetch)table.innerHTML='<div class="empty small"><h3>Loading accounts…</h3></div>';
+    maybeRestoreViewPrefs('users',{userSearch:'search',userRoleFilter:'role',userStatusFilter:'status',userSort:'sort'});
     try{
       if(fetch){const result=await Auth.users();state.managedUsers=result.users||[];}
       const presence=$('#userPresence');if(presence)presence.textContent=`${state.managedUsers.filter(u=>u.online&&u.active).length} online · ${state.managedUsers.filter(u=>u.active).length} active`;
@@ -2225,7 +2592,7 @@ const App=(()=>{
       <div><span>User ID</span><strong>${UI.escapeHtml(existing.id)}</strong></div>
       <div><span>Created</span><strong>${existing.createdAt?UI.formatDate(existing.createdAt):'—'}</strong></div>
       <div><span>Last seen</span><strong>${existing.online?'Online now':timeAgo(existing.lastSeenAt)}</strong></div>
-      <div><span>Active sessions</span><strong>${existing.sessions||0}</strong></div>
+      <div><span>Active sessions</span><strong>${existing.sessions||0}</strong><button type="button" class="btn-outline btn-sm" id="viewSessionsBtn" style="margin-top:4px">View sessions</button></div>
       <div><span>Password</span><strong>${existing.mustChangePassword?'Must change at next sign-in':'Set by the user'}</strong></div>
       <div><span>Status</span><strong>${existing.active?'Enabled':'Disabled'}</strong></div>
     </div>`:'';
@@ -2252,6 +2619,8 @@ const App=(()=>{
     },undefined,existing?'Save User':'Create Login');
     const gen=$('#uGenPass');
     if(gen)gen.onclick=()=>{const input=$('#uPassword');input.value=generatePassword();input.type='text';input.focus();};
+    const sessionsBtn=$('#viewSessionsBtn');
+    if(sessionsBtn)sessionsBtn.onclick=()=>{UI.closeModal();setTimeout(()=>viewUserSessions(existing.id),30);};
     const roleSelect=$('#uRole'),profileSelect=$('#uProfile'),teamGroup=$('#uTeamGroup'),profileLabel=$('#uProfileLabel');
     const teamPicker=$('#uTeamPicker'),teamSearch=$('#uTeamSearch'),teamCount=$('#uTeamCount');
     const teamBoxes=()=>$$('#modalBody [data-team-delivery]');
@@ -2482,43 +2851,170 @@ const App=(()=>{
     const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   };
   const excelEscape=value=>String(value==null?'':value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-  const downloadExcel=(baseName,title,columns,rows,opts={})=>{
-    const accent=Config.get('accent')||'#2563eb';
-    const company=Config.get('companyName')||'Guled Credit Management';
-    const money=new Set(opts.moneyKeys||[]),dates=new Set(opts.dateKeys||[]),numbers=new Set(opts.numberKeys||[]);
-    const head=columns.map(([key,label])=>`<th>${excelEscape(label)}</th>`).join('');
-    const body=rows.map((row,index)=>{
-      const cells=columns.map(([key])=>{
-        let value=row[key];
-        if(value==null)value='';
-        if(money.has(key)||numbers.has(key)){const n=Number(value||0);return `<td class="num">${Number.isFinite(n)?n:0}</td>`;}
-        if(dates.has(key)&&value)value=String(value).slice(0,10);
-        return `<td>${excelEscape(value)}</td>`;
+  // ---------- Real .xlsx writer (OOXML zip, no libraries) ----------
+  const CRC_TABLE=(()=>{
+    const table=new Uint32Array(256);
+    for(let n=0;n<256;n++){
+      let c=n;
+      for(let k=0;k<8;k++)c=(c&1)?(0xEDB88320^(c>>>1)):(c>>>1);
+      table[n]=c>>>0;
+    }
+    return table;
+  })();
+  const crc32=bytes=>{
+    let crc=0xFFFFFFFF;
+    for(let i=0;i<bytes.length;i++)crc=CRC_TABLE[(crc^bytes[i])&0xFF]^(crc>>>8);
+    return (crc^0xFFFFFFFF)>>>0;
+  };
+  const utf8=value=>new TextEncoder().encode(value);
+  const zipStore=files=>{
+    const chunks=[];const central=[];let offset=0;
+    const u16=n=>[n&0xFF,(n>>>8)&0xFF];
+    const u32=n=>[n&0xFF,(n>>>8)&0xFF,(n>>>16)&0xFF,(n>>>24)&0xFF];
+    files.forEach(file=>{
+      const name=utf8(file.name);const data=file.data;const crc=crc32(data);
+      const local=[0x50,0x4B,0x03,0x04,...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(crc),...u32(data.length),...u32(data.length),...u16(name.length),...u16(0)];
+      chunks.push(new Uint8Array(local),name,data);
+      central.push({name,crc,size:data.length,offset});
+      offset+=local.length+name.length+data.length;
+    });
+    const centralStart=offset;let centralSize=0;
+    central.forEach(entry=>{
+      const header=[0x50,0x4B,0x01,0x02,...u16(20),...u16(20),...u16(0x0800),...u16(0),...u16(0),...u16(0),...u32(entry.crc),...u32(entry.size),...u32(entry.size),...u16(entry.name.length),...u16(0),...u16(0),...u16(0),...u16(0),...u32(0),...u32(entry.offset)];
+      chunks.push(new Uint8Array(header),entry.name);
+      centralSize+=header.length+entry.name.length;
+    });
+    chunks.push(new Uint8Array([0x50,0x4B,0x05,0x06,...u16(0),...u16(0),...u16(central.length),...u16(central.length),...u32(centralSize),...u32(centralStart),...u16(0)]));
+    const total=chunks.reduce((sum,chunk)=>sum+chunk.length,0);
+    const out=new Uint8Array(total);let pos=0;
+    chunks.forEach(chunk=>{out.set(chunk,pos);pos+=chunk.length;});
+    return out;
+  };
+  const columnLetter=index=>{
+    let value=index+1,letters='';
+    while(value>0){const rem=(value-1)%26;letters=String.fromCharCode(65+rem)+letters;value=Math.floor((value-1)/26);}
+    return letters;
+  };
+  const buildXlsx=({title,company,columns,rows,accent,moneyKeys,numberKeys})=>{
+    const accentHex=String(accent||'#2563eb').replace('#','').toUpperCase();
+    const lastCol=columnLetter(columns.length-1);
+    const money=new Set(moneyKeys||[]),numbers=new Set(numberKeys||[]);
+    const cell=(ref,style,value)=>{
+      if(value==null||value==='')return `<c r="${ref}" s="${style}"/>`;
+      return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${excelEscape(value)}</t></is></c>`;
+    };
+    const numCell=(ref,style,value)=>`<c r="${ref}" s="${style}"><v>${Number(value||0)}</v></c>`;
+    const widths=columns.map(([key,label])=>{
+      let longest=String(label).length;
+      rows.slice(0,400).forEach(row=>{const length=String(row[key]==null?'':row[key]).length;if(length>longest)longest=length;});
+      return Math.min(46,Math.max(10,longest+2));
+    });
+    const headerCells=columns.map(([,label],i)=>cell(columnLetter(i)+'3','1',label)).join('');
+    const bodyRows=rows.map((row,rowIndex)=>{
+      const rowNumber=rowIndex+4;
+      const zebra=(rowIndex%2)===1;
+      const cells=columns.map(([key],colIndex)=>{
+        const ref=columnLetter(colIndex)+rowNumber;
+        const value=row[key];
+        if(money.has(key)||numbers.has(key))return numCell(ref,'3',Number(value||0));
+        return cell(ref,zebra?'2':'0',value==null?'':value);
       }).join('');
-      return `<tr class="${index%2?'alt':''}">${cells}</tr>`;
+      return `<row r="${rowNumber}"${zebra?' s="0" customFormat="0"':''}>${cells}</row>`;
     }).join('');
-    const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">
-<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>${excelEscape(title).slice(0,31)}</x:Name><x:WorksheetOptions><x:PageSetup><x:Layout x:Orientation="Landscape"/><x:Header x:Margin="0.25"/><x:Footer x:Margin="0.25" x:Data="Page &amp;P of &amp;N"/><x:PageMargins x:Bottom="0.35" x:Left="0.25" x:Right="0.25" x:Top="0.35"/></x:PageSetup><x:FitToPage/><x:Print><x:ValidPrinterInfo/><x:PaperSizeIndex>9</x:PaperSizeIndex><x:HorizontalResolution>600</x:HorizontalResolution></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
-<style>
- body{font-family:'Segoe UI',Arial,sans-serif;font-size:11pt}
- table{border-collapse:collapse}
- .title td{font-size:16pt;font-weight:800;color:${accent};padding:6px 8px}
- .meta td{color:#64748b;font-size:9pt;padding:2px 8px 8px}
- th{background-color:${accent};color:#ffffff;font-weight:700;font-size:10pt;border:1px solid #cbd5e1;padding:6px 8px;text-align:left;mso-number-format:"\@"}
- td{border:1px solid #d9dee7;padding:5px 8px;mso-number-format:"\@";vertical-align:top}
- td.num{text-align:right;mso-number-format:"#,##0.00"}
- tr.alt td{background-color:#f4f6fb}
-</style></head><body>
-<table>
- <tr class="title"><td colspan="${columns.length}">${excelEscape(company)} — ${excelEscape(title)}</td></tr>
- <tr class="meta"><td colspan="${columns.length}">Exported ${excelEscape(new Date().toLocaleString())} · ${rows.length} row${rows.length===1?'':'s'} · print-ready (A4 landscape)</td></tr>
- <tr>${head}</tr>
- ${body}
-</table></body></html>`;
-    const blob=new Blob([html],{type:'application/vnd.ms-excel'});
-    const url=URL.createObjectURL(blob);
-    const link=document.createElement('a');link.href=url;link.download=baseName+'.xls';link.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    const sheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane ySplit="3" topLeftCell="A4" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>
+<sheetFormatPr defaultRowHeight="15"/>
+<cols>${widths.map((width,i)=>`<col min="${i+1}" max="${i+1}" width="${width}" customWidth="1"/>`).join('')}</cols>
+<sheetData>
+<row r="1" ht="24" customHeight="1">${cell('A1','4',`${company} — ${title}`)}</row>
+<row r="2">${cell('A2','5',`Exported ${new Date().toLocaleString()} · ${rows.length} row${rows.length===1?'':'s'}`)}</row>
+<row r="3" ht="20" customHeight="1">${headerCells}</row>
+${bodyRows}
+</sheetData>
+<autoFilter ref="A3:${lastCol}${Math.max(3,rows.length+3)}"/>
+<printOptions horizontalCentered="0"/>
+<pageMargins left="0.25" right="0.25" top="0.35" bottom="0.35" header="0.2" footer="0.2"/>
+<pageSetup orientation="landscape" paperSize="9" fitToWidth="1" fitToHeight="0"/>
+<headerFooter><oddFooter>&amp;L${excelEscape(company)}&amp;C&amp;P of &amp;N&amp;R${excelEscape(title)}</oddFooter></headerFooter>
+<mergeCells count="1"><mergeCell ref="A1:${lastCol}1"/></mergeCells>
+</worksheet>`;
+    const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00"/></numFmts>
+<fonts count="4">
+<font><sz val="11"/><name val="Calibri"/></font>
+<font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font>
+<font><b/><sz val="16"/><color rgb="FF${accentHex}"/><name val="Calibri"/></font>
+<font><sz val="9"/><color rgb="FF64748B"/><name val="Calibri"/></font>
+</fonts>
+<fills count="4">
+<fill><patternFill patternType="none"/></fill>
+<fill><patternFill patternType="gray125"/></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FF${accentHex}"/><bgColor indexed="64"/></patternFill></fill>
+<fill><patternFill patternType="solid"><fgColor rgb="FFF4F6FB"/><bgColor indexed="64"/></patternFill></fill>
+</fills>
+<borders count="2"><border/><border><left style="thin"><color rgb="FFD9DEE7"/></left><right style="thin"><color rgb="FFD9DEE7"/></right><top style="thin"><color rgb="FFD9DEE7"/></top><bottom style="thin"><color rgb="FFD9DEE7"/></bottom></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="6">
+<xf numFmtId="0" fontId="0" fillId="0" borderId="1" applyBorder="1" applyAlignment="1"><alignment vertical="center" wrapText="0"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
+<xf numFmtId="0" fontId="0" fillId="3" borderId="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf>
+<xf numFmtId="164" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="right" vertical="center"/></xf>
+<xf numFmtId="0" fontId="2" fillId="0" borderId="0" applyFont="1" applyAlignment="1"><alignment vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" applyFont="1"/>
+</cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>
+</styleSheet>`;
+    const workbook=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<sheets><sheet name="${excelEscape(title).replace(/[\\\/\?\*\[\]:]/g,' ').slice(0,31)||'Sheet1'}" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`;
+    const contentTypes=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`;
+    const rootRels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`;
+    const workbookRels=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`;
+    return zipStore([
+      {name:'[Content_Types].xml',data:utf8(contentTypes)},
+      {name:'_rels/.rels',data:utf8(rootRels)},
+      {name:'xl/workbook.xml',data:utf8(workbook)},
+      {name:'xl/_rels/workbook.xml.rels',data:utf8(workbookRels)},
+      {name:'xl/styles.xml',data:utf8(styles)},
+      {name:'xl/worksheets/sheet1.xml',data:utf8(sheet)}
+    ]);
+  };
+  const downloadExcel=(baseName,title,columns,rows,opts={})=>{
+    try{
+      const bytes=buildXlsx({
+        title,
+        company:Config.get('companyName')||'Guled Credit Management',
+        columns,
+        rows,
+        accent:Config.get('accent')||'#2563eb',
+        moneyKeys:opts.moneyKeys||[],
+        numberKeys:opts.numbers||[]
+      });
+      const blob=new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+      const url=URL.createObjectURL(blob);
+      const link=document.createElement('a');link.href=url;link.download=baseName+'.xlsx';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),1500);
+    }catch(error){
+      UI.toast('Could not build the Excel file: '+error.message,'error');
+    }
   };
   const exportChooser=(title,baseName,columns,rows,opts={})=>{
     if(!rows.length){UI.toast('Nothing to export yet.','info');return;}
@@ -2766,7 +3262,7 @@ const App=(()=>{
     const menu=$('#menuBtn');if(menu)menu.onclick=()=>UI.setSidebarOpen(!$('#sidebar').classList.contains('open'));
     const ov=$('#overlay');if(ov)ov.onclick=()=>UI.setSidebarOpen(false);
     const tb=$('#themeBtn');if(tb)tb.onclick=()=>{const t=Config.get('theme');Config.set('theme',t==='light'?'dark':t==='dark'?'system':'light');applyTheme();UI.toast('Theme: '+Config.get('theme'));};
-    const nt=$('#notifyBtn');if(nt)nt.onclick=()=>{const a=Data.aggregate();if(a.overdue){UI.toast(a.overdue+' overdue invoice'+(a.overdue===1?'':'s')+' — '+UI.formatMoney(a.overdueAmount),'warn');if(Auth.canPage('receivables')){go('receivables');const f=$('#rcvFilterStatus');if(f)f.value='overdue';renderReceivables();}else go('statements');}else if(Data.list(KEYS.audit).some(x=>x.severity==='alert'))go('audit');else UI.toast('No overdue invoices','success');};
+    const nt=$('#notifyBtn');if(nt)nt.onclick=()=>openNotifications();
     const sb=$('#searchBtn');if(sb)sb.onclick=openGlobalSearch;
     const ab=$('#addBtn');if(ab)ab.onclick=()=>{if(state.page==='receivables')openReceivableForm();else if(state.page==='customers')openCustomerForm();else if(state.page==='salesmen')openSalesmanForm();else if(state.page==='deliverymen')openDeliveryForm();};
 
@@ -2794,6 +3290,7 @@ const App=(()=>{
     on('#rcvImportFile','onchange',e=>{const f=e.target.files[0];if(!f)return;const rd=new FileReader();rd.onload=ev=>importReceivables(ev.target.result);rd.readAsText(f);e.target.value='';});
     on('#erpImportFile','onchange',e=>{const f=e.target.files[0];e.target.value='';if(f)runErpImport(f);});
     on('#custImportErp','onclick',()=>{const f=$('#erpImportFile');if(f){f.value='';f.click();}});
+    on('#custCleanup','onclick',openCustomerCleaner);
 
     on('#custSearch','oninput',UX.debounce(()=>{state.pages.customers=1;renderCustomers();},250));
     on('#custAdd','onclick',()=>openCustomerForm());
@@ -2843,6 +3340,13 @@ const App=(()=>{
     on('#auditTo','onchange',()=>{state.pages.audit=1;renderAudit();});
     on('#auditSort','onchange',()=>{state.pages.audit=1;renderAudit();});
     on('#auditRefresh','onclick',()=>{renderAudit();UI.toast('Audit log refreshed','info');});
+    on('#reportRange','onchange',()=>{state.pages.reports=1;renderReports();});
+    const markPref=(id,page)=>{const el=$('#'+id);if(el)el.dataset.prefsPage=page;};
+    ['rcvSearch','rcvFilterStatus','rcvFilterDeli','rcvFilterSalesman','rcvSort'].forEach(id=>markPref(id,'receivables'));
+    ['userSearch','userRoleFilter','userStatusFilter','userSort'].forEach(id=>markPref(id,'users'));
+    ['paySearch'].forEach(id=>markPref(id,'payments'));
+    ['auditSearch','auditAction','auditEntity','auditUser','auditSeverity','auditRange','auditSort','auditFrom','auditTo'].forEach(id=>markPref(id,'audit'));
+    bindViewPrefs({rcvSearch:'search',rcvFilterStatus:'status',rcvFilterDeli:'deli',rcvFilterSalesman:'salesman',rcvSort:'sort',userSearch:'search',userRoleFilter:'role',userStatusFilter:'status',userSort:'sort',paySearch:'search',auditSearch:'search',auditAction:'action',auditEntity:'entity',auditUser:'user',auditSeverity:'severity',auditRange:'range',auditSort:'sort',auditFrom:'from',auditTo:'to'});
     on('#statementProfile','onchange',()=>{state.statementProfileId=$('#statementProfile').value;renderStatements();});
     on('#statementRange','onchange',renderStatements);
     on('#statementRoute','onchange',()=>{state.pages.statements=1;renderStatements();});
@@ -2853,6 +3357,16 @@ const App=(()=>{
     on('#statementTo','onchange',renderStatements);
     on('#statementExport','onclick',exportStatement);
     try{UI.enhanceAllSelects();}catch(e){}
+    const installBtn=$('#installAppBtn');
+    if(installBtn){
+      installBtn.hidden=!deferredInstallPrompt;
+      installBtn.onclick=async()=>{
+        if(!deferredInstallPrompt){UI.toast('Use your browser menu → Add to Home screen to install.','info');return;}
+        deferredInstallPrompt.prompt();
+        try{await deferredInstallPrompt.userChoice;}catch(e){}
+        deferredInstallPrompt=null;installBtn.hidden=true;
+      };
+    }
     on('#footAbout','onclick',openAbout);on('#footContact','onclick',openContact);on('#footHelp','onclick',openHelp);
     on('#footTop','onclick',()=>window.scrollTo({top:0,behavior:'smooth'}));
     on('#setAbout','onclick',openAbout);on('#setContact','onclick',openContact);on('#setHelp','onclick',openHelp);
@@ -2915,7 +3429,7 @@ const App=(()=>{
 
   const api={
     start,go,render,clearSessionData,
-    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,signOutUser,viewUserActivity,
+    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,signOutUser,viewUserActivity,viewUserSessions,reviewMerge,openNotifications,openTour,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,assignDriver,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,

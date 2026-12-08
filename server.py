@@ -41,12 +41,12 @@ COLLECTIONS = {"rcv", "cust", "sales", "deli", "assign", "pay", "audit", "short"
 SHORTAGE_CATEGORIES = {"not_delivered", "lost", "counting", "damaged_goods", "other"}
 SHORTAGE_STATUSES = {"open", "recovered", "written_off"}
 ROLES = {"super_admin", "admin", "sales_manager", "supervisor", "deliveryman", "salesman", "customer"}
-PAGE_KEYS = {"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements", "audit", "users", "settings"}
+PAGE_KEYS = {"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements", "reports", "audit", "users", "settings"}
 DEFAULT_ROLE_POLICIES = {
     "super_admin": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted(PAGE_KEYS)},
     "admin": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted(PAGE_KEYS)},
-    "sales_manager": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements"})},
-    "supervisor": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "payments", "statements", "settings"})},
+    "sales_manager": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements", "reports"})},
+    "supervisor": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "payments", "statements", "reports", "settings"})},
     "deliveryman": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": False, "pages": sorted({"dashboard", "receivables", "payments", "statements", "settings"})},
     "salesman": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": False, "pages": sorted({"dashboard", "receivables", "payments", "statements", "settings"})},
     "customer": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "statements", "settings"})},
@@ -2148,6 +2148,24 @@ def can_access_receivable(db: sqlite3.Connection, user: dict, row: dict) -> bool
     return bool(user.get("profileId")) and row.get("salesmanId") == user["profileId"]
 
 
+def apply_collection_change(db: sqlite3.Connection, user: dict, collection: str, rows) -> None:
+    """Run replace_collection and audit the resulting per-record differences."""
+    before = {str(row.get("id")): row for row in get_records(db, collection)}
+    replace_collection(db, user, collection, rows)
+    after = {str(row.get("id")): row for row in get_records(db, collection)}
+    for record_id in sorted(set(before) | set(after)):
+        old, new = before.get(record_id), after.get(record_id)
+        if old == new:
+            continue
+        action = "create" if old is None else "delete" if new is None else "update"
+        item = new or old or {}
+        label = item.get("name") or item.get("invoice") or record_id
+        fields = sorted(key for key in set(old or {}) | set(new or {}) if (old or {}).get(key) != (new or {}).get(key) and not key.startswith("_"))
+        changes = ", ".join(f"{key}: {(old or {}).get(key, '—')} → {(new or {}).get(key, '—')}" for key in fields[:8])
+        details = f"{action.title()} {label}" + (f"; {changes}" if changes else "")
+        audit(db, user, action, collection, record_id, details)
+
+
 def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows) -> None:
     if collection not in COLLECTIONS or collection == "audit":
         raise ValueError("That record type cannot be changed here.")
@@ -2613,30 +2631,32 @@ class Handler(BaseHTTPRequestHandler):
             if not user:
                 return
             if path.startswith("/api/data/"):
-                collection = path.rsplit("/", 1)[-1]
+                parts = [part for part in path.split("/") if part]
+                collection = parts[2] if len(parts) >= 3 else ""
                 body = self.read_json()
                 with db_connection() as db:
                     db.execute("BEGIN IMMEDIATE")
                     try:
-                        before = {str(row.get("id")): row for row in get_records(db, collection)}
-                        replace_collection(db, user, collection, body.get("records"))
-                        after = {str(row.get("id")): row for row in get_records(db, collection)}
-                        for record_id in sorted(set(before) | set(after)):
-                            old, new = before.get(record_id), after.get(record_id)
-                            if old == new:
-                                continue
-                            action = "create" if old is None else "delete" if new is None else "update"
-                            item = new or old or {}
-                            label = item.get("name") or item.get("invoice") or record_id
-                            fields = sorted(key for key in set(old or {}) | set(new or {}) if (old or {}).get(key) != (new or {}).get(key) and not key.startswith("_"))
-                            changes = ", ".join(f"{key}: {(old or {}).get(key, '—')} → {(new or {}).get(key, '—')}" for key in fields[:8])
-                            details = f"{action.title()} {label}" + (f"; {changes}" if changes else "")
-                            audit(db, user, action, collection, record_id, details)
+                        if len(parts) >= 4:
+                            record_id = unquote(parts[3])[:100]
+                            rows = [row for row in get_records(db, collection) if str(row.get("id")) != record_id]
+                            if not body.get("delete"):
+                                record = body.get("record")
+                                if not isinstance(record, dict):
+                                    raise ValueError("Expected a record object.")
+                                if str(record.get("id")) != record_id:
+                                    raise ValueError("Record ID does not match the request.")
+                                rows.append(record)
+                            apply_collection_change(db, user, collection, rows)
+                            saved = get_record(db, collection, record_id)
+                        else:
+                            apply_collection_change(db, user, collection, body.get("records"))
+                            saved = None
                         db.execute("COMMIT")
                     except Exception:
                         db.execute("ROLLBACK")
                         raise
-                return self.send_json(200, {"ok": True})
+                return self.send_json(200, {"ok": True, "record": saved})
             if path == "/api/settings":
                 if user["role"] not in {"super_admin", "admin"}:
                     raise PermissionError("Only an administrator can change company settings.")
@@ -2724,6 +2744,20 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path.startswith("/api/users/"):
                 return self.user_update(path.rsplit("/", 1)[-1], user, {"active": False})
+            if path.startswith("/api/data/"):
+                parts = [part for part in path.split("/") if part]
+                if len(parts) >= 4:
+                    collection, record_id = parts[2], unquote(parts[3])[:100]
+                    with db_connection() as db:
+                        db.execute("BEGIN IMMEDIATE")
+                        try:
+                            rows = [row for row in get_records(db, collection) if str(row.get("id")) != record_id]
+                            apply_collection_change(db, user, collection, rows)
+                            db.execute("COMMIT")
+                        except Exception:
+                            db.execute("ROLLBACK")
+                            raise
+                    return self.send_json(200, {"ok": True, "record": None})
             return self.send_json(404, {"error": "Not found."})
         except PermissionError as exc:
             self.audit_denied_request(path)
@@ -2788,6 +2822,25 @@ class Handler(BaseHTTPRequestHandler):
                                         "data": data, "companyName": company[0] if company else "Guled Credit Management",
                                         "companyProfile": company_profile, "rolePolicies": policies, "rolePages": pages,
                                         "appConfig": shared, **backup_health})
+        if path.startswith("/api/users/") and path.endswith("/sessions"):
+            if user["role"] not in {"super_admin", "admin"}:
+                raise PermissionError("User management is available to administrators only.")
+            target_id = path[len("/api/users/"):-len("/sessions")].strip("/")
+            with db_connection() as db:
+                if not page_allowed(db, user, "users"):
+                    raise PermissionError("User Management is disabled for your role.")
+                target = db.execute("SELECT * FROM users WHERE id=?", (target_id,)).fetchone()
+                if not target:
+                    raise ValueError("User not found.")
+                now = int(time.time())
+                sessions = []
+                for row in db.execute("SELECT created_at,expires_at FROM sessions WHERE user_id=? AND expires_at>? ORDER BY created_at DESC", (target_id, now)):
+                    sessions.append({
+                        "createdAt": datetime.fromtimestamp(row["created_at"], timezone.utc).isoformat(timespec="seconds"),
+                        "expiresAt": datetime.fromtimestamp(row["expires_at"], timezone.utc).isoformat(timespec="seconds"),
+                        "current": row["created_at"] == now,
+                    })
+            return self.send_json(200, {"sessions": sessions, "lastSeenAt": target["last_seen_at"] or ""})
         if path == "/api/users":
             if user["role"] not in {"super_admin", "admin"}:
                 raise PermissionError("User management is available to administrators only.")
@@ -2934,6 +2987,9 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             target_id = path[len("/api/users/"):-len("/signout")].strip("/")
             return self.user_signout(user, target_id)
+        if path == "/api/customers/merge":
+            body = self.read_json()
+            return self.merge_customers(user, body)
         if path == "/api/users":
             return self.user_create(user, self.read_json())
         if path == "/api/audit":
@@ -3324,6 +3380,59 @@ class Handler(BaseHTTPRequestHandler):
                 raise
         return self.send_json(200, {"receivable": row})
 
+    def merge_customers(self, actor: dict, body: dict):
+        if actor["role"] not in {"super_admin", "admin"}:
+            raise PermissionError("Only an administrator can merge customers.")
+        with db_connection() as db:
+            if not page_allowed(db, actor, "customers"):
+                raise PermissionError("Customers are disabled for your role.")
+            keep_id = str(body.get("keepId") or "")
+            merge_ids = [str(x) for x in (body.get("mergeIds") or [])][:50]
+            merge_ids = [x for x in merge_ids if x and x != keep_id]
+            if not keep_id or not merge_ids:
+                raise ValueError("Choose the customer to keep and at least one duplicate.")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                keep = get_record(db, "cust", keep_id)
+                if not keep:
+                    raise ValueError("The customer to keep was not found.")
+                merged_records = []
+                aliases = list(keep.get("aliases") or [])
+                for merge_id in merge_ids:
+                    dup = get_record(db, "cust", merge_id)
+                    if not dup:
+                        continue
+                    linked_login = db.execute("SELECT username FROM users WHERE role='customer' AND profile_id=? LIMIT 1", (merge_id,)).fetchone()
+                    if linked_login:
+                        raise ValueError(f"A portal login ({linked_login['username']}) is linked to {dup.get('name', 'a duplicate')}. Re-assign that login first.")
+                    merged_records.append(dup)
+                if not merged_records:
+                    raise ValueError("The selected duplicates no longer exist. Refresh and try again.")
+                moved = 0
+                for dup in merged_records:
+                    for row in get_records(db, "rcv"):
+                        if str(row.get("customerId") or "") == str(dup.get("id")):
+                            row = dict(row)
+                            row["customerId"] = keep_id
+                            db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(row), row.get("id")))
+                            moved += 1
+                    name = re.sub(r"\s+", " ", str(dup.get("name") or "")).strip()
+                    if name and name != str(keep.get("name") or "") and name not in aliases:
+                        aliases.append(name)
+                    for field in ("phone", "city", "routeName", "village", "address"):
+                        if not keep.get(field) and dup.get(field):
+                            keep[field] = dup[field]
+                    db.execute("DELETE FROM records WHERE collection='cust' AND id=?", (dup.get("id"),))
+                keep["aliases"] = aliases[:30]
+                db.execute("UPDATE records SET payload=? WHERE collection='cust' AND id=?", (json_dump(keep), keep_id))
+                audit(db, actor, "merge", "cust", keep_id,
+                      f"Merged {len(merged_records)} duplicate customer(s) into {keep.get('name', keep_id)}; moved {moved} receivable(s)")
+                db.execute("COMMIT")
+            except Exception:
+                db.execute("ROLLBACK")
+                raise
+        return self.send_json(200, {"ok": True, "merged": len(merged_records), "moved": moved})
+
     def user_signout(self, actor: dict, target_id: str):
         if actor["role"] not in {"super_admin", "admin"}:
             raise PermissionError("User management is available to administrators only.")
@@ -3584,10 +3693,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(404, {"error": "Not found."})
         if target in protected_db or target in protected_assets or (ROOT / "data").resolve() in target.parents:
             return self.send_json(404, {"error": "Not found."})
-        if target not in {ROOT / "index.html", ROOT / "manifest.json",
+        if target not in {ROOT / "index.html", ROOT / "manifest.json", ROOT / "sw.js",
                           ROOT / "assets" / "guled_initial_data_template.xlsx",
                           ROOT / "assets" / "guled_demo_data.xlsx",
-                          ROOT / "assets" / "guled_master_data_template.xlsx"} and (ROOT / "src").resolve() not in target.parents:
+                          ROOT / "assets" / "guled_master_data_template.xlsx"} \
+                and (ROOT / "src").resolve() not in target.parents \
+                and (ROOT / "assets" / "icons").resolve() not in target.parents:
             return self.send_json(404, {"error": "Not found."})
         if not target.is_file():
             return self.send_json(404, {"error": "Not found."})
@@ -3597,6 +3708,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(404, {"error": "Not found."})
         content_type = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
         self.send_response(200)
+        if target.name == "sw.js":
+            self.send_header("Service-Worker-Allowed", "/")
         self.send_headers(content_type + ("; charset=utf-8" if content_type.startswith(("text/", "application/javascript")) else ""), len(body), "no-cache")
         self.end_headers()
         self.wfile.write(body)

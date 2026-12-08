@@ -2,10 +2,10 @@ const Auth = (()=>{
   let user=null,csrf='',capabilities={},policySettings={},visiblePages=[],started=false,appStarted=false,backupHealth={};
   const $=s=>document.querySelector(s);
   const rolePages={
-    super_admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','audit','users','settings'],
-    admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','audit','users','settings'],
-    sales_manager:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements'],
-    supervisor:['dashboard','receivables','payments','statements','settings'],
+    super_admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','reports','audit','users','settings'],
+    admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','reports','audit','users','settings'],
+    sales_manager:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','reports'],
+    supervisor:['dashboard','receivables','payments','statements','reports','settings'],
     deliveryman:['dashboard','receivables','payments','statements','settings'],
     salesman:['dashboard','receivables','payments','statements','settings'],
     customer:['dashboard','statements','settings']
@@ -152,6 +152,7 @@ const Auth = (()=>{
   const saveUser=(id,body)=>request(id?'/api/users/'+encodeURIComponent(id):'/api/users',{method:id?'PUT':'POST',body:JSON.stringify(body)});
   const users=()=>request('/api/users');
   const signOutUser=id=>request('/api/users/'+encodeURIComponent(id)+'/signout',{method:'POST',body:'{}'});
+  const userSessions=id=>request('/api/users/'+encodeURIComponent(id)+'/sessions');
   const saveSettings=async settings=>{
     const payload=await request('/api/settings',{method:'PUT',body:JSON.stringify(settings)});
     if(payload.companyName)Config.set('companyName',payload.companyName);
@@ -171,7 +172,7 @@ const Auth = (()=>{
   window.addEventListener('auth-sync-error',event=>{
     if(window.UI)UI.toast(event.detail?.message||'The server rejected that change. Reload your data and try again.','error');
   });
-  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,signOutUser,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies,changeOwnPassword,backupHealth:()=>backupHealth};
+  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,signOutUser,userSessions,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies,changeOwnPassword,backupHealth:()=>backupHealth};
 })();
 
 document.addEventListener('DOMContentLoaded',()=>Auth.start());

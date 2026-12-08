@@ -206,8 +206,49 @@ const Data = (()=>{
   };
 
   const list=(key)=>get(key);
-  const upsert=(key,item)=>{const arr=get(key);const i=arr.findIndex(x=>x.id===item.id);if(i>=0)arr[i]=item;else arr.push(item);set(key,arr);return item;};
-  const remove=(key,id)=>{set(key,get(key).filter(x=>x.id!==id));};
+  const deltaCollections=new Set(['rcv','cust','sales','deli','assign','pay']);
+  const deltaSyncError=async error=>{
+    try{const fresh=await Auth.request('/api/bootstrap');hydrate(fresh.data||{});}catch(e){}
+    window.dispatchEvent(new CustomEvent('auth-sync-error',{detail:{message:error.message}}));
+  };
+  const upsert=(key,item)=>{
+    const arr=get(key);const i=arr.findIndex(x=>x.id===item.id);
+    if(i>=0)arr[i]=item;else arr.push(item);
+    if(serverMode){
+      const collection=collectionName(key);
+      if(!collection||!deltaCollections.has(collection)){memory[key]=arr;return item;}
+      const snapshot=JSON.parse(JSON.stringify(item));
+      const sync=async()=>{
+        try{
+          const res=await Auth.request('/api/data/'+collection+'/'+encodeURIComponent(item.id),{method:'PUT',body:JSON.stringify({record:snapshot})});
+          if(res&&res.record){
+            const j=memory[key].findIndex(x=>x.id===res.record.id);
+            if(j>=0)memory[key][j]=res.record;else memory[key].push(res.record);
+          }
+        }catch(error){await deltaSyncError(error);}
+      };
+      serverWriteQueue=serverWriteQueue.then(sync,sync);
+      return item;
+    }
+    if(!storageOk){memory[key]=arr;return item;}
+    try{localStorage.setItem(key,JSON.stringify(arr));}catch(e){memory[key]=arr;}
+    return item;
+  };
+  const remove=(key,id)=>{
+    if(serverMode){
+      const collection=collectionName(key);
+      const arr=get(key);const i=arr.findIndex(x=>x.id===id);
+      if(i>=0)arr.splice(i,1);
+      if(!collection||!deltaCollections.has(collection)){return;}
+      const sync=async()=>{
+        try{await Auth.request('/api/data/'+collection+'/'+encodeURIComponent(id),{method:'DELETE'});}
+        catch(error){await deltaSyncError(error);}
+      };
+      serverWriteQueue=serverWriteQueue.then(sync,sync);
+      return;
+    }
+    set(key,get(key).filter(x=>x.id!==id));
+  };
   const deleteRecords=async(collection,ids)=>{
     const result=await Auth.request('/api/delete-records',{method:'POST',body:JSON.stringify({collection,ids})});
     await refreshServerData();
