@@ -92,19 +92,20 @@ const UX = (()=>{
 
   const receiptHtml=(data)=>{
     const company=Config.get('companyName')||'Guled Credit Management';
+    const accent=Config.get('accent')||'#2563eb';
     const money=UI.formatMoney, date=UI.formatDate, esc=UI.escapeHtml;
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt ${esc(data.invoice)}</title>
       <style>
-        *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:40px;color:#0f172a;margin:0;background:#f1f5f9}
-        .receipt{max-width:640px;margin:0 auto;border:2px solid #0f172a;padding:32px;border-radius:18px;background:#fff}
-        .header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;border-bottom:2px solid #0f172a;padding-bottom:18px}
+        *{box-sizing:border-box}body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:40px;color:#0f172a;margin:0;background:radial-gradient(900px 520px at 0% 0%,color-mix(in srgb,${accent} 10%,#f1f5f9),#f1f5f9 60%)}
+        .receipt{max-width:640px;margin:0 auto;border:1px solid color-mix(in srgb,${accent} 25%,#e2e8f0);border-top:5px solid ${accent};padding:32px;border-radius:18px;background:linear-gradient(180deg,color-mix(in srgb,${accent} 6%,#fff),#fff 26%);box-shadow:0 24px 60px -30px color-mix(in srgb,${accent} 45%,transparent)}
+        .header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px;border-bottom:2px solid color-mix(in srgb,${accent} 45%,#cbd5e1);padding-bottom:18px}
         .logo{font-size:22px;font-weight:900;letter-spacing:-.5px}.tag{font-size:11px;color:#64748b;margin-top:2px}
-        .rno{text-align:right;font-size:13px;font-weight:700}
+        .rno{text-align:right;font-size:13px;font-weight:700;color:${accent}}
         .details{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:24px;font-size:13px;line-height:1.8}
-        .line{display:flex;justify-content:space-between;border-bottom:1px solid #e2e8f0;padding:10px 0;font-size:14px}
-        .total{display:flex;justify-content:space-between;font-size:20px;font-weight:900;margin-top:18px;padding-top:16px;border-top:2px solid #0f172a}
-        .footer{margin-top:28px;font-size:11px;color:#64748b;text-align:center;border-top:1px dashed #cbd5e1;padding-top:14px}
-        @media print{body{padding:0;background:#fff}.receipt{border:none}}
+        .line{display:flex;justify-content:space-between;border-bottom:1px solid color-mix(in srgb,${accent} 12%,#e2e8f0);padding:10px 0;font-size:14px}
+        .total{display:flex;justify-content:space-between;font-size:20px;font-weight:900;margin-top:18px;padding-top:16px;border-top:2px solid color-mix(in srgb,${accent} 45%,#cbd5e1);color:${accent}}
+        .footer{margin-top:28px;font-size:11px;color:#64748b;text-align:center;border-top:1px dashed color-mix(in srgb,${accent} 30%,#cbd5e1);padding-top:14px}
+        @media print{body{padding:0;background:#fff}.receipt{border:1px solid #cbd5e1;border-top:5px solid ${accent};box-shadow:none;background:#fff}}
       </style></head><body>
       <div class="receipt">
         <div class="header"><div><div class="logo">${esc(company)}</div><div class="tag">${esc(Config.get('companyTagline')||'Receivables Management')}</div></div><div class="rno">Receipt<br>${esc(data.invoice)}</div></div>
@@ -126,6 +127,7 @@ const UX = (()=>{
 
   const statementHtml=(view)=>{
     const company=Config.get('companyName')||'Guled Credit Management';
+    const accent=Config.get('accent')||'#2563eb';
     const esc=UI.escapeHtml,money=UI.formatMoney,date=UI.formatDate;
     const rows=Array.isArray(view?.rows)?view.rows:[];
     const columns=Array.isArray(view?.columns)?view.columns:[];
@@ -153,13 +155,13 @@ const UX = (()=>{
       <style>
         @page{size:A4 landscape;margin:7mm}
         *{box-sizing:border-box}
-        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
-        .sheet{width:min(1120px,100%);margin:12px auto;background:#fff;padding:16px 18px;border-radius:12px;box-shadow:0 8px 30px rgba(15,23,42,.12)}
-        .head{display:flex;justify-content:space-between;gap:20px;border-bottom:2.5px solid #0f172a;padding-bottom:10px}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:radial-gradient(1000px 560px at -5% -10%,color-mix(in srgb,${accent} 10%,#f1f5f9),#f1f5f9 62%);color:#0f172a}
+        .sheet{width:min(1120px,100%);margin:12px auto;background:linear-gradient(180deg,color-mix(in srgb,${accent} 5%,#fff),#fff 20%);padding:16px 18px;border-radius:12px;border:1px solid color-mix(in srgb,${accent} 18%,#e2e8f0);border-top:5px solid ${accent};box-shadow:0 22px 50px -28px color-mix(in srgb,${accent} 40%,transparent)}
+        .head{display:flex;justify-content:space-between;gap:20px;border-bottom:2.5px solid color-mix(in srgb,${accent} 45%,#cbd5e1);padding-bottom:10px}
         .brand h1{margin:0;font-size:24px;letter-spacing:-.4px}
         .brand p{margin:4px 0 0;color:#64748b;font-size:11px;line-height:1.5}
         .doc{text-align:right;min-width:230px}
-        .doc strong{display:block;font-size:18px;text-transform:uppercase;letter-spacing:.6px}
+        .doc strong{display:block;font-size:18px;text-transform:uppercase;letter-spacing:.6px;color:${accent}}
         .doc span{display:block;color:#475569;font-size:11px;margin-top:3px}
         .profile{display:flex;justify-content:space-between;gap:16px;margin:10px 0 8px;padding:8px 11px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc}
         .profile h2{margin:0;font-size:17px}
@@ -169,13 +171,13 @@ const UX = (()=>{
         .metric{border:1px solid #e2e8f0;border-radius:8px;padding:6px 9px;background:#fff}
         .metric span{display:block;color:#64748b;font-size:9px;text-transform:uppercase;letter-spacing:.5px;font-weight:800}
         .metric strong{display:block;margin-top:3px;font-size:13px;font-variant-numeric:tabular-nums}
-        .metric.accent{background:#0f172a;border-color:#0f172a;color:#fff}
+        .metric.accent{background:linear-gradient(135deg,${accent},color-mix(in srgb,${accent} 70%,#0f172a));border-color:${accent};color:#fff}
         .metric.accent span{color:#cbd5e1}
         .metric.metric-danger{background:#fef2f2;border-color:#fecaca}
         .metric.metric-danger span{color:#b91c1c}
         table{width:100%;border-collapse:collapse;font-size:9px}
         thead{display:table-header-group}
-        th{background:#0f172a;color:#fff;text-align:left;padding:5px 6px;font-size:8px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+        th{background:color-mix(in srgb,${accent} 14%,#fff);color:#0f172a;text-align:left;padding:5px 6px;font-size:8px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;border-bottom:2px solid ${accent}}
         td{padding:4px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top}
         tbody tr:nth-child(even) td{background:#f8fafc}
         tbody tr.credit td{background:#f0fdf4}
@@ -208,6 +210,7 @@ const UX = (()=>{
 
   const printTable=(title,columns,rows,opts={})=>{
     const company=Config.get('companyName')||'Guled Credit Management';
+    const accent=Config.get('accent')||'#2563eb';
     const esc=UI.escapeHtml,money=UI.formatMoney,date=UI.formatDate;
     const moneyKeys=new Set(opts.moneyKeys||[]),dateKeys=new Set(opts.dateKeys||[]);
     const generated=new Date().toLocaleString();
@@ -225,17 +228,17 @@ const UX = (()=>{
       <style>
         @page{size:A4 landscape;margin:8mm}
         *{box-sizing:border-box}
-        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
-        .sheet{width:min(1120px,100%);margin:12px auto;background:#fff;padding:16px 18px;border-radius:12px;box-shadow:0 8px 30px rgba(15,23,42,.12)}
-        .head{display:flex;justify-content:space-between;gap:20px;border-bottom:2.5px solid #0f172a;padding-bottom:10px}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:radial-gradient(1000px 560px at -5% -10%,color-mix(in srgb,${accent} 10%,#f1f5f9),#f1f5f9 62%);color:#0f172a}
+        .sheet{width:min(1120px,100%);margin:12px auto;background:linear-gradient(180deg,color-mix(in srgb,${accent} 5%,#fff),#fff 20%);padding:16px 18px;border-radius:12px;border:1px solid color-mix(in srgb,${accent} 18%,#e2e8f0);border-top:5px solid ${accent};box-shadow:0 22px 50px -28px color-mix(in srgb,${accent} 40%,transparent)}
+        .head{display:flex;justify-content:space-between;gap:20px;border-bottom:2.5px solid color-mix(in srgb,${accent} 45%,#cbd5e1);padding-bottom:10px}
         .brand h1{margin:0;font-size:22px;letter-spacing:-.4px}
         .brand p{margin:4px 0 0;color:#64748b;font-size:10.5px;line-height:1.5}
         .doc{text-align:right;min-width:200px}
-        .doc strong{display:block;font-size:17px;text-transform:uppercase;letter-spacing:.6px}
+        .doc strong{display:block;font-size:17px;text-transform:uppercase;letter-spacing:.6px;color:${accent}}
         .doc span{display:block;color:#475569;font-size:10.5px;margin-top:3px}
         table{width:100%;border-collapse:collapse;font-size:9px;margin-top:10px}
         thead{display:table-header-group}
-        th{background:#0f172a;color:#fff;text-align:left;padding:5px 6px;font-size:8px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+        th{background:color-mix(in srgb,${accent} 14%,#fff);color:#0f172a;text-align:left;padding:5px 6px;font-size:8px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;border-bottom:2px solid ${accent}}
         td{padding:4px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top}
         tbody tr.alt td{background:#f8fafc}
         td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}

@@ -159,10 +159,21 @@ const App=(()=>{
     const glassBlurPx=clampInt(Config.get('glassBlur'),0,40,18);
     const glassStrengthPct=clampInt(Config.get('glassStrength'),20,100,68);
     const glassSatPct=clampInt(Config.get('glassSat'),100,240,170);
+    const tintMap={
+      neutral:'transparent',
+      accent:'color-mix(in srgb,var(--accent) 16%,transparent)',
+      ocean:'color-mix(in srgb,var(--info) 16%,transparent)',
+      emerald:'color-mix(in srgb,var(--success) 15%,transparent)',
+      violet:'color-mix(in srgb,#8b5cf6 15%,transparent)'
+    };
+    const glassTint=tintMap[Config.get('glassTint')]||tintMap.neutral;
+    const edgeLight=Config.get('glassEdgeLight')!==false;
+    root.style.setProperty('--glassTint',glassTint);
+    root.style.setProperty('--glassInner',edgeLight?(t==='dark'?'inset 0 1px 0 rgba(255,255,255,0.06)':'inset 0 1px 0 rgba(255,255,255,0.55)'):'none');
     if(glassOn&&glassBlurPx>0){
       root.style.setProperty('--glassBlur',`saturate(${glassSatPct}%) blur(${glassBlurPx}px)`);
-      root.style.setProperty('--glassBg',`color-mix(in srgb,var(--surface) ${glassStrengthPct}%,transparent)`);
-      root.style.setProperty('--glassStrong',`color-mix(in srgb,var(--surface) ${Math.min(100,glassStrengthPct+16)}%,transparent)`);
+      root.style.setProperty('--glassBg',`color-mix(in srgb,var(--surface) ${glassStrengthPct}%,var(--glassTint))`);
+      root.style.setProperty('--glassStrong',`color-mix(in srgb,var(--surface) ${Math.min(100,glassStrengthPct+16)}%,var(--glassTint))`);
       document.body.classList.remove('glass-off');
     }else{
       root.style.setProperty('--glassBlur','none');
@@ -170,6 +181,7 @@ const App=(()=>{
       root.style.setProperty('--glassStrong','var(--surface)');
       document.body.classList.add('glass-off');
     }
+    document.body.classList.toggle('no-fluid',Config.get('fluidMotion')===false);
     const current=Auth.currentUser();
     const chip=$('#chipTheme');if(chip)chip.textContent=current?.roleLabel||'Signed in';
     const cn=$('#chipCompany');if(cn)cn.textContent=current?.fullName||Config.get('companyName')||'User';
@@ -188,7 +200,15 @@ const App=(()=>{
     applyTheme();updateOnline();
     document.body.classList.toggle('customer-role',Auth.currentUser()?.role==='customer');
     $$('.view').forEach(v=>{v.classList.add('hidden');v.setAttribute('aria-hidden','true');});
-    const el=$('#view-'+state.page);if(el){el.classList.remove('hidden');el.setAttribute('aria-hidden','false');}
+    const el=$('#view-'+state.page);
+    if(el){
+      el.classList.remove('hidden');el.setAttribute('aria-hidden','false');
+      if(state.lastRenderedPage!==state.page&&Config.get('fluidMotion')!==false){
+        el.classList.remove('view-enter');void el.offsetWidth;el.classList.add('view-enter');
+        setTimeout(()=>el.classList.remove('view-enter'),500);
+      }
+    }
+    state.lastRenderedPage=state.page;
     $$('.nav-item').forEach(n=>{const allowed=Auth.canPage(n.dataset.view);n.hidden=!allowed;n.classList.toggle('active',n.dataset.view===state.page);});
     $$('.mobile-nav-item[data-view]').forEach(n=>{n.hidden=!Auth.canPage(n.dataset.view);n.classList.toggle('active',n.dataset.view===state.page);});
     const primaryPages=['dashboard','receivables','statements'];
@@ -2342,8 +2362,14 @@ const App=(()=>{
     if(gs){gs.value=String(clampInt(Config.get('glassStrength'),20,100,68));gs.oninput=()=>{Config.set('glassStrength',clampInt(gs.value,20,100,68));glassLabels();applyTheme();};}
     const gt=$('#setGlassSat');
     if(gt){gt.value=String(clampInt(Config.get('glassSat'),100,240,170));gt.oninput=()=>{Config.set('glassSat',clampInt(gt.value,100,240,170));glassLabels();applyTheme();};}
+    const gtint=$('#setGlassTint');
+    if(gtint){gtint.value=Config.get('glassTint')||'neutral';gtint.onchange=()=>{Config.set('glassTint',gtint.value);applyTheme();};}
+    const gedge=$('#setGlassEdge');
+    if(gedge){gedge.checked=Config.get('glassEdgeLight')!==false;gedge.onchange=()=>{Config.set('glassEdgeLight',gedge.checked);applyTheme();};}
+    const gfluid=$('#setFluidMotion');
+    if(gfluid){gfluid.checked=Config.get('fluidMotion')!==false;gfluid.onchange=()=>{Config.set('fluidMotion',gfluid.checked);applyTheme();};}
     const gr=$('#glassReset');
-    if(gr)gr.onclick=()=>{['glassEnabled','glassBlur','glassStrength','glassSat'].forEach(k=>Config.set(k,Config.DEFAULTS[k]));applyTheme();renderSettings();UI.toast('Glass settings reset','success');};
+    if(gr)gr.onclick=()=>{['glassEnabled','glassBlur','glassStrength','glassSat','glassTint','glassEdgeLight','fluidMotion'].forEach(k=>Config.set(k,Config.DEFAULTS[k]));applyTheme();renderSettings();UI.toast('Glass settings reset','success');};
     const dn=$('#setDensity');if(dn){dn.value=Config.get('density')||'standard';dn.onchange=()=>{Config.set('density',dn.value);applyTheme();};}
     const tt=$('#setTouchTarget');if(tt){tt.value=Config.get('touchTarget')||'default';tt.onchange=()=>{Config.set('touchTarget',tt.value);applyTheme();};}
     const swd=$('#setSidebarWidth'),swl=$('#sidebarWidthLabel');
@@ -2359,7 +2385,7 @@ const App=(()=>{
     const cw=$('#setContentWidth');if(cw){cw.value=Config.get('contentWidth')||'wide';cw.onchange=()=>{Config.set('contentWidth',cw.value);applyTheme();};}
     const rm=$('#setReduceMotion');if(rm){rm.checked=!!Config.get('reduceMotion');rm.onchange=()=>{Config.set('reduceMotion',rm.checked);applyTheme();};}
     const rd=$('#resetDisplay');
-    if(rd)rd.onclick=()=>UX.confirmModal('Reset display settings?','Theme, accent, scale, density, touch size, sidebar width, radius, fonts, tables and mobile layout return to defaults. Business data and accounts are not changed.',()=>{['theme','accent','uiScale','density','touchTarget','sidebarWidth','mobileLayout','radius','fontFamily','fontSize','tableDensity','tableFontSize','stickyTableHeaders','stripedTables','contentWidth','reduceMotion','glassEnabled','glassBlur','glassStrength','glassSat'].forEach(k=>Config.set(k,Config.DEFAULTS[k]));applyTheme();renderSettings();UI.toast('Display settings reset','success');},{confirmLabel:'Reset display'});
+    if(rd)rd.onclick=()=>UX.confirmModal('Reset display settings?','Theme, accent, scale, density, touch size, sidebar width, radius, fonts, tables and mobile layout return to defaults. Business data and accounts are not changed.',()=>{['theme','accent','uiScale','density','touchTarget','sidebarWidth','mobileLayout','radius','fontFamily','fontSize','tableDensity','tableFontSize','stickyTableHeaders','stripedTables','contentWidth','reduceMotion','glassEnabled','glassBlur','glassStrength','glassSat','glassTint','glassEdgeLight','fluidMotion'].forEach(k=>Config.set(k,Config.DEFAULTS[k]));applyTheme();renderSettings();UI.toast('Display settings reset','success');},{confirmLabel:'Reset display'});
 
     // Format — shared with every signed-in device
     const cur=$('#setCurrency');if(cur){cur.innerHTML=Config.CURRENCIES.map(c=>`<option ${c===Config.get('currency')?'selected':''}>${c}</option>`).join('');cur.disabled=!canSync;cur.onchange=()=>syncSharedConfig({currency:cur.value});}
