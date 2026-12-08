@@ -132,6 +132,20 @@ def json_dump(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def canonical_fields(value):
+    """Normalize numbers (45000.0 == 45000) so JS round-trips compare equal."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        number = float(value)
+        return int(number) if number.is_integer() else round(number, 6)
+    if isinstance(value, dict):
+        return {key: canonical_fields(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [canonical_fields(item) for item in value]
+    return value
+
+
 _write_counter = {"n": 0}
 
 
@@ -2010,7 +2024,7 @@ def role_capabilities(role: str, edit_enabled: bool = False, customer_statements
         "manageUsers": role in {"super_admin", "admin"},
         "superAdmin": role == "super_admin",
         "admin": role in {"super_admin", "admin"},
-        "createReceivable": role in {"super_admin", "admin", "salesman"},
+        "createReceivable": role in {"super_admin", "admin", "salesman", "deliveryman"},
         "editReceivable": role in {"super_admin", "admin", "supervisor", "deliveryman", "salesman"} and edit_enabled,
         "collectPayment": role in {"super_admin", "admin", "deliveryman", "salesman", "supervisor"},
         "manageCustomers": role in {"super_admin", "admin"},
@@ -2238,7 +2252,7 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
             current = existing_by_id.get(rid)
             if current:
                 public_current = {k: v for k, v in current.items() if not k.startswith("_")}
-                if rid not in visible_ids or json_dump(public_current) != json_dump(row):
+                if rid not in visible_ids or canonical_fields(public_current) != canonical_fields(row):
                     raise PermissionError("You may add new customers on your team routes, but only an administrator can edit existing customer profiles.")
             else:
                 if db.execute("SELECT 1 FROM records WHERE collection='cust' AND id=?", (rid,)).fetchone():
@@ -2265,7 +2279,7 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
             current = existing_by_id.get(rid)
             if current:
                 public_current = {k: v for k, v in current.items() if not k.startswith("_")}
-                if rid not in visible_ids or json_dump(public_current) != json_dump(row):
+                if rid not in visible_ids or canonical_fields(public_current) != canonical_fields(row):
                     raise PermissionError("You may add customer records, but only an administrator can edit existing customer profiles.")
             else:
                 if db.execute("SELECT 1 FROM records WHERE collection='cust' AND id=?", (rid,)).fetchone():
@@ -2293,7 +2307,7 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
             if current:
                 if rid not in scope_ids:
                     raise PermissionError("That receivable is outside your DSR profile.")
-                if json_dump(current) != json_dump(row):
+                if canonical_fields(current) != canonical_fields(row):
                     changed = {key for key in set(current) | set(row) if current.get(key) != row.get(key)}
                     editable = {"notes", "dueDate", "reference", "agingBucket", "status"}
                     if not editable.intersection(changed) or changed - editable:
@@ -2329,6 +2343,52 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
                 raise PermissionError("Choose a customer already visible to your DSR, or create a new one.")
             db.execute("INSERT INTO records(collection,id,payload) VALUES(?,?,?)", (collection, rid, json_dump(row)))
         if any(rid not in incoming_by_id for rid in scope_ids):
+            raise PermissionError("Only an administrator can delete receivables.")
+        return
+
+    if role == "deliveryman" and collection == "rcv":
+        visible_ids = {str(row.get("id")) for row in records_for_user(db, user)["rcv"]}
+        assignments = get_records(db, "assign")
+        route_sales_ids = {str(a.get("salesmanId")) for a in assignments if str(a.get("deliveryManId") or "") == str(user.get("profileId") or "")}
+        visible_customer_ids = {str(row.get("id")) for row in records_for_user(db, user)["cust"]}
+        allowed = {"notes", "dueDate", "reference", "agingBucket", "status"}
+        for rid, row in incoming_by_id.items():
+            current = existing_by_id.get(rid)
+            if current:
+                if rid not in visible_ids:
+                    raise PermissionError("That receivable is outside your route.")
+                if canonical_fields(current) == canonical_fields(row):
+                    continue
+                changed = {key for key in set(current) | set(row) if current.get(key) != row.get(key)}
+                if changed - allowed or not in_edit_window(db, user, current):
+                    raise PermissionError("This receivable is outside the permitted edit fields or edit window.")
+                safe = dict(current)
+                for key in ("notes", "dueDate", "reference"):
+                    if key in row: safe[key] = row[key]
+                safe["status"] = "paid" if float(safe.get("balance", 0) or 0) <= 0 else "overdue" if safe.get("dueDate") and str(safe["dueDate"]) < datetime.now(timezone.utc).date().isoformat() else "partial" if float(safe.get("paid", 0) or 0) > 0 else "pending"
+                if "agingBucket" in row: safe["agingBucket"] = row["agingBucket"]
+                db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(safe), rid))
+                continue
+            if db.execute("SELECT 1 FROM records WHERE collection='rcv' AND id=?", (rid,)).fetchone():
+                raise PermissionError("That receivable is outside your route.")
+            if str(row.get("deliveryManId") or "") != str(user.get("profileId") or ""):
+                raise PermissionError("New receivables recorded by a delivery man must belong to your own route.")
+            if str(row.get("salesmanId") or "") not in route_sales_ids:
+                raise PermissionError("Choose a DSR assigned to your delivery route.")
+            if not row.get("customerId") or str(row["customerId"]) not in visible_customer_ids:
+                raise PermissionError("Choose a customer on your route, or ask your supervisor to add one.")
+            try:
+                amount, paid = float(row.get("amount", 0) or 0), float(row.get("paid", 0) or 0)
+            except (TypeError, ValueError):
+                raise ValueError("Enter a valid receivable amount.")
+            if not math.isfinite(amount) or not math.isfinite(paid) or amount <= 0 or paid != 0 or amount > 10**12:
+                raise ValueError("Receivable amounts must be positive; record cash with Collect after creating the order.")
+            row = dict(row)
+            row["amount"], row["paid"], row["balance"] = amount, 0.0, amount
+            due = str(row.get("dueDate", ""))[:10]
+            row["status"] = "paid" if row["balance"] <= 0 else "overdue" if due and due < datetime.now(timezone.utc).date().isoformat() else "pending"
+            db.execute("INSERT INTO records(collection,id,payload) VALUES(?,?,?)", (collection, rid, json_dump(row)))
+        if any(rid not in incoming_by_id for rid in visible_ids):
             raise PermissionError("Only an administrator can delete receivables.")
         return
 

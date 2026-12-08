@@ -691,11 +691,18 @@ const App=(()=>{
     if(!id&&!Auth.can('createReceivable')){UI.toast('Your account cannot create receivables.','warn');return;}
     const r=id?findById(KEYS.rcv,id):null;
     const cust=Data.list(KEYS.cust),sales=Data.list(KEYS.sales),deli=Data.list(KEYS.deli);
-    const current=Auth.currentUser(),salesperson=current?.role==='salesman';
+    const current=Auth.currentUser(),salesperson=current?.role==='salesman',deliveryperson=current?.role==='deliveryman';
     const smart=!r&&Config.get('smartDefaults')!==false;
     const memory=smart?loadFormMemory():{};
     const usage=smart?customerUsage():{};
+    const routeSalesIds=new Set(Data.list(KEYS.assign).filter(a=>a.deliveryManId===current?.profileId).map(a=>a.salesmanId));
+    const routeSales=sales.filter(x=>routeSalesIds.has(x.id));
     const suggestedSales=(()=>{
+      if(deliveryperson){
+        if(memory.salesmanId&&routeSales.some(x=>x.id===memory.salesmanId))return memory.salesmanId;
+        if(routeSales.length===1)return routeSales[0].id;
+        return '';
+      }
       if(!smart)return '';
       if(memory.salesmanId&&sales.some(x=>x.id===memory.salesmanId))return memory.salesmanId;
       if(current?.profileId&&sales.some(x=>x.id===current.profileId))return current.profileId;
@@ -703,6 +710,7 @@ const App=(()=>{
       return '';
     })();
     const suggestedDelivery=(()=>{
+      if(deliveryperson)return current?.profileId||'';
       if(!smart)return '';
       const routes=suggestedSales?Data.list(KEYS.assign).filter(a=>a.salesmanId===suggestedSales).map(a=>a.deliveryManId).filter(x=>deli.some(d=>d.id===x)):[];
       if(memory.deliveryManId&&deli.some(x=>x.id===memory.deliveryManId)&&(!routes.length||routes.includes(memory.deliveryManId)))return memory.deliveryManId;
@@ -722,15 +730,15 @@ const App=(()=>{
     const restrictedSalesEdit=!!(r&&salesperson);
     const assignedRoutes=Data.list(KEYS.assign).filter(a=>a.salesmanId===current?.profileId).map(a=>a.deliveryManId);
     const routeList=salesperson?deli.filter(d=>assignedRoutes.includes(d.id)):deli;
-    const salesmanField=Auth.can('manageRoutes')?`<div class="form-group"><label>DSR *</label><select id="fSales">${options(KEYS.sales,r?r.salesmanId:suggestedSales,'Select DSR…')}</select></div>`:`<div class="form-group"><label>Your DSR profile</label><div class="readonly-profile">${UI.escapeHtml(sales.find(s=>s.id===current?.profileId)?.name||current?.fullName||'Assigned profile')}</div><input type="hidden" id="fSales" value="${UI.escapeHtml(current?.profileId||'')}"></div>`;
-    const deliveryField=Auth.can('manageRoutes')?`<div class="form-group"><label>Delivery Man *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}>${options(KEYS.deli,r?r.deliveryManId:suggestedDelivery,'Select delivery route…')}</select></div>`:`<div class="form-group"><label>Assigned Delivery Route *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}><option value="">Select delivery route…</option>${routeList.map(d=>`<option value="${d.id}" ${(r?r.deliveryManId:suggestedDelivery)===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>`;
-    const paidByField=!r&&!salesperson&&Auth.can('collectPayment')
+    const salesmanField=Auth.can('manageRoutes')?`<div class="form-group"><label>DSR *</label><select id="fSales">${options(KEYS.sales,r?r.salesmanId:suggestedSales,'Select DSR…')}</select></div>`:deliveryperson?`<div class="form-group"><label>DSR *</label><select id="fSales"><option value="">${routeSales.length?'Select DSR…':'No DSR assigned to your route yet'}</option>${routeSales.map(x=>`<option value="${x.id}" ${(r?r.salesmanId:suggestedSales)===x.id?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('')}</select>${smart?'<p class="hint">Only DSRs on your route — suggested automatically.</p>':''}</div>`:`<div class="form-group"><label>Your DSR profile</label><div class="readonly-profile">${UI.escapeHtml(sales.find(s=>s.id===current?.profileId)?.name||current?.fullName||'Assigned profile')}</div><input type="hidden" id="fSales" value="${UI.escapeHtml(current?.profileId||'')}"></div>`;
+    const deliveryField=Auth.can('manageRoutes')?`<div class="form-group"><label>Delivery Man *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}>${options(KEYS.deli,r?r.deliveryManId:suggestedDelivery,'Select delivery route…')}</select></div>`:deliveryperson?`<div class="form-group"><label>Your delivery route</label><div class="readonly-profile">${UI.escapeHtml(deli.find(d=>d.id===current?.profileId)?.name||current?.fullName||'Your route')}</div><input type="hidden" id="fDeli" value="${UI.escapeHtml(current?.profileId||'')}"></div>`:`<div class="form-group"><label>Assigned Delivery Route *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}><option value="">Select delivery route…</option>${routeList.map(d=>`<option value="${d.id}" ${(r?r.deliveryManId:suggestedDelivery)===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>`;
+    const paidByField=!r&&!salesperson&&!deliveryperson&&Auth.can('collectPayment')
       ?`<div class="form-group"><label>Initial cash received by</label><select id="fPaidBy"><option value="delivery">Delivery man (selected route)</option><option value="salesman">DSR salesman (selected)</option><option value="office">Office / admin</option></select></div>`
       :`<div class="form-group"><label>Payment recording</label><div class="readonly-profile">${r?'Use Collect or Record Payment.':'Delivery staff record collections.'}</div><input type="hidden" id="fPaidBy" value="office"></div>`;
     const today=Data.today();
     const body=`
       <div class="form-row">
-        <div class="form-group"><label>Customer *</label><select id="fCust" ${restrictedSalesEdit?'disabled':''}><option value="">${cust.length?'Select customer…':'No customers yet'}</option>${orderedCustomers().map(x=>`<option value="${x.id}" ${x.id===(r?r.customerId:(smart?memory.customerId:''))?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('')}</select><input type="text" id="fCustNew" class="mt-8" placeholder="Or type a new customer name" ${restrictedSalesEdit?'hidden':''}>${smart?'<p class="hint">Suggestions follow your recent work — change anything freely.</p>':''}</div>
+        <div class="form-group"><label>Customer *</label><select id="fCust" ${restrictedSalesEdit?'disabled':''}><option value="">${cust.length?'Select customer…':'No customers yet'}</option>${orderedCustomers().map(x=>`<option value="${x.id}" ${x.id===(r?r.customerId:(smart?memory.customerId:''))?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('')}</select><input type="text" id="fCustNew" class="mt-8" placeholder="Or type a new customer name" ${(restrictedSalesEdit||deliveryperson)?'hidden':''}>${smart?(deliveryperson?'<p class="hint">Suggested from your route — ask your supervisor to add new customers.</p>':'<p class="hint">Suggestions follow your recent work — change anything freely.</p>'):''}</div>
         ${salesmanField}
       </div>
       <div class="form-row">
@@ -739,7 +747,7 @@ const App=(()=>{
       </div>
       <div class="form-row">
         <div class="form-group"><label>Amount *</label><input type="number" id="fAmt" min="0" step="0.01" value="${r?r.amount:''}" placeholder="0.00" ${restrictedSalesEdit?'readonly':''}></div>
-        <div class="form-group"><label>${r?'Cash paid (recorded)':'Initial cash paid'}</label><input type="number" id="fPaid" min="0" step="0.01" value="${r?r.paid:0}" ${(r||salesperson||!Auth.can('collectPayment'))?'readonly':''}><div class="hint">${r?'Later payments: use Collect or Record Payment.':salesperson?'Delivery staff record collections.':Auth.can('collectPayment')?'Creates a payment record for the chosen collector.':'Your role cannot collect.'}</div></div>
+        <div class="form-group"><label>${r?'Cash paid (recorded)':'Initial cash paid'}</label><input type="number" id="fPaid" min="0" step="0.01" value="${r?r.paid:0}" ${(r||salesperson||deliveryperson||!Auth.can('collectPayment'))?'readonly':''}><div class="hint">${r?'Later payments: use Collect or Record Payment.':(salesperson||deliveryperson)?'Create the order first, then record cash with Collect.':Auth.can('collectPayment')?'Creates a payment record for the chosen collector.':'Your role cannot collect.'}</div></div>
       </div>
       ${paidByField}
       <div class="form-row">
