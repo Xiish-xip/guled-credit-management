@@ -127,10 +127,13 @@ const UI = (()=>{
     const RENDER_LIMIT=200;
     const renderList=()=>{
       const q=(search.value||'').trim().toLowerCase();
-      const matches=[...select.options].filter(o=>!q||String(o.textContent).toLowerCase().includes(q));
+      const emptyOption=[...select.options].find(o=>String(o.value)==='');
+      const matches=[...select.options].filter(o=>String(o.value)!==''&&(!q||String(o.textContent).toLowerCase().includes(q)));
       const visible=matches.slice(0,RENDER_LIMIT);
       const more=matches.length>visible.length?`<div class="combo-more">${matches.length.toLocaleString()} matches — showing the first ${RENDER_LIMIT}. Type to narrow it down.</div>`:'';
-      list.innerHTML=visible.length?visible.map(o=>`<button type="button" class="combo-option${o.selected?' selected':''}" data-value="${escapeHtml(String(o.value))}">${escapeHtml(String(o.textContent))}</button>`).join('')+more:'<div class="combo-empty">No matches</div>';
+      const pin=emptyOption?`<button type="button" class="combo-option combo-clear${select.value===''?' selected':''}" data-value="">${escapeHtml(String(emptyOption.textContent))}</button>`:'';
+      const body=visible.length?visible.map(o=>`<button type="button" class="combo-option${o.selected?' selected':''}" data-value="${escapeHtml(String(o.value))}">${escapeHtml(String(o.textContent))}</button>`).join('')+more:(emptyOption?'':'<div class="combo-empty">No matches</div>');
+      list.innerHTML=pin+body;
       list.querySelectorAll('.combo-option').forEach(b=>b.onclick=()=>{
         select.value=b.dataset.value;
         select.dispatchEvent(new Event('change',{bubbles:true}));
@@ -164,8 +167,26 @@ const UI = (()=>{
     if(window.MutationObserver){try{const watcher=new MutationObserver(()=>sync());watcher.observe(select,{childList:true});}catch(e){}}
     sync();
   };
+  const enhanceSearchInputs=(root=document)=>{
+    (root||document).querySelectorAll('input[type="search"]').forEach(input=>{
+      if(input.dataset.searchEnhanced)return;
+      input.dataset.searchEnhanced='1';
+      const shell=document.createElement('span');
+      shell.className='search-shell';
+      input.parentNode.insertBefore(shell,input);
+      shell.appendChild(input);
+      const clear=document.createElement('button');
+      clear.type='button';clear.className='search-clear';clear.setAttribute('aria-label','Clear search');clear.innerHTML='&times;';
+      shell.appendChild(clear);
+      const sync=()=>{clear.hidden=!input.value;};
+      input.addEventListener('input',sync);
+      clear.addEventListener('click',()=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));sync();input.focus();});
+      sync();
+    });
+  };
   const enhanceAllSelects=(root=document)=>{
     (root||document).querySelectorAll('select').forEach(enhanceSelect);
+    enhanceSearchInputs(root);
   };
 
   // columns: [{key,label,type,width,align}]  type: text|money|date|status|active|badge|html

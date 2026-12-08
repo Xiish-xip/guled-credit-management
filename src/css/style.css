@@ -11,6 +11,7 @@
   --sidebarW:16.875rem;--topH:3.875rem;--fontFamily:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
   --baseFont:0.875rem;--tableFontSize:0.8125rem;--contentWidth:105rem;
   --backdrop:rgba(15,23,42,0.48);--comboShadow:0 0.75rem 2rem rgba(15,23,42,0.18);
+  --glassBg:color-mix(in srgb,var(--surface) 64%,transparent);--glassStrong:color-mix(in srgb,var(--surface) 80%,transparent);--glassBorder:color-mix(in srgb,#ffffff 60%,var(--border));--glassBlur:saturate(170%) blur(18px);--glassInner:inset 0 1px 0 rgba(255,255,255,0.55);
   --role-super_admin:#7c3aed;--role-admin:#2563eb;--role-supervisor:#0891b2;--role-deliveryman:#ea580c;--role-salesman:#16a34a;--role-customer:#64748b;
   --role-super_adminText:#8b5cf6;--onAccent:#ffffff;--role-adminText:#3b82f6;--role-supervisorText:#06b6d4;--role-deliverymanText:#fb923c;--role-salesmanText:#4ade80;--role-customerText:#94a3b8;
 }
@@ -23,6 +24,7 @@
   --info:#06b6d4;--infoBg:#164e63;--infoText:#67e8f9;
   --shadow:0 1px 0.1875rem rgba(0,0,0,0.4);--shadowLg:0 0.75rem 1.875rem -0.5rem rgba(0,0,0,0.5);
   --backdrop:rgba(0,0,0,0.62);--comboShadow:0 0.75rem 2rem rgba(0,0,0,0.55);--onAccent:#ffffff;
+  --glassBg:color-mix(in srgb,var(--surface) 58%,transparent);--glassStrong:color-mix(in srgb,var(--surface) 74%,transparent);--glassBorder:rgba(255,255,255,0.09);--glassBlur:saturate(160%) blur(20px);--glassInner:inset 0 1px 0 rgba(255,255,255,0.06);
 }
 *{box-sizing:border-box}
 *::selection{background:var(--accent);color:var(--onAccent)}
@@ -825,3 +827,46 @@ body[data-table-density="spacious"] th,body[data-table-density="spacious"] td{pa
 .tr-stat b{font-size:.75rem;font-variant-numeric:tabular-nums}
 .tr-stat small{font-size:.5625rem;color:var(--muted);text-transform:uppercase;letter-spacing:.3px;font-weight:700}
 @media(max-width:700px){.team-route-row{flex-direction:column;align-items:flex-start}.tr-stats{width:100%;justify-content:space-between}.tr-stat{align-items:flex-start}}
+/* ---- Apple-style fluid glass surfaces ---- */
+body{background:
+  radial-gradient(1100px 720px at -10% -12%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 62%),
+  radial-gradient(900px 620px at 112% 6%,color-mix(in srgb,var(--info) 10%,transparent),transparent 58%),
+  radial-gradient(820px 640px at 50% 118%,color-mix(in srgb,var(--success) 7%,transparent),transparent 62%),
+  var(--bg);
+  background-attachment:fixed}
+.sidebar{background:var(--glassStrong);backdrop-filter:var(--glassBlur);-webkit-backdrop-filter:var(--glassBlur);border-right:1px solid var(--glassBorder)}
+.appbar{background:var(--glassBg);backdrop-filter:var(--glassBlur);-webkit-backdrop-filter:var(--glassBlur);border-bottom:1px solid var(--glassBorder)}
+.panel,.settings-group,.kpi-card{background:var(--glassBg);backdrop-filter:var(--glassBlur);-webkit-backdrop-filter:var(--glassBlur);border:1px solid var(--glassBorder);box-shadow:var(--glassInner),var(--shadow)}
+.table-wrap{background:var(--glassStrong);backdrop-filter:var(--glassBlur);-webkit-backdrop-filter:var(--glassBlur);border:1px solid var(--glassBorder);box-shadow:var(--glassInner),var(--shadow)}
+.modal-panel{background:var(--glassStrong);backdrop-filter:saturate(180%) blur(26px);-webkit-backdrop-filter:saturate(180%) blur(26px);border:1px solid var(--glassBorder);box-shadow:var(--glassInner),0 1.875rem 3.75rem -0.75rem rgba(0,0,0,.35)}
+.modal-head,.modal-foot{background:transparent}
+.combo-panel{background:var(--glassStrong);backdrop-filter:saturate(170%) blur(22px);-webkit-backdrop-filter:saturate(170%) blur(22px);border:1px solid var(--glassBorder)}
+.toast{backdrop-filter:saturate(160%) blur(14px);-webkit-backdrop-filter:saturate(160%) blur(14px)}
+.auth-card{background:var(--glassStrong);backdrop-filter:saturate(170%) blur(22px);-webkit-backdrop-filter:saturate(170%) blur(22px);border:1px solid var(--glassBorder)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .sidebar,.appbar,.panel,.settings-group,.kpi-card,.table-wrap,.modal-panel,.combo-panel,.auth-card{background:var(--surface)}
+}
+
+/* ---- search fields: icon + clear ---- */
+.search-shell{position:relative;display:inline-flex;align-items:center;min-width:0;flex:1 1 auto}
+.search-shell>input[type="search"]{width:100%;padding-left:1.9rem !important;padding-right:1.8rem !important}
+.search-shell::before{content:'';position:absolute;left:0.55rem;width:0.875rem;height:0.875rem;background-color:var(--muted);opacity:.85;pointer-events:none;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E") center/contain no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E") center/contain no-repeat}
+.search-clear{position:absolute;right:0.35rem;display:flex;align-items:center;justify-content:center;width:1.125rem;height:1.125rem;border-radius:50%;color:var(--muted);font-size:0.875rem;line-height:1;background:var(--panel);border:1px solid var(--border)}
+.search-clear:hover{color:var(--danger);border-color:var(--danger)}
+.form-group .search-shell{width:100%}
+.filters .search-shell,.toolbar-left .search-shell,.toolbar-right .search-shell{max-width:18rem}
+
+/* ---- combo pinned reset row ---- */
+.combo-option.combo-clear{color:var(--accent);font-weight:800;border-bottom:1px dashed var(--border);border-radius:0;margin-bottom:0.125rem}
+
+/* ---- profile card in settings ---- */
+.profile-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(10.5rem,1fr));gap:calc(0.5rem * var(--density));padding:calc(0.5rem * var(--density)) calc(0.75rem * var(--density))}
+.profile-grid>div{border:1px solid var(--border);border-radius:0.6rem;padding:calc(0.5rem * var(--density)) calc(0.625rem * var(--density));background:color-mix(in srgb,var(--panel) 60%,transparent)}
+.profile-grid>div.wide{grid-column:1/-1}
+.profile-grid span{display:block;font-size:0.625rem;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--muted)}
+.profile-grid strong{display:block;font-size:0.7812rem;margin-top:1px;overflow-wrap:anywhere}
+
+@media print{
+  .sidebar,.appbar,.panel,.settings-group,.kpi-card,.table-wrap,.modal-panel,.combo-panel,.auth-card{background:#fff!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important}
+  body{background:#fff!important}
+}

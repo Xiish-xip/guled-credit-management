@@ -92,7 +92,6 @@ const UX = (()=>{
 
   const receiptHtml=(data)=>{
     const company=Config.get('companyName')||'Guled Credit Management';
-    const owner=Config.get('companyOwner')||'Abdirisaq Xiish';
     const money=UI.formatMoney, date=UI.formatDate, esc=UI.escapeHtml;
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt ${esc(data.invoice)}</title>
       <style>
@@ -117,7 +116,7 @@ const UX = (()=>{
         <div class="line"><span>Paid</span><span>${money(data.paid)}</span></div>
         <div class="line"><span>Balance Due</span><span>${money(data.balance)}</span></div>
         <div class="total"><span>Total Due</span><span>${money(data.balance)}</span></div>
-        <div class="footer">Thank you for your business.<br>${esc(company)} · Owned by ${esc(owner)}</div>
+        <div class="footer">Thank you for your business.<br>${esc(company)}</div>
       </div></body></html>`;
   };
 
@@ -127,7 +126,6 @@ const UX = (()=>{
 
   const statementHtml=(view)=>{
     const company=Config.get('companyName')||'Guled Credit Management';
-    const owner=Config.get('companyOwner')||'Abdirisaq Xiish';
     const esc=UI.escapeHtml,money=UI.formatMoney,date=UI.formatDate;
     const rows=Array.isArray(view?.rows)?view.rows:[];
     const columns=Array.isArray(view?.columns)?view.columns:[];
@@ -153,32 +151,32 @@ const UX = (()=>{
     const title=esc(view.title||'Account statement');
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title} — ${esc(view.profileName||'')}</title>
       <style>
-        @page{size:A4 landscape;margin:10mm}
+        @page{size:A4 landscape;margin:7mm}
         *{box-sizing:border-box}
         body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
-        .sheet{width:min(1120px,100%);margin:16px auto;background:#fff;padding:28px 30px;border-radius:12px;box-shadow:0 8px 30px rgba(15,23,42,.12)}
-        .head{display:flex;justify-content:space-between;gap:24px;border-bottom:3px solid #0f172a;padding-bottom:16px}
+        .sheet{width:min(1120px,100%);margin:12px auto;background:#fff;padding:16px 18px;border-radius:12px;box-shadow:0 8px 30px rgba(15,23,42,.12)}
+        .head{display:flex;justify-content:space-between;gap:20px;border-bottom:2.5px solid #0f172a;padding-bottom:10px}
         .brand h1{margin:0;font-size:24px;letter-spacing:-.4px}
         .brand p{margin:4px 0 0;color:#64748b;font-size:11px;line-height:1.5}
         .doc{text-align:right;min-width:230px}
         .doc strong{display:block;font-size:18px;text-transform:uppercase;letter-spacing:.6px}
         .doc span{display:block;color:#475569;font-size:11px;margin-top:3px}
-        .profile{display:flex;justify-content:space-between;gap:20px;margin:18px 0 16px;padding:14px 16px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc}
+        .profile{display:flex;justify-content:space-between;gap:16px;margin:10px 0 8px;padding:8px 11px;border:1px solid #e2e8f0;border-radius:10px;background:#f8fafc}
         .profile h2{margin:0;font-size:17px}
         .profile p{margin:4px 0 0;color:#475569;font-size:11px;line-height:1.5}
         .profile .period{text-align:right;font-size:11px;color:#475569;white-space:nowrap}
-        .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:16px}
-        .metric{border:1px solid #e2e8f0;border-radius:9px;padding:9px 11px;background:#fff}
+        .summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin-bottom:8px}
+        .metric{border:1px solid #e2e8f0;border-radius:8px;padding:6px 9px;background:#fff}
         .metric span{display:block;color:#64748b;font-size:9px;text-transform:uppercase;letter-spacing:.5px;font-weight:800}
         .metric strong{display:block;margin-top:3px;font-size:13px;font-variant-numeric:tabular-nums}
         .metric.accent{background:#0f172a;border-color:#0f172a;color:#fff}
         .metric.accent span{color:#cbd5e1}
         .metric.metric-danger{background:#fef2f2;border-color:#fecaca}
         .metric.metric-danger span{color:#b91c1c}
-        table{width:100%;border-collapse:collapse;font-size:9.5px}
+        table{width:100%;border-collapse:collapse;font-size:9px}
         thead{display:table-header-group}
-        th{background:#0f172a;color:#fff;text-align:left;padding:7px 8px;font-size:8.5px;text-transform:uppercase;letter-spacing:.45px;white-space:nowrap}
-        td{padding:7px 8px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+        th{background:#0f172a;color:#fff;text-align:left;padding:5px 6px;font-size:8px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+        td{padding:4px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top}
         tbody tr:nth-child(even) td{background:#f8fafc}
         tbody tr.credit td{background:#f0fdf4}
         tbody tr.return td{background:#fff7ed}
@@ -186,15 +184,15 @@ const UX = (()=>{
         td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
         td:last-child{overflow-wrap:anywhere}
         tr{break-inside:avoid}
-        .note{margin-top:14px;color:#64748b;font-size:9.5px;line-height:1.5}
-        .signatures{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:30px}
+        .note{margin-top:8px;color:#64748b;font-size:9px;line-height:1.45}
+        .signatures{display:grid;grid-template-columns:1fr 1fr;gap:40px;margin-top:18px}
         .signatures div{border-top:1px solid #94a3b8;padding-top:6px;color:#64748b;font-size:10px}
-        .footer{margin-top:16px;padding-top:10px;border-top:1px dashed #cbd5e1;display:flex;justify-content:space-between;gap:20px;color:#64748b;font-size:9px}
+        .footer{margin-top:10px;padding-top:7px;border-top:1px dashed #cbd5e1;display:flex;justify-content:space-between;gap:20px;color:#64748b;font-size:8.5px}
         @media print{body{background:#fff}.sheet{width:auto;margin:0;padding:0;box-shadow:none;border-radius:0}}
         @media (max-width:700px){.summary{grid-template-columns:repeat(2,1fr)}.head,.profile{flex-direction:column}.doc,.profile .period{text-align:left}}
       </style></head><body>
       <div class="sheet">
-        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${companyMeta?'<br>'+companyMeta:''}<br>Owned by ${esc(owner)}</p></div><div class="doc"><strong>${title}</strong><span>${esc(view.profileName||'')}</span><span>Generated ${esc(generated)}</span></div></div>
+        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${companyMeta?'<br>'+companyMeta:''}</p></div><div class="doc"><strong>${title}</strong><span>${esc(view.profileName||'')}</span><span>Generated ${esc(generated)}</span></div></div>
         <div class="profile"><div><h2>${esc(view.profileName||'Account')}</h2><p>${esc(view.profileMeta||'Account activity and balance')}</p></div><div class="period"><strong>Period:</strong> ${esc(view.rangeLabel||'All available history')}<br><strong>Rows:</strong> ${rows.length}</div></div>
         <div class="summary">${summary}</div>
         <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>

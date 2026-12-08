@@ -30,7 +30,7 @@
       <button class="btn-primary auth-submit" type="submit">Set password</button>
     </form>
     <div id="firstAdminGuide" class="first-admin-guide" hidden><strong>First-time setup</strong><p>Create the initial super admin on the server device:</p><code>python3 server.py create-super-admin</code></div>
-    <div class="auth-footer">© 2026 <strong>Guled Credit Management</strong> · Owned &amp; designed by <b>Abdirisaq Xiish</b><br><span>Your access and team data are controlled by your administrator.</span></div>
+    <div class="auth-footer">© 2026 <strong>Guled Credit Management</strong><br><span>Your access and team data are controlled by your administrator.</span></div>
   </div>
 </section>
 
@@ -41,7 +41,7 @@
     </div>
     <div class="brand-text">
       <div class="brand-name"><span id="brandName">Guled Credit Management</span></div>
-      <div class="brand-tier">v4.1 &bull; Owned by Abdirisaq Xiish</div>
+      <div class="brand-tier">v4.1 &bull; Secure team access</div>
     </div>
   </div>
   <nav class="nav" id="nav">
@@ -63,7 +63,6 @@
       <div class="chip-meta"><div class="chip-name" id="chipCompany">Super User</div><div class="chip-role" id="chipTheme">Theme: Light</div></div>
       <button class="chip-btn" id="themeBtn" aria-label="Toggle theme"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
     </div>
-    <div class="side-owner">© 2026 Guled · Designed &amp; owned by Abdirisaq Xiish</div>
   </div>
 </aside>
 
@@ -346,10 +345,19 @@
 
   <!-- SETTINGS -->
   <section class="view hidden" id="view-settings" data-view="settings" aria-hidden="true">
-    <div class="settings"><details class="settings-group" open>
-        <summary class="settings-head">Appearance<span class="chev" aria-hidden="true"></span></summary>
-        <div class="settings-row"><label>Language / Lugha</label><select id="setLanguage"><option value="en">English</option><option value="sw">Kiswahili</option></select></div>
+    <div class="settings"><details class="settings-group" id="personalSettings" open>
+        <summary class="settings-head">Personal Preferences<span class="chev" aria-hidden="true"></span></summary>
         <div class="settings-row"><label>Theme</label><select id="setTheme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></div>
+        <div class="settings-row"><label>Language / Lugha</label><select id="setLanguage"><option value="en">English</option><option value="sw">Kiswahili</option></select></div>
+        <div class="settings-row"><span class="desc">These follow you on this device.</span></div>
+      </details>
+      <details class="settings-group" id="profileSettings" open>
+        <summary class="settings-head">My Profile<span class="chev" aria-hidden="true"></span></summary>
+        <div id="profileSummary" class="profile-summary"></div>
+        <div class="settings-row wrap"><button type="button" class="btn-outline" id="profileChangePw">Change my password</button></div>
+      </details>
+      <details class="settings-group" open>
+        <summary class="settings-head">Appearance<span class="chev" aria-hidden="true"></span></summary>
         <div class="settings-row"><label>Accent Color</label><div id="accentSwatches" class="swatches"></div></div>
         <div class="settings-row"><label>UI Scale<span class="desc" id="uiScaleLabel"></span></label><input type="range" id="setUiScale" min="60" max="130" step="1"></div>
         <div class="settings-row"><label>Density</label><select id="setDensity"><option value="ultra">Ultra compact (tiniest)</option><option value="compact">Compact</option><option value="standard">Standard</option><option value="comfortable">Comfortable</option><option value="spacious">Spacious</option></select></div>
@@ -462,7 +470,7 @@
   </nav>
 
   <footer class="app-footer" id="appFooter">
-    <div class="footer-brand">© <span id="footYear">2026</span> <strong>Guled Credit Management</strong> <span class="footer-dot">·</span> Owned &amp; designed by <b>Abdirisaq Xiish</b></div>
+    <div class="footer-brand">© <span id="footYear">2026</span> <strong>Guled Credit Management</strong> <span class="footer-dot">·</span> All rights reserved</div>
     <div class="footer-links">
       <button type="button" id="footAbout">About</button>
       <button type="button" id="footContact">Contact</button>

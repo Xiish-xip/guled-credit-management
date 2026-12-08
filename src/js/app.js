@@ -759,13 +759,16 @@ const App=(()=>{
       return '';
     })();
     const openBalances=customerOpenBalance();
+    const routeNameFor=c=>{const linked=deli.find(d=>d.id===c.deliveryManId);return String((c.routeName&&String(c.routeName).trim())||linked?.name||'').trim();};
+    const regionFor=c=>String(c.city||c.erp?.region||c.village||'').trim();
+    const customerTag=c=>{const route=routeNameFor(c),region=regionFor(c);return `${route?` — ${route}`:''}${region?` · ${region}`:''}`;};
     const scopeLabel=salesperson?'your invoices':deliveryperson?'your route':supervisor?'your team routes':'the records you can see';
     const custOwedLine=(cid)=>{
       if(!cid)return `Each customer shows the amount they owe on ${scopeLabel} — pick one to see full details.`;
       const c=findById(KEYS.cust,cid);if(!c)return '';
       const entry=openBalances[cid];
-      if(!entry)return `${c.name} has no open balance on ${scopeLabel}.`;
-      return `${c.name} owes ${UI.formatMoney(entry.due)} across ${entry.count} open invoice${entry.count===1?'':'s'} on ${scopeLabel}.`;
+      if(!entry)return `${c.name}${customerTag(c)} — no open balance on ${scopeLabel}.`;
+      return `${c.name}${customerTag(c)} owes ${UI.formatMoney(entry.due)} across ${entry.count} open invoice${entry.count===1?'':'s'} on ${scopeLabel}.`;
     };
     const orderedCustomers=()=>{
       if(!smart)return cust;
@@ -787,7 +790,7 @@ const App=(()=>{
     const today=Data.today();
     const body=`
       <div class="form-row">
-        <div class="form-group"><label>Customer *</label><select id="fCust" ${restrictedSalesEdit?'disabled':''}><option value="">${cust.length?'Select customer…':'No customers yet'}</option>${orderedCustomers().map(x=>{const due=openBalances[x.id];return `<option value="${x.id}" ${x.id===(r?r.customerId:(smart?memory.customerId:''))?'selected':''}>${UI.escapeHtml(x.name)}${due?` · ${UI.formatMoney(due.due)} due`:''}</option>`;}).join('')}</select><input type="text" id="fCustNew" class="mt-8" placeholder="Or type a new customer name" ${(restrictedSalesEdit||deliveryperson||supervisor)?'hidden':''}><p class="hint" id="custOwedHint">${custOwedLine(r?r.customerId:(smart?memory.customerId:''))}</p>${smart?(deliveryperson?'<p class="hint">Suggested from your route — ask your supervisor to add new customers.</p>':'<p class="hint">Suggestions follow your recent work — change anything freely.</p>'):''}</div>
+        <div class="form-group"><label>Customer *</label><select id="fCust" ${restrictedSalesEdit?'disabled':''}><option value="">${cust.length?'Select customer…':'No customers yet'}</option>${orderedCustomers().map(x=>{const due=openBalances[x.id];return `<option value="${x.id}" ${x.id===(r?r.customerId:(smart?memory.customerId:''))?'selected':''}>${UI.escapeHtml(x.name)}${UI.escapeHtml(customerTag(x))}${due?` · ${UI.formatMoney(due.due)} due`:''}</option>`;}).join('')}</select><input type="text" id="fCustNew" class="mt-8" placeholder="Or type a new customer name" ${(restrictedSalesEdit||deliveryperson||supervisor)?'hidden':''}><p class="hint" id="custOwedHint">${custOwedLine(r?r.customerId:(smart?memory.customerId:''))}</p>${smart?(deliveryperson?'<p class="hint">Suggested from your route — ask your supervisor to add new customers.</p>':'<p class="hint">Suggestions follow your recent work — change anything freely.</p>'):''}</div>
         ${salesmanField}
       </div>
       <div class="form-row">
@@ -873,7 +876,9 @@ const App=(()=>{
       if(!rows.length){UI.toast('There are no outstanding invoices to collect.','info');return;}
       const totalDue=rows.reduce((sum,x)=>sum+(x.r.balance||0),0);
       const current=Auth.currentUser();
-      const opts=()=>{const q=($('#payPickSearch')?.value||'').toLowerCase();return rows.filter(({r,c})=>`${r.invoice} ${c?c.name:''} ${c?c.phone:''}`.toLowerCase().includes(q)).map(({r,c})=>`<option value="${r.id}">${UI.escapeHtml(c?c.name:'—')} · ${UI.escapeHtml(r.invoice)} · ${UI.formatMoney(r.balance)}</option>`).join('')||'<option value="">No matching outstanding invoice</option>';};
+      const deliList=Data.list(KEYS.deli);
+      const routeOf=c=>{const linked=deliList.find(d=>d.id===c?.deliveryManId);return String((c?.routeName&&String(c.routeName).trim())||linked?.name||'').trim();};
+      const opts=()=>{const q=($('#payPickSearch')?.value||'').toLowerCase();return rows.filter(({r,c})=>`${r.invoice} ${c?c.name:''} ${c?c.phone:''} ${routeOf(c)}`.toLowerCase().includes(q)).map(({r,c})=>`<option value="${r.id}">${UI.escapeHtml(c?c.name:'—')}${routeOf(c)?` — ${UI.escapeHtml(routeOf(c))}`:''} · ${UI.escapeHtml(r.invoice)} · ${UI.formatMoney(r.balance)}</option>`).join('')||'<option value="">No matching outstanding invoice</option>';};
       const body=`<div class="pay-summary"><div><div class="ps-label">Your outstanding invoices</div><div class="ps-val">${rows.length}</div></div><div><div class="ps-label">Total to collect</div><div class="ps-val accent">${UI.formatMoney(totalDue)}</div></div></div>
         <div class="form-group"><label>Find invoice or customer</label><input type="search" id="payPickSearch" placeholder="Type invoice, customer or phone"></div>
         <div class="form-group"><label>Outstanding invoice *</label><select id="payPickInvoice">${opts()}</select></div>
@@ -1813,22 +1818,19 @@ const App=(()=>{
   const exportStatement=()=>{
     if(state.statementExportRows){
       const rows=state.statementExportRows;if(!rows.length){UI.toast('No customers match the current filters.','info');return;}
-      const cols=['name','dsr','route','region','billed','collected','owes','overdue','lastActivity'];
-      const headers=['Customer','DSR','Route','Region','Billed','Collected','Owes','Overdue','Last activity'];
-      const csv=[headers.join(','),...rows.map(row=>cols.map(key=>{const value=String(row[key]??'').replace(/"/g,'""');return /[",\n]/.test(value)?`"${value}"`:value;}).join(','))].join('\n');
       Data.audit('export','statement','route_report',`Exported a Route / Region report with ${rows.length} customers`);
-      download('guled_route_report_'+Data.today()+'.csv',csv,'text/csv');
+      downloadExcel('guled_route_report_'+Data.today(),'Route / Region report',[['name','Customer'],['dsr','DSR'],['route','Route'],['region','Region'],['billed','Billed'],['collected','Collected'],['owes','Owes'],['overdue','Overdue'],['lastActivity','Last activity']],rows,{moneyKeys:['billed','collected','owes','overdue'],dateKeys:['lastActivity']});
       return;
     }
     const view=state.statementView;
     const type=view?.type||$('#statementType').value,profile=Data.list(type==='customer'?KEYS.cust:type==='salesman'?KEYS.sales:KEYS.deli).find(x=>x.id===state.statementProfileId);
     const rows=state.statementRows||[];if(!rows.length){UI.toast('There is no statement activity to export.','info');return;}
-    const cols=(view?.columns||[]).map(c=>c.key);
-    const headers=(view?.columns||[]).map(c=>c.label);
+    const cols=view?.columns||[];
     if(!cols.length){UI.toast('Refresh the statement before exporting.','warn');return;}
-    const csv=[headers.join(','),...rows.map(row=>cols.map(key=>{const value=String(row[key]??'').replace(/"/g,'""');return /[",\n]/.test(value)?`"${value}"`:value;}).join(','))].join('\n');
+    const moneyKeys=cols.filter(c=>c.type==='money').map(c=>c.key);
+    const dateKeys=cols.filter(c=>c.type==='date').map(c=>c.key);
     Data.audit('export','statement',profile?.id||'',`Exported a ${type} statement with ${rows.length} rows`);
-    download('guled_statement_'+Data.sanitizeName(profile?.name||'customer').replace(/\s+/g,'_')+'_'+Data.today()+'.csv',csv,'text/csv');
+    downloadExcel('guled_statement_'+Data.sanitizeName(profile?.name||'customer').replace(/\s+/g,'_')+'_'+Data.today(),(view?.title||'Statement')+(profile?.name?' — '+profile.name:''),cols.map(c=>[c.key,c.label]),rows,{moneyKeys,dateKeys});
   };
 
   // ---------------- Audit ----------------
@@ -1988,6 +1990,24 @@ const App=(()=>{
 
   const renderSettings=()=>{
     const fy=$('#footYear');if(fy)fy.textContent=String(new Date().getFullYear());
+    const isAdminRole=Auth.can('admin');
+    $$('#view-settings details.settings-group').forEach(g=>{g.hidden=!isAdminRole&&!['personalSettings','profileSettings'].includes(g.id);});
+    const prof=$('#profileSummary');
+    if(prof){
+      const u=Auth.currentUser()||{};
+      const caps=Auth.capabilitiesForUser()||{};
+      const linked=u.profileId?(findById(KEYS.sales,u.profileId)||findById(KEYS.deli,u.profileId)||findById(KEYS.cust,u.profileId)):null;
+      const team=(u.supervisorDeliveryIds||[]).map(id=>findById(KEYS.deli,id)?.name).filter(Boolean);
+      prof.innerHTML=`<div class="profile-grid">
+        <div><span>Name</span><strong>${UI.escapeHtml(u.fullName||'—')}</strong></div>
+        <div><span>Username</span><strong>${UI.escapeHtml(u.username||'—')}</strong></div>
+        <div><span>Role</span><strong>${UI.escapeHtml(u.roleLabel||u.role||'—')}</strong></div>
+        <div><span>Linked profile</span><strong>${linked?UI.escapeHtml(linked.name):'—'}</strong></div>
+        ${team.length?`<div class="wide"><span>Team routes</span><strong>${team.map(UI.escapeHtml).join(' · ')}</strong></div>`:''}
+        <div class="wide"><span>Your access</span><strong>${Object.entries(caps).filter(([,v])=>v).map(([k])=>k.replace(/([A-Z])/g,' $1').replace(/^./,c=>c.toUpperCase())).slice(0,8).join(' · ')||'—'}</strong></div>
+      </div>`;
+    }
+    const pw=$('#profileChangePw');if(pw&&!pw.dataset.bound){pw.dataset.bound='1';pw.onclick=()=>Auth.changeOwnPassword();}
     const avl=$('#appVersionLabel');if(avl)avl.textContent='v'+(Config.get('appVersion')||'4.1');
     const smartToggle=$('#setSmartDefaults');
     if(smartToggle){smartToggle.checked=Config.get('smartDefaults')!==false;if(!smartToggle.dataset.bound){smartToggle.dataset.bound='1';smartToggle.onchange=()=>{Config.set('smartDefaults',smartToggle.checked);UI.toast(smartToggle.checked?'Smart form defaults on':'Smart form defaults off','info');};}}
@@ -2144,6 +2164,45 @@ const App=(()=>{
   const download=(name,content,type)=>{
     const blob=new Blob([content],{type:type||'text/plain'});const url=URL.createObjectURL(blob);
     const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  };
+  const excelEscape=value=>String(value==null?'':value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const downloadExcel=(baseName,title,columns,rows,opts={})=>{
+    const accent=Config.get('accent')||'#2563eb';
+    const company=Config.get('companyName')||'Guled Credit Management';
+    const money=new Set(opts.moneyKeys||[]),dates=new Set(opts.dateKeys||[]),numbers=new Set(opts.numberKeys||[]);
+    const head=columns.map(([key,label])=>`<th>${excelEscape(label)}</th>`).join('');
+    const body=rows.map((row,index)=>{
+      const cells=columns.map(([key])=>{
+        let value=row[key];
+        if(value==null)value='';
+        if(money.has(key)||numbers.has(key)){const n=Number(value||0);return `<td class="num">${Number.isFinite(n)?n:0}</td>`;}
+        if(dates.has(key)&&value)value=String(value).slice(0,10);
+        return `<td>${excelEscape(value)}</td>`;
+      }).join('');
+      return `<tr class="${index%2?'alt':''}">${cells}</tr>`;
+    }).join('');
+    const html=`<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel"><head><meta charset="utf-8">
+<!--[if gte mso 9]><xml><x:ExcelWorkbook><x:ExcelWorksheets><x:ExcelWorksheet><x:Name>${excelEscape(title).slice(0,31)}</x:Name><x:WorksheetOptions><x:PageSetup><x:Layout x:Orientation="Landscape"/><x:Header x:Margin="0.25"/><x:Footer x:Margin="0.25" x:Data="Page &amp;P of &amp;N"/><x:PageMargins x:Bottom="0.35" x:Left="0.25" x:Right="0.25" x:Top="0.35"/></x:PageSetup><x:FitToPage/><x:Print><x:ValidPrinterInfo/><x:PaperSizeIndex>9</x:PaperSizeIndex><x:HorizontalResolution>600</x:HorizontalResolution></x:Print></x:WorksheetOptions></x:ExcelWorksheet></x:ExcelWorksheets></x:ExcelWorkbook></xml><![endif]-->
+<style>
+ body{font-family:'Segoe UI',Arial,sans-serif;font-size:11pt}
+ table{border-collapse:collapse}
+ .title td{font-size:16pt;font-weight:800;color:${accent};padding:6px 8px}
+ .meta td{color:#64748b;font-size:9pt;padding:2px 8px 8px}
+ th{background-color:${accent};color:#ffffff;font-weight:700;font-size:10pt;border:1px solid #cbd5e1;padding:6px 8px;text-align:left;mso-number-format:"\@"}
+ td{border:1px solid #d9dee7;padding:5px 8px;mso-number-format:"\@";vertical-align:top}
+ td.num{text-align:right;mso-number-format:"#,##0.00"}
+ tr.alt td{background-color:#f4f6fb}
+</style></head><body>
+<table>
+ <tr class="title"><td colspan="${columns.length}">${excelEscape(company)} — ${excelEscape(title)}</td></tr>
+ <tr class="meta"><td colspan="${columns.length}">Exported ${excelEscape(new Date().toLocaleString())} · ${rows.length} row${rows.length===1?'':'s'} · print-ready (A4 landscape)</td></tr>
+ <tr>${head}</tr>
+ ${body}
+</table></body></html>`;
+    const blob=new Blob([html],{type:'application/vnd.ms-excel'});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');link.href=url;link.download=baseName+'.xls';link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
   };
 
   const openGlobalSearch=()=>{
@@ -2400,8 +2459,9 @@ const App=(()=>{
       const arr=Data.list(KEYS.rcv),cust=Data.list(KEYS.cust),sales=Data.list(KEYS.sales),deli=Data.list(KEYS.deli);
       const{filtered}=receivableData(arr,cust,sales,deli);
       if(!filtered.length){UI.toast('No receivables to export','warn');return;}
-      download('receivables_'+Data.today()+'.csv',Data.exportCSV(KEYS.rcv,filtered),'text/csv');
-      UI.toast('Exported '+filtered.length+' receivable'+(filtered.length===1?'':'s'),'success');
+      const rows=filtered.map(r=>({invoice:r.invoice,created:r.created,customer:cust.find(c=>c.id===r.customerId)?.name||'—',route:deli.find(d=>d.id===r.deliveryManId)?.name||'',dsr:sales.find(x=>x.id===r.salesmanId)?.name||'',amount:r.amount||0,paid:r.paid||0,balance:r.balance||0,dueDate:r.dueDate,status:Data.effectiveStatus(r),reference:r.reference||'',notes:r.notes||''}));
+      downloadExcel('receivables_'+Data.today(),'Receivables',[['invoice','Invoice'],['created','Date'],['customer','Customer'],['route','Route'],['dsr','DSR'],['amount','Amount'],['paid','Paid'],['balance','Balance'],['dueDate','Due date'],['status','Status'],['reference','Reference'],['notes','Notes']],rows,{moneyKeys:['amount','paid','balance'],dateKeys:['created','dueDate']});
+      UI.toast('Exported '+filtered.length+' receivable'+(filtered.length===1?'':'s')+' to Excel','success');
     });
     on('#rcvImport','onclick',openImportDialog);
     on('#rcvImportXlsx','onchange',e=>{const f=e.target.files[0];e.target.value='';if(f)runExcelImport(f);});
@@ -2414,14 +2474,15 @@ const App=(()=>{
     on('#custExport','onclick',()=>{
       const deli=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),rcv=Data.list(KEYS.rcv);
       const rows=Data.list(KEYS.cust).map(c=>({
-        'ERP Number':c.code||'','Name':c.name,'Phone':c.phone||'','Email':c.email||'','Contact person':c.contact||'','TIN':c.tin||'',
-        'Route':deli.find(d=>d.id===c.deliveryManId)?.name||'','DSR Salesman':sales.find(s=>s.id===c.salesmanId)?.name||'',
-        'Visit day':c.visitDay||'','City':c.city||'','Village':c.village||'','Address':c.address||'',
-        'Group':c.group||'','Credit limit':c.creditLimit||0,'Terms days':c.termsDays||30,
-        'Outstanding':rcv.filter(r=>r.customerId===c.id).reduce((a,r)=>a+(r.balance||0),0),
-        'Latitude':c.geo?.lat??'','Longitude':c.geo?.lng??'','Status':(c.status||'active')==='active'?'Active':'Inactive','Created':c.created||''
+        code:c.code||'',name:c.name,phone:c.phone||'',email:c.email||'',contact:c.contact||'',tin:c.tin||'',
+        route:deli.find(d=>d.id===c.deliveryManId)?.name||'',dsr:sales.find(x=>x.id===c.salesmanId)?.name||'',
+        visitDay:c.visitDay||'',city:c.city||'',village:c.village||'',address:c.address||'',
+        group:c.group||'',creditLimit:c.creditLimit||0,termsDays:c.termsDays||30,
+        outstanding:rcv.filter(r=>r.customerId===c.id).reduce((a,r)=>a+(r.balance||0),0),
+        lat:c.geo?.lat??'',lng:c.geo?.lng??'',status:(c.status||'active')==='active'?'Active':'Inactive',created:c.created||''
       }));
-      download('customers_'+Data.today()+'.csv',Data.exportCSV(null,rows),'text/csv');
+      downloadExcel('customers_'+Data.today(),'Customers',[['code','ERP number'],['name','Name'],['phone','Phone'],['email','Email'],['contact','Contact person'],['tin','TIN'],['route','Route'],['dsr','DSR salesman'],['visitDay','Visit day'],['city','City'],['village','Village'],['address','Address'],['group','Group'],['creditLimit','Credit limit'],['termsDays','Terms days'],['outstanding','Outstanding'],['lat','Latitude'],['lng','Longitude'],['status','Status'],['created','Created']],rows,{moneyKeys:['creditLimit','outstanding'],numbers:['termsDays'],dateKeys:['created']});
+      UI.toast('Exported '+rows.length+' customers to Excel','success');
     });
     on('#salesSearch','oninput',UX.debounce(()=>{state.pages.salesmen=1;renderSalesmen();},250));
     on('#salesAdd','onclick',()=>openSalesmanForm());
@@ -2433,14 +2494,23 @@ const App=(()=>{
     on('#userRoleFilter','onchange',()=>renderUserManagement(false));
     on('#userStatusFilter','onchange',()=>renderUserManagement(false));
     on('#agingRange','onchange',renderAging);
-    on('#agingExport','onclick',()=>{const rows=state.agingDetail||[];if(!rows.length){UI.toast('No outstanding balances to export.','info');return;}const cols=['invoice','customer','salesman','balance','bucket','dueDate','status'];const csv=[cols.join(','),...rows.map(row=>cols.map(key=>{const value=String(row[key]??'');return /[",\n]/.test(value)?'"'+value.replace(/"/g,'""')+'"':value;}).join(','))].join('\n');download('aging_'+Data.today()+'.csv',csv,'text/csv');});
+    on('#agingExport','onclick',()=>{const rows=state.agingDetail||[];if(!rows.length){UI.toast('No outstanding balances to export.','info');return;}downloadExcel('aging_'+Data.today(),'Aging analysis',[['invoice','Invoice'],['customer','Customer'],['salesman','DSR'],['balance','Outstanding'],['bucket','Aging bucket'],['dueDate','Due date'],['status','Status']],rows,{moneyKeys:['balance'],dateKeys:['dueDate']});});
     on('#paySearch','oninput',UX.debounce(()=>{state.pages.payments=1;renderPayments();},250));
     on('#payAdd','onclick',()=>collectPayment());
     on('#shortAdd','onclick',openShortageForm);
-    on('#shortExport','onclick',()=>{const rows=Data.list(KEYS.short)||[];if(!rows.length){UI.toast('No shortages recorded yet.','info');return;}download('shortages_'+Data.today()+'.csv',Data.exportCSV(KEYS.short),'text/csv');});
-    on('#payExport','onclick',()=>download('payments_'+Data.today()+'.csv',Data.exportCSV(KEYS.pay),'text/csv'));
+    on('#shortExport','onclick',()=>{const rows=Data.list(KEYS.short)||[];if(!rows.length){UI.toast('No shortages recorded yet.','info');return;}const mapped=rows.map(x=>({date:x.date||x.createdAt||'',worker:x.workerName||'',amount:x.amount||0,category:x.category||'',status:x.status||'open',invoice:x.invoice||'',notes:x.notes||''}));downloadExcel('shortages_'+Data.today(),'Worker shortages',[['date','Date'],['worker','Worker'],['amount','Amount'],['category','Reason'],['status','Status'],['invoice','Invoice'],['notes','Notes']],mapped,{moneyKeys:['amount'],dateKeys:['date']});});
+    on('#payExport','onclick',()=>{
+      const pays=Data.list(KEYS.pay)||[],rcv=Data.list(KEYS.rcv)||[],cust=Data.list(KEYS.cust)||[];
+      if(!pays.length){UI.toast('No payments to export yet.','info');return;}
+      const rows=pays.map(p=>{const r=rcv.find(x=>x.id===p.receivableId),c=r?cust.find(x=>x.id===r.customerId):null;return{date:p.date||p.createdAt||'',invoice:r?r.invoice:'',customer:c?c.name:'',amount:p.amount||0,type:p.type==='goods_return'?'Goods return':'Cash',method:p.method||'',reference:p.reference||'',collector:p.collectorName||'',notes:p.type==='goods_return'?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.notes||'')};});
+      downloadExcel('payments_'+Data.today(),'Payments',[['date','Date'],['invoice','Invoice'],['customer','Customer'],['amount','Amount'],['type','Type'],['method','Method'],['reference','Reference'],['collector','Collected by'],['notes','Details']],rows,{moneyKeys:['amount'],dateKeys:['date']});
+    });
     on('#auditSearch','oninput',UX.debounce(renderAudit,250));
-    on('#auditExport','onclick',()=>download('audit_'+Data.today()+'.csv',Data.exportCSV(KEYS.audit),'text/csv'));
+    on('#auditExport','onclick',()=>{
+      const rows=(Data.list(KEYS.audit)||[]).map(a=>({timestamp:a.timestamp||'',user:a.user||'',action:a.action||'',entity:a.entity||'',entityId:a.entityId||'',details:a.details||''}));
+      if(!rows.length){UI.toast('The audit log is empty.','info');return;}
+      downloadExcel('audit_'+Data.today(),'Audit log',[['timestamp','Time'],['user','User'],['action','Action'],['entity','Record type'],['entityId','Record'],['details','Details']],rows,{dateKeys:['timestamp']});
+    });
     on('#statementProfile','onchange',()=>{state.statementProfileId=$('#statementProfile').value;renderStatements();});
     on('#statementRange','onchange',renderStatements);
     on('#statementRoute','onchange',()=>{state.pages.statements=1;renderStatements();});
@@ -2450,6 +2520,7 @@ const App=(()=>{
     on('#statementFrom','onchange',renderStatements);
     on('#statementTo','onchange',renderStatements);
     on('#statementExport','onclick',exportStatement);
+    try{UI.enhanceAllSelects();}catch(e){}
     on('#footAbout','onclick',openAbout);on('#footContact','onclick',openContact);on('#footHelp','onclick',openHelp);
     on('#footTop','onclick',()=>window.scrollTo({top:0,behavior:'smooth'}));
     on('#setAbout','onclick',openAbout);on('#setContact','onclick',openContact);on('#setHelp','onclick',openHelp);

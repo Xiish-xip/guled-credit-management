@@ -5,9 +5,9 @@ const Auth = (()=>{
     super_admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','audit','users','settings'],
     admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','audit','users','settings'],
     sales_manager:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements'],
-    supervisor:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','settings'],
-    deliveryman:['dashboard','receivables','customers','deliverymen','payments','statements','settings'],
-    salesman:['dashboard','receivables','customers','salesmen','payments','statements','settings'],
+    supervisor:['dashboard','receivables','payments','statements','settings'],
+    deliveryman:['dashboard','receivables','payments','statements','settings'],
+    salesman:['dashboard','receivables','payments','statements','settings'],
     customer:['dashboard','statements','settings']
   };
   const announce=(message,type='error')=>{
@@ -170,7 +170,7 @@ const Auth = (()=>{
   window.addEventListener('auth-sync-error',event=>{
     if(window.UI)UI.toast(event.detail?.message||'The server rejected that change. Reload your data and try again.','error');
   });
-  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies,backupHealth:()=>backupHealth};
+  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies,changeOwnPassword,backupHealth:()=>backupHealth};
 })();
 
 document.addEventListener('DOMContentLoaded',()=>Auth.start());
