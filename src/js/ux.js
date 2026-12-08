@@ -206,5 +206,50 @@ const UX = (()=>{
     showPreview(view?.title||'Account statement','statement_'+slug(view?.profileName||'account')+'.html',statementHtml(view));
   };
 
-  return{debounce,validate,required,positive,nonNegative,email,maxLength,confirmModal,toastUndo,performUndo,loading,printReceipt,printStatement,downloadFile,closePreview};
+  const printTable=(title,columns,rows,opts={})=>{
+    const company=Config.get('companyName')||'Guled Credit Management';
+    const esc=UI.escapeHtml,money=UI.formatMoney,date=UI.formatDate;
+    const moneyKeys=new Set(opts.moneyKeys||[]),dateKeys=new Set(opts.dateKeys||[]);
+    const generated=new Date().toLocaleString();
+    const head=columns.map(([key,label])=>`<th class="${moneyKeys.has(key)?'num':''}">${esc(label)}</th>`).join('');
+    const body=rows.map((row,index)=>{
+      const cells=columns.map(([key])=>{
+        const value=row[key];
+        if(moneyKeys.has(key))return `<td class="num">${esc(money(Number(value||0)))}</td>`;
+        if(dateKeys.has(key)&&value)return `<td>${esc(date(value))}</td>`;
+        return `<td>${esc(value==null||value===''?'—':value)}</td>`;
+      }).join('');
+      return `<tr class="${index%2?'alt':''}">${cells}</tr>`;
+    }).join('');
+    const html=`<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+      <style>
+        @page{size:A4 landscape;margin:8mm}
+        *{box-sizing:border-box}
+        body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;margin:0;background:#f1f5f9;color:#0f172a}
+        .sheet{width:min(1120px,100%);margin:12px auto;background:#fff;padding:16px 18px;border-radius:12px;box-shadow:0 8px 30px rgba(15,23,42,.12)}
+        .head{display:flex;justify-content:space-between;gap:20px;border-bottom:2.5px solid #0f172a;padding-bottom:10px}
+        .brand h1{margin:0;font-size:22px;letter-spacing:-.4px}
+        .brand p{margin:4px 0 0;color:#64748b;font-size:10.5px;line-height:1.5}
+        .doc{text-align:right;min-width:200px}
+        .doc strong{display:block;font-size:17px;text-transform:uppercase;letter-spacing:.6px}
+        .doc span{display:block;color:#475569;font-size:10.5px;margin-top:3px}
+        table{width:100%;border-collapse:collapse;font-size:9px;margin-top:10px}
+        thead{display:table-header-group}
+        th{background:#0f172a;color:#fff;text-align:left;padding:5px 6px;font-size:8px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap}
+        td{padding:4px 6px;border-bottom:1px solid #e2e8f0;vertical-align:top}
+        tbody tr.alt td{background:#f8fafc}
+        td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+        tr{break-inside:avoid}
+        .footer{margin-top:10px;padding-top:7px;border-top:1px dashed #cbd5e1;display:flex;justify-content:space-between;gap:20px;color:#64748b;font-size:8.5px}
+        @media print{body{background:#fff}.sheet{width:auto;margin:0;padding:0;box-shadow:none;border-radius:0}}
+      </style></head><body>
+      <div class="sheet">
+        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${[Config.get('companyPhone'),Config.get('companyEmail')].filter(Boolean).length?'<br>'+[Config.get('companyPhone'),Config.get('companyEmail')].filter(Boolean).map(esc).join(' · '):''}</p></div><div class="doc"><strong>${esc(title)}</strong><span>Generated ${esc(generated)}</span><span>${rows.length} row${rows.length===1?'':'s'}</span></div></div>
+        <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
+        <div class="footer"><span>${esc(company)}</span><span>Computer-generated document</span></div>
+      </div></body></html>`;
+    showPreview(title,'pdf_'+slug(title)+'.html',html);
+  };
+
+  return{debounce,validate,required,positive,nonNegative,email,maxLength,confirmModal,toastUndo,performUndo,loading,printReceipt,printStatement,printTable,downloadFile,closePreview};
 })();

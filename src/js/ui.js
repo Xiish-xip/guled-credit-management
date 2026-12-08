@@ -171,13 +171,17 @@ const UI = (()=>{
     (root||document).querySelectorAll('input[type="search"]').forEach(input=>{
       if(input.dataset.searchEnhanced)return;
       input.dataset.searchEnhanced='1';
-      const shell=document.createElement('span');
-      shell.className='search-shell';
-      input.parentNode.insertBefore(shell,input);
-      shell.appendChild(input);
       const clear=document.createElement('button');
       clear.type='button';clear.className='search-clear';clear.setAttribute('aria-label','Clear search');clear.innerHTML='&times;';
-      shell.appendChild(clear);
+      const box=input.closest('.search-box');
+      if(box){box.appendChild(clear);}
+      else{
+        const shell=document.createElement('span');
+        shell.className='search-shell';
+        input.parentNode.insertBefore(shell,input);
+        shell.appendChild(input);
+        shell.appendChild(clear);
+      }
       const sync=()=>{clear.hidden=!input.value;};
       input.addEventListener('input',sync);
       clear.addEventListener('click',()=>{input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));sync();input.focus();});

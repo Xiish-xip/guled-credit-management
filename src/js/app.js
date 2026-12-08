@@ -1819,7 +1819,7 @@ const App=(()=>{
     if(state.statementExportRows){
       const rows=state.statementExportRows;if(!rows.length){UI.toast('No customers match the current filters.','info');return;}
       Data.audit('export','statement','route_report',`Exported a Route / Region report with ${rows.length} customers`);
-      downloadExcel('guled_route_report_'+Data.today(),'Route / Region report',[['name','Customer'],['dsr','DSR'],['route','Route'],['region','Region'],['billed','Billed'],['collected','Collected'],['owes','Owes'],['overdue','Overdue'],['lastActivity','Last activity']],rows,{moneyKeys:['billed','collected','owes','overdue'],dateKeys:['lastActivity']});
+      exportChooser('Route / Region report','guled_route_report_'+Data.today(),[['name','Customer'],['dsr','DSR'],['route','Route'],['region','Region'],['billed','Billed'],['collected','Collected'],['owes','Owes'],['overdue','Overdue'],['lastActivity','Last activity']],rows,{moneyKeys:['billed','collected','owes','overdue'],dateKeys:['lastActivity']});
       return;
     }
     const view=state.statementView;
@@ -1834,16 +1834,107 @@ const App=(()=>{
   };
 
   // ---------------- Audit ----------------
+  const auditActionClass=action=>{
+    const a=String(action||'').toLowerCase();
+    if(/delete|remove|clear/.test(a))return 'audit-act-danger';
+    if(/denied|restore|reset|fail|alert/.test(a))return 'audit-act-warn';
+    if(/create|record|import|collect/.test(a))return 'audit-act-success';
+    if(/update|modify|status|delivery|login|logout/.test(a))return 'audit-act-info';
+    return 'audit-act-muted';
+  };
+  const auditCutoff=range=>{
+    if(range==='today')return Data.today();
+    if(range==='7'||range==='30'){
+      const days=parseInt(range,10);
+      const d=new Date(Data.today()+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-days);
+      return d.toISOString().slice(0,10);
+    }
+    return '';
+  };
+  const auditFilteredRows=()=>{
+    const all=Data.list(KEYS.audit)||[];
+    const search=($('#auditSearch')?.value||'').toLowerCase();
+    const action=$('#auditAction')?.value||'all';
+    const entity=$('#auditEntity')?.value||'all';
+    const cutoff=auditCutoff($('#auditRange')?.value||'all');
+    return all.filter(x=>{
+      const hay=`${x.action||''} ${x.entity||''} ${x.entityId||''} ${x.details||''} ${x.user||''}`.toLowerCase();
+      if(search&&!hay.includes(search))return false;
+      if(action!=='all'&&x.action!==action)return false;
+      if(entity!=='all'&&x.entity!==entity)return false;
+      if(cutoff&&String(x.timestamp||'').slice(0,10)<cutoff)return false;
+      return true;
+    });
+  };
+  const viewAuditEntry=(id)=>{
+    const a=(Data.list(KEYS.audit)||[]).find(x=>x.id===id);if(!a)return;
+    const body=`<div class="pay-summary">
+        <div><div class="ps-label">Action</div><div class="ps-val">${UI.escapeHtml(a.action||'—')}</div></div>
+        <div><div class="ps-label">User</div><div class="ps-val">${UI.escapeHtml(a.user||'—')}</div></div>
+        <div><div class="ps-label">When</div><div class="ps-val">${a.timestamp?UI.formatDate(a.timestamp):'—'}</div></div>
+      </div>
+      <div class="record-detail-grid">
+        <div><span>Record type</span><strong>${UI.escapeHtml(a.entity||'—')}</strong></div>
+        <div><span>Record ID</span><strong>${UI.escapeHtml(a.entityId||'—')}</strong></div>
+        <div><span>Severity</span><strong>${a.severity==='alert'?'Security / high impact':'Normal activity'}</strong></div>
+        <div><span>Exact time</span><strong>${a.timestamp?new Date(a.timestamp).toLocaleString():'—'}</strong></div>
+        <div class="wide"><span>Details</span><strong>${UI.escapeHtml(a.details||'—')}</strong></div>
+      </div>`;
+    UI.openModal('Audit entry',body,()=>true,'Close','',{hideSave:true});
+  };
+  const exportAudit=()=>{
+    const rows=(state.auditFiltered||[]).map(a=>({timestamp:a.timestamp||'',user:a.user||'',action:a.action||'',entity:a.entity||'',entityId:a.entityId||'',details:a.details||''}));
+    exportChooser('Audit log','audit_'+Data.today(),[['timestamp','Time'],['user','User'],['action','Action'],['entity','Record type'],['entityId','Record'],['details','Details']],rows,{dateKeys:['timestamp']});
+  };
   const renderAudit=()=>{
-    const arr=Data.list(KEYS.audit);
-    const alerts=arr.filter(x=>x.severity==='alert');
+    const all=Data.list(KEYS.audit)||[];
+    const actionSel=$('#auditAction'),entitySel=$('#auditEntity');
+    if(actionSel){
+      const current=actionSel.value||'all';
+      const actions=[...new Set(all.map(a=>a.action).filter(Boolean))].sort();
+      actionSel.innerHTML='<option value="all">All actions</option>'+actions.map(a=>`<option value="${UI.escapeHtml(a)}">${UI.escapeHtml(a)}</option>`).join('');
+      actionSel.value=current==='all'||actions.includes(current)?current:'all';
+    }
+    if(entitySel){
+      const current=entitySel.value||'all';
+      const entities=[...new Set(all.map(a=>a.entity).filter(Boolean))].sort();
+      entitySel.innerHTML='<option value="all">All record types</option>'+entities.map(e=>`<option value="${UI.escapeHtml(e)}">${UI.escapeHtml(e)}</option>`).join('');
+      entitySel.value=current==='all'||entities.includes(current)?current:'all';
+    }
+    const filtered=auditFilteredRows();
+    state.auditFiltered=filtered;
+    const alerts=all.filter(x=>x.severity==='alert');
+    const today=Data.today();
+    const todayCount=all.filter(x=>String(x.timestamp||'').slice(0,10)===today).length;
+    const users=[...new Set(all.map(x=>x.user).filter(Boolean))];
+    const stats=$('#auditStats');
+    if(stats){
+      stats.innerHTML=[
+        `<span class="audit-stat"><span>Total events</span><b>${all.length.toLocaleString()}</b></span>`,
+        `<span class="audit-stat"><span>Today</span><b>${todayCount}</b></span>`,
+        `<span class="audit-stat ${alerts.length?'danger':''}"><span>Security alerts</span><b>${alerts.length}</b></span>`,
+        `<span class="audit-stat"><span>Users involved</span><b>${users.length}</b></span>`,
+        `<span class="audit-stat"><span>Showing</span><b>${filtered.length.toLocaleString()}</b></span>`
+      ].join('');
+    }
     const alertBox=$('#auditAlertSummary');if(alertBox)alertBox.innerHTML=alerts.length?`<div class="audit-alert"><strong>${alerts.length} security or high-impact event${alerts.length===1?'':'s'}</strong><span>Review failed sign-ins, access denials, removals, restores and password resets in the activity table.</span></div>`:'';
-    const search=($('#auditSearch').value||'').toLowerCase();
-    const filtered=arr.filter(x=>`${x.action} ${x.entity} ${x.entityId} ${x.details} ${x.user}`.toLowerCase().includes(search));
+    const per=Config.get('itemsPerPage')||10;
+    const totalPages=Math.max(1,Math.ceil(filtered.length/per));
+    if(state.pages.audit>totalPages)state.pages.audit=totalPages;
+    const start=(state.pages.audit-1)*per;
+    const page=filtered.slice(start,start+per);
     UI.table($('#auditTable'),[
-      {key:'timestamp',label:'When',type:'html',render:(r)=>UI.formatDate(r.timestamp)+' '+new Date(r.timestamp).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'})},
-      {key:'user',label:'User'},{key:'action',label:'Action',type:'html',render:(r)=>`<span class="badge-soft ${r.severity==='alert'?'badge-alert':''}">${UI.escapeHtml(r.action||'')}</span>`},{key:'entity',label:'Entity'},{key:'details',label:'Details'}
-    ],filtered,{empty:{title:'No activity yet',text:'Changes you make will be logged here.'}});
+      {key:'timestamp',label:'When',type:'html',render:r=>`<div class="audit-when"><span>${UI.formatDate(r.timestamp)}</span><small>${r.timestamp?new Date(r.timestamp).toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'}):''}</small></div>`},
+      {key:'user',label:'User'},
+      {key:'action',label:'Action',type:'html',render:r=>`<span class="badge-soft audit-act ${auditActionClass(r.action)}">${UI.escapeHtml(r.action||'—')}</span>`},
+      {key:'entity',label:'Record',type:'html',render:r=>`<div class="audit-record"><span>${UI.escapeHtml(r.entity||'—')}</span>${r.entityId?`<small>${UI.escapeHtml(String(r.entityId).slice(0,16))}</small>`:''}</div>`},
+      {key:'details',label:'Details',type:'html',render:r=>`<span class="audit-details">${UI.escapeHtml(r.details||'—')}</span>`}
+    ],page,{
+      empty:{title:'No activity in this view',text:'Try All actions and All time, or clear the search.'},
+      onRowClick:r=>viewAuditEntry(r.id),
+      rowActions:r=>`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewAuditEntry('${r.id}')">View</button></div>`
+    });
+    UI.pagination($('#auditPagination'),filtered.length,state.pages.audit,per,p=>{state.pages.audit=p;renderAudit();});
   };
 
   // ---------------- User and team administration ----------------
@@ -2204,6 +2295,17 @@ const App=(()=>{
     const link=document.createElement('a');link.href=url;link.download=baseName+'.xls';link.click();
     setTimeout(()=>URL.revokeObjectURL(url),1500);
   };
+  const exportChooser=(title,baseName,columns,rows,opts={})=>{
+    if(!rows.length){UI.toast('Nothing to export yet.','info');return;}
+    const body=`<div class="export-choices">
+      <button type="button" class="export-choice" id="expExcel"><span class="export-ico">XLS</span><strong>Excel spreadsheet</strong><span>Styled .xls — accent headers, zebra rows, real number formats, fits A4 print with page numbers.</span></button>
+      <button type="button" class="export-choice" id="expPdf"><span class="export-ico">PDF</span><strong>PDF document</strong><span>Opens the in-app preview — then Print or Save as PDF to your device.</span></button>
+    </div><p class="hint">${rows.length} row${rows.length===1?'':'s'} ready${opts.note?' · '+opts.note:''}.</p>`;
+    UI.openModal('Export — '+title,body,()=>true,'Close','',{hideSave:true});
+    const excel=$('#expExcel'),pdf=$('#expPdf');
+    if(excel)excel.onclick=()=>{UI.closeModal();downloadExcel(baseName,title,columns,rows,opts);UI.toast('Excel file saved to your device','success');};
+    if(pdf)pdf.onclick=()=>{UI.closeModal();UX.printTable(title,columns,rows,opts);};
+  };
 
   const openGlobalSearch=()=>{
     const currentModal=$('#modal');
@@ -2460,8 +2562,7 @@ const App=(()=>{
       const{filtered}=receivableData(arr,cust,sales,deli);
       if(!filtered.length){UI.toast('No receivables to export','warn');return;}
       const rows=filtered.map(r=>({invoice:r.invoice,created:r.created,customer:cust.find(c=>c.id===r.customerId)?.name||'—',route:deli.find(d=>d.id===r.deliveryManId)?.name||'',dsr:sales.find(x=>x.id===r.salesmanId)?.name||'',amount:r.amount||0,paid:r.paid||0,balance:r.balance||0,dueDate:r.dueDate,status:Data.effectiveStatus(r),reference:r.reference||'',notes:r.notes||''}));
-      downloadExcel('receivables_'+Data.today(),'Receivables',[['invoice','Invoice'],['created','Date'],['customer','Customer'],['route','Route'],['dsr','DSR'],['amount','Amount'],['paid','Paid'],['balance','Balance'],['dueDate','Due date'],['status','Status'],['reference','Reference'],['notes','Notes']],rows,{moneyKeys:['amount','paid','balance'],dateKeys:['created','dueDate']});
-      UI.toast('Exported '+filtered.length+' receivable'+(filtered.length===1?'':'s')+' to Excel','success');
+      exportChooser('Receivables','receivables_'+Data.today(),[['invoice','Invoice'],['created','Date'],['customer','Customer'],['route','Route'],['dsr','DSR'],['amount','Amount'],['paid','Paid'],['balance','Balance'],['dueDate','Due date'],['status','Status'],['reference','Reference'],['notes','Notes']],rows,{moneyKeys:['amount','paid','balance'],dateKeys:['created','dueDate']});
     });
     on('#rcvImport','onclick',openImportDialog);
     on('#rcvImportXlsx','onchange',e=>{const f=e.target.files[0];e.target.value='';if(f)runExcelImport(f);});
@@ -2481,8 +2582,7 @@ const App=(()=>{
         outstanding:rcv.filter(r=>r.customerId===c.id).reduce((a,r)=>a+(r.balance||0),0),
         lat:c.geo?.lat??'',lng:c.geo?.lng??'',status:(c.status||'active')==='active'?'Active':'Inactive',created:c.created||''
       }));
-      downloadExcel('customers_'+Data.today(),'Customers',[['code','ERP number'],['name','Name'],['phone','Phone'],['email','Email'],['contact','Contact person'],['tin','TIN'],['route','Route'],['dsr','DSR salesman'],['visitDay','Visit day'],['city','City'],['village','Village'],['address','Address'],['group','Group'],['creditLimit','Credit limit'],['termsDays','Terms days'],['outstanding','Outstanding'],['lat','Latitude'],['lng','Longitude'],['status','Status'],['created','Created']],rows,{moneyKeys:['creditLimit','outstanding'],numbers:['termsDays'],dateKeys:['created']});
-      UI.toast('Exported '+rows.length+' customers to Excel','success');
+      exportChooser('Customers','customers_'+Data.today(),[['code','ERP number'],['name','Name'],['phone','Phone'],['email','Email'],['contact','Contact person'],['tin','TIN'],['route','Route'],['dsr','DSR salesman'],['visitDay','Visit day'],['city','City'],['village','Village'],['address','Address'],['group','Group'],['creditLimit','Credit limit'],['termsDays','Terms days'],['outstanding','Outstanding'],['lat','Latitude'],['lng','Longitude'],['status','Status'],['created','Created']],rows,{moneyKeys:['creditLimit','outstanding'],numbers:['termsDays'],dateKeys:['created']});
     });
     on('#salesSearch','oninput',UX.debounce(()=>{state.pages.salesmen=1;renderSalesmen();},250));
     on('#salesAdd','onclick',()=>openSalesmanForm());
@@ -2494,23 +2594,23 @@ const App=(()=>{
     on('#userRoleFilter','onchange',()=>renderUserManagement(false));
     on('#userStatusFilter','onchange',()=>renderUserManagement(false));
     on('#agingRange','onchange',renderAging);
-    on('#agingExport','onclick',()=>{const rows=state.agingDetail||[];if(!rows.length){UI.toast('No outstanding balances to export.','info');return;}downloadExcel('aging_'+Data.today(),'Aging analysis',[['invoice','Invoice'],['customer','Customer'],['salesman','DSR'],['balance','Outstanding'],['bucket','Aging bucket'],['dueDate','Due date'],['status','Status']],rows,{moneyKeys:['balance'],dateKeys:['dueDate']});});
+    on('#agingExport','onclick',()=>{const rows=state.agingDetail||[];if(!rows.length){UI.toast('No outstanding balances to export.','info');return;}exportChooser('Aging analysis','aging_'+Data.today(),[['invoice','Invoice'],['customer','Customer'],['salesman','DSR'],['balance','Outstanding'],['bucket','Aging bucket'],['dueDate','Due date'],['status','Status']],rows,{moneyKeys:['balance'],dateKeys:['dueDate']});});
     on('#paySearch','oninput',UX.debounce(()=>{state.pages.payments=1;renderPayments();},250));
     on('#payAdd','onclick',()=>collectPayment());
     on('#shortAdd','onclick',openShortageForm);
-    on('#shortExport','onclick',()=>{const rows=Data.list(KEYS.short)||[];if(!rows.length){UI.toast('No shortages recorded yet.','info');return;}const mapped=rows.map(x=>({date:x.date||x.createdAt||'',worker:x.workerName||'',amount:x.amount||0,category:x.category||'',status:x.status||'open',invoice:x.invoice||'',notes:x.notes||''}));downloadExcel('shortages_'+Data.today(),'Worker shortages',[['date','Date'],['worker','Worker'],['amount','Amount'],['category','Reason'],['status','Status'],['invoice','Invoice'],['notes','Notes']],mapped,{moneyKeys:['amount'],dateKeys:['date']});});
+    on('#shortExport','onclick',()=>{const rows=Data.list(KEYS.short)||[];if(!rows.length){UI.toast('No shortages recorded yet.','info');return;}const mapped=rows.map(x=>({date:x.date||x.createdAt||'',worker:x.workerName||'',amount:x.amount||0,category:x.category||'',status:x.status||'open',invoice:x.invoice||'',notes:x.notes||''}));exportChooser('Worker shortages','shortages_'+Data.today(),[['date','Date'],['worker','Worker'],['amount','Amount'],['category','Reason'],['status','Status'],['invoice','Invoice'],['notes','Notes']],mapped,{moneyKeys:['amount'],dateKeys:['date']});});
     on('#payExport','onclick',()=>{
       const pays=Data.list(KEYS.pay)||[],rcv=Data.list(KEYS.rcv)||[],cust=Data.list(KEYS.cust)||[];
       if(!pays.length){UI.toast('No payments to export yet.','info');return;}
       const rows=pays.map(p=>{const r=rcv.find(x=>x.id===p.receivableId),c=r?cust.find(x=>x.id===r.customerId):null;return{date:p.date||p.createdAt||'',invoice:r?r.invoice:'',customer:c?c.name:'',amount:p.amount||0,type:p.type==='goods_return'?'Goods return':'Cash',method:p.method||'',reference:p.reference||'',collector:p.collectorName||'',notes:p.type==='goods_return'?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.notes||'')};});
-      downloadExcel('payments_'+Data.today(),'Payments',[['date','Date'],['invoice','Invoice'],['customer','Customer'],['amount','Amount'],['type','Type'],['method','Method'],['reference','Reference'],['collector','Collected by'],['notes','Details']],rows,{moneyKeys:['amount'],dateKeys:['date']});
+      exportChooser('Payments','payments_'+Data.today(),[['date','Date'],['invoice','Invoice'],['customer','Customer'],['amount','Amount'],['type','Type'],['method','Method'],['reference','Reference'],['collector','Collected by'],['notes','Details']],rows,{moneyKeys:['amount'],dateKeys:['date']});
     });
     on('#auditSearch','oninput',UX.debounce(renderAudit,250));
-    on('#auditExport','onclick',()=>{
-      const rows=(Data.list(KEYS.audit)||[]).map(a=>({timestamp:a.timestamp||'',user:a.user||'',action:a.action||'',entity:a.entity||'',entityId:a.entityId||'',details:a.details||''}));
-      if(!rows.length){UI.toast('The audit log is empty.','info');return;}
-      downloadExcel('audit_'+Data.today(),'Audit log',[['timestamp','Time'],['user','User'],['action','Action'],['entity','Record type'],['entityId','Record'],['details','Details']],rows,{dateKeys:['timestamp']});
-    });
+    on('#auditExport','onclick',()=>{exportAudit();});
+    on('#auditSearch','oninput',UX.debounce(()=>{state.pages.audit=1;renderAudit();},200));
+    on('#auditAction','onchange',()=>{state.pages.audit=1;renderAudit();});
+    on('#auditEntity','onchange',()=>{state.pages.audit=1;renderAudit();});
+    on('#auditRange','onchange',()=>{state.pages.audit=1;renderAudit();});
     on('#statementProfile','onchange',()=>{state.statementProfileId=$('#statementProfile').value;renderStatements();});
     on('#statementRange','onchange',renderStatements);
     on('#statementRoute','onchange',()=>{state.pages.statements=1;renderStatements();});
@@ -2583,7 +2683,7 @@ const App=(()=>{
 
   const api={
     start,go,render,clearSessionData,
-    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,
+    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,assignDriver,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
