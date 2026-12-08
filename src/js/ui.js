@@ -194,6 +194,9 @@ const UI = (()=>{
   };
 
   // columns: [{key,label,type,width,align}]  type: text|money|date|status|active|badge|html
+  const openActionsModal=(innerHtml,title)=>{
+    openModal(title||'Actions',`<div class="actions-stack">${innerHtml}</div>`,()=>true,'Close','',{hideSave:true});
+  };
   const table=(container,columns,rows,opts={})=>{
     if(!container)return;
     const {rowActions,empty,onRowClick}=opts;
@@ -214,7 +217,18 @@ const UI = (()=>{
       rows.forEach((r,i)=>{
         html.push(`<tr${onRowClick?' class="clickable"':''} data-i="${i}">`);
         cols.forEach(c=>{
-          if(c.type==='html'){html.push(`<td>${c.key==='__actions'?rowActions(r,i):(c.render?c.render(r):(r[c.key]||''))}</td>`);return;}
+          if(c.type==='html'){
+            if(c.key==='__actions'){
+              const actions=String(rowActions(r,i)||'');
+              if(actions.includes('<button')){
+                html.push(`<td class="actions-cell"><button type="button" class="btn-outline btn-sm row-action-trigger"><span class="row-action-dots" aria-hidden="true">&#8943;</span> Actions</button><template class="row-actions-template">${actions}</template></td>`);
+              }else{
+                html.push(`<td class="actions-cell">${actions}</td>`);
+              }
+              return;
+            }
+            html.push(`<td>${c.render?c.render(r):(r[c.key]||'')}</td>`);return;
+          }
           let v=r[c.key];
           if(c.type==='money')html.push(`<td class="ta-right num">${formatMoney(v)}</td>`);
           else if(c.type==='date')html.push(`<td>${formatDate(v)}</td>`);
@@ -240,6 +254,17 @@ const UI = (()=>{
     html.push('</table>');
     container.innerHTML=html.join('');
     if(empty&&empty.action&&!rows.length){const b=$('#emptyActionBtn',container);if(b)b.onclick=empty.action.onClick;}
+    container.querySelectorAll('.row-action-trigger').forEach(btn=>{
+      btn.onclick=event=>{
+        event.stopPropagation();
+        const cell=btn.closest('td');
+        const template=cell?cell.querySelector('.row-actions-template'):null;
+        const inner=template?template.innerHTML:'';
+        const rowLabel=(cell&&cell.parentElement?cell.parentElement.querySelector('td'):null);
+        const label=rowLabel?String(rowLabel.textContent||'').trim().replace(/\s+/g,' ').slice(0,44):'';
+        openActionsModal(inner,label?'Actions — '+label:'Actions');
+      };
+    });
     if(onRowClick)$$('tbody tr',container).forEach(tr=>{if(tr.dataset.i!=null)tr.onclick=(e)=>{if(e.target.closest('button,input,a'))return;onRowClick(rows[parseInt(tr.dataset.i)],parseInt(tr.dataset.i));};});
   };
 

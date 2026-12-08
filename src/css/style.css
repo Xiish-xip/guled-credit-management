@@ -964,3 +964,13 @@ body.no-fluid .nav-item,body.no-fluid .nav-item::before,body.no-fluid .nav-item 
 @media (prefers-reduced-motion:reduce){
   .nav-item,.nav-item::before,.nav-item svg,.view-enter{transition:none!important;animation:none!important}
 }
+/* ---- single row-actions trigger + action popup ---- */
+.actions-cell{width:1%;white-space:nowrap;text-align:right}
+.row-action-trigger{display:inline-flex;align-items:center;gap:0.3rem;white-space:nowrap}
+.row-action-dots{font-weight:900;letter-spacing:0.06em;line-height:1;transform:translateY(-1px)}
+.actions-stack{display:flex;flex-direction:column;gap:calc(0.5rem * var(--density))}
+.actions-stack>.row-actions,.actions-stack .row-actions{display:flex;flex-direction:column;gap:calc(0.5rem * var(--density))}
+.actions-stack button{width:100%;justify-content:flex-start;text-align:left;min-height:calc(2.5rem * var(--density));font-size:0.8125rem;padding:calc(0.5rem * var(--density)) calc(0.875rem * var(--density))}
+.actions-stack .btn-outline{border-color:var(--glassBorder);background:var(--glassBg);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.actions-stack .btn-outline:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--glassBg))}
+.row-actions-template{display:none!important}
