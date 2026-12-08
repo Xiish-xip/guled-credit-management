@@ -330,14 +330,20 @@
   <section class="view hidden" id="view-audit" data-view="audit" aria-hidden="true">
     <div id="auditAlertSummary" class="audit-alert-summary"></div>
     <div class="audit-stats" id="auditStats"></div>
+    <div class="audit-trend" id="auditTrend"></div>
     <div class="toolbar">
       <div class="toolbar-left">
         <div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="auditSearch" placeholder="Search audit log…"></div>
+        <select id="auditUser" aria-label="Filter by user"><option value="all">All users</option></select>
         <select id="auditAction" aria-label="Filter by action"><option value="all">All actions</option></select>
         <select id="auditEntity" aria-label="Filter by record type"><option value="all">All record types</option></select>
-        <select id="auditRange" aria-label="Time range"><option value="all">All time</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option></select>
+        <select id="auditSeverity" aria-label="Filter by severity"><option value="all">All severities</option><option value="alert">Security alerts</option><option value="normal">Normal only</option></select>
+        <select id="auditRange" aria-label="Time range"><option value="all">All time</option><option value="today">Today</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="custom">Custom dates…</option></select>
+        <input type="date" id="auditFrom" aria-label="From date" hidden>
+        <input type="date" id="auditTo" aria-label="To date" hidden>
+        <select id="auditSort" aria-label="Sort"><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select>
       </div>
-      <div class="toolbar-right"><button class="btn-outline" id="auditExport">Export</button></div>
+      <div class="toolbar-right"><button class="btn-outline" id="auditRefresh">Refresh</button><button class="btn-outline" id="auditExport">Export</button></div>
     </div>
     <div class="panel-body table-wrap" id="auditTable"></div>
     <div id="auditPagination" class="pagination-wrap"></div>
@@ -345,7 +351,8 @@
 
   <!-- USER MANAGEMENT -->
   <section class="view hidden" id="view-users" data-view="users" aria-hidden="true">
-    <div class="toolbar"><div class="toolbar-left"><div><strong>Accounts, roles and team scope</strong><div class="desc">Roles control data and pages. <span id="userPresence"></span> <span class="live-badge" id="userLive"><i></i>Live</span></div></div><div class="users-filters"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="userSearch" placeholder="Search name, username, profile…"></div><select id="userRoleFilter" aria-label="Filter by role"><option value="all">All roles</option><option value="super_admin">Super Admin</option><option value="admin">Admin</option><option value="sales_manager">Sales Manager</option><option value="supervisor">Supervisor</option><option value="deliveryman">Delivery Man</option><option value="salesman">DSR Salesman</option><option value="customer">Customer</option></select><select id="userStatusFilter" aria-label="Filter by status"><option value="all">All statuses</option><option value="online">Online now</option><option value="active">Enabled</option><option value="disabled">Disabled</option><option value="password">Password reset pending</option></select></div></div><div class="toolbar-right"><button class="btn-outline" id="usersRefresh">Refresh</button><button class="btn-primary" id="userAdd">+ New User</button></div></div>
+    <div class="toolbar"><div class="toolbar-left"><div><strong>Accounts, roles and team scope</strong><div class="desc">Roles control data and pages. <span id="userPresence"></span> <span class="live-badge" id="userLive"><i></i>Live</span></div></div><div class="users-filters"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="userSearch" placeholder="Search name, username, profile…"></div><select id="userRoleFilter" aria-label="Filter by role"><option value="all">All roles</option><option value="super_admin">Super Admin</option><option value="admin">Admin</option><option value="sales_manager">Sales Manager</option><option value="supervisor">Supervisor</option><option value="deliveryman">Delivery Man</option><option value="salesman">DSR Salesman</option><option value="customer">Customer</option></select><select id="userStatusFilter" aria-label="Filter by status"><option value="all">All statuses</option><option value="online">Online now</option><option value="active">Enabled</option><option value="disabled">Disabled</option><option value="password">Password reset pending</option></select><select id="userSort" aria-label="Sort accounts"><option value="name">Name A–Z</option><option value="role">Role</option><option value="lastSeen">Recently active</option><option value="created">Newest accounts</option></select></div></div><div class="toolbar-right"><button class="btn-outline" id="usersRefresh">Refresh</button><button class="btn-primary" id="userAdd">+ New User</button></div></div>
+    <div class="audit-stats" id="userStats"></div>
     <div class="role-overview" id="roleOverview"></div>
     <div class="panel-body table-wrap" id="usersTable"></div>
   </section>

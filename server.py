@@ -2795,6 +2795,7 @@ class Handler(BaseHTTPRequestHandler):
                     team = [x[0] for x in db.execute("SELECT deliveryman_id FROM supervisor_team WHERE supervisor_user_id=?", (row["id"],))]
                     account = clean_user(row, team)
                     account["online"] = bool(account["lastSeenAt"] and account["lastSeenAt"] >= (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat(timespec="seconds"))
+                    account["sessions"] = db.execute("SELECT COUNT(*) FROM sessions WHERE user_id=? AND expires_at>?", (row["id"], int(time.time()))).fetchone()[0]
                     users.append(account)
             return self.send_json(200, {"users": users})
         if path == "/api/backup":
@@ -2922,6 +2923,13 @@ class Handler(BaseHTTPRequestHandler):
         user = self.require_session(csrf=True)
         if not user:
             return
+        if path.startswith("/api/users/") and path.endswith("/signout"):
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            target_id = path[len("/api/users/"):-len("/signout")].strip("/")
+            return self.user_signout(user, target_id)
         if path == "/api/users":
             return self.user_create(user, self.read_json())
         if path == "/api/audit":
@@ -3311,6 +3319,23 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("ROLLBACK")
                 raise
         return self.send_json(200, {"receivable": row})
+
+    def user_signout(self, actor: dict, target_id: str):
+        if actor["role"] not in {"super_admin", "admin"}:
+            raise PermissionError("User management is available to administrators only.")
+        with db_connection() as db:
+            if not page_allowed(db, actor, "users"):
+                raise PermissionError("User Management is disabled for your role.")
+            target = db.execute("SELECT * FROM users WHERE id=?", (target_id,)).fetchone()
+            if not target:
+                raise ValueError("User not found.")
+            if actor["role"] != "super_admin" and target["role"] in {"super_admin", "admin"}:
+                raise PermissionError("Only a super admin can sign out admin accounts.")
+            if target_id == actor["id"]:
+                raise PermissionError("Use Sign out in the app header for your own session.")
+            db.execute("DELETE FROM sessions WHERE user_id=?", (target_id,))
+            audit(db, actor, "signout", "user", target_id, f"Signed out every device for {target['username']}")
+        return self.send_json(200, {"ok": True})
 
     def user_create(self, actor: dict, body: dict):
         if actor["role"] not in {"super_admin", "admin"}:

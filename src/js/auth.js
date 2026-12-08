@@ -151,6 +151,7 @@ const Auth = (()=>{
   const can=permission=>!!(capabilities[permission]);
   const saveUser=(id,body)=>request(id?'/api/users/'+encodeURIComponent(id):'/api/users',{method:id?'PUT':'POST',body:JSON.stringify(body)});
   const users=()=>request('/api/users');
+  const signOutUser=id=>request('/api/users/'+encodeURIComponent(id)+'/signout',{method:'POST',body:'{}'});
   const saveSettings=async settings=>{
     const payload=await request('/api/settings',{method:'PUT',body:JSON.stringify(settings)});
     if(payload.companyName)Config.set('companyName',payload.companyName);
@@ -170,7 +171,7 @@ const Auth = (()=>{
   window.addEventListener('auth-sync-error',event=>{
     if(window.UI)UI.toast(event.detail?.message||'The server rejected that change. Reload your data and try again.','error');
   });
-  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies,changeOwnPassword,backupHealth:()=>backupHealth};
+  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,signOutUser,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies,changeOwnPassword,backupHealth:()=>backupHealth};
 })();
 
 document.addEventListener('DOMContentLoaded',()=>Auth.start());

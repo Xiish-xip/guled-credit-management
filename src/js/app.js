@@ -1856,18 +1856,34 @@ const App=(()=>{
     const search=($('#auditSearch')?.value||'').toLowerCase();
     const action=$('#auditAction')?.value||'all';
     const entity=$('#auditEntity')?.value||'all';
-    const cutoff=auditCutoff($('#auditRange')?.value||'all');
+    const userFilter=$('#auditUser')?.value||'all';
+    const severity=$('#auditSeverity')?.value||'all';
+    const range=$('#auditRange')?.value||'all';
+    const cutoff=auditCutoff(range);
+    const from=range==='custom'?($('#auditFrom')?.value||''):'';
+    const to=range==='custom'?($('#auditTo')?.value||''):'';
     return all.filter(x=>{
       const hay=`${x.action||''} ${x.entity||''} ${x.entityId||''} ${x.details||''} ${x.user||''}`.toLowerCase();
       if(search&&!hay.includes(search))return false;
       if(action!=='all'&&x.action!==action)return false;
       if(entity!=='all'&&x.entity!==entity)return false;
-      if(cutoff&&String(x.timestamp||'').slice(0,10)<cutoff)return false;
+      if(userFilter!=='all'&&x.user!==userFilter)return false;
+      if(severity==='alert'&&x.severity!=='alert')return false;
+      if(severity==='normal'&&x.severity==='alert')return false;
+      const day=String(x.timestamp||'').slice(0,10);
+      if(cutoff&&day<cutoff)return false;
+      if(from&&day<from)return false;
+      if(to&&day>to)return false;
       return true;
     });
   };
   const viewAuditEntry=(id)=>{
     const a=(Data.list(KEYS.audit)||[]).find(x=>x.id===id);if(!a)return;
+    const receivable=a.entity==='receivable'?findById(KEYS.rcv,a.entityId):null;
+    const customer=a.entity==='customer'?findById(KEYS.cust,a.entityId):null;
+    const payment=a.entity==='pay'?findById(KEYS.pay,a.entityId):null;
+    const openTarget=receivable?'receivable':customer?'customer':payment?'payment':'';
+    const openLabel=receivable?'Open receivable':customer?'Open customer':payment?'Open payment':'';
     const body=`<div class="pay-summary">
         <div><div class="ps-label">Action</div><div class="ps-val">${UI.escapeHtml(a.action||'—')}</div></div>
         <div><div class="ps-label">User</div><div class="ps-val">${UI.escapeHtml(a.user||'—')}</div></div>
@@ -1877,10 +1893,44 @@ const App=(()=>{
         <div><span>Record type</span><strong>${UI.escapeHtml(a.entity||'—')}</strong></div>
         <div><span>Record ID</span><strong>${UI.escapeHtml(a.entityId||'—')}</strong></div>
         <div><span>Severity</span><strong>${a.severity==='alert'?'Security / high impact':'Normal activity'}</strong></div>
+        <div><span>Account role</span><strong>${UI.escapeHtml(a.role||'—')}</strong></div>
         <div><span>Exact time</span><strong>${a.timestamp?new Date(a.timestamp).toLocaleString():'—'}</strong></div>
+        <div><span>User ID</span><strong>${UI.escapeHtml(a.userId||'—')}</strong></div>
         <div class="wide"><span>Details</span><strong>${UI.escapeHtml(a.details||'—')}</strong></div>
+      </div>
+      <div class="record-detail-actions">
+        ${openTarget?`<button type="button" class="btn-outline btn-sm" id="auditOpenTarget">${openLabel}</button>`:''}
+        ${a.user?`<button type="button" class="btn-outline btn-sm" id="auditOnlyUser">Only this user</button>`:''}
+        ${a.action?`<button type="button" class="btn-outline btn-sm" id="auditOnlyAction">Only this action</button>`:''}
+        <button type="button" class="btn-outline btn-sm" id="auditCopy">Copy details</button>
       </div>`;
     UI.openModal('Audit entry',body,()=>true,'Close','',{hideSave:true});
+    const openBtn=$('#auditOpenTarget');
+    if(openBtn)openBtn.onclick=()=>{
+      UI.closeModal();
+      if(receivable)viewReceivable(a.entityId);
+      else if(customer)openEntity('customer',a.entityId);
+      else if(payment)viewPayment(a.entityId);
+    };
+    const onlyUser=$('#auditOnlyUser');
+    if(onlyUser)onlyUser.onclick=()=>{
+      UI.closeModal();state.pages.audit=1;
+      const sel=$('#auditUser');
+      if(sel&&[...sel.options].some(o=>o.value===a.user))sel.value=a.user;
+      renderAudit();
+    };
+    const onlyAction=$('#auditOnlyAction');
+    if(onlyAction)onlyAction.onclick=()=>{
+      UI.closeModal();state.pages.audit=1;
+      const sel=$('#auditAction');
+      if(sel&&[...sel.options].some(o=>o.value===a.action))sel.value=a.action;
+      renderAudit();
+    };
+    const copyBtn=$('#auditCopy');
+    if(copyBtn)copyBtn.onclick=async()=>{
+      try{await navigator.clipboard.writeText(JSON.stringify(a,null,2));UI.toast('Audit entry copied','success');}
+      catch(e){UI.toast('Copy not available here — select the text manually.','warn');}
+    };
   };
   const exportAudit=()=>{
     const rows=(state.auditFiltered||[]).map(a=>({timestamp:a.timestamp||'',user:a.user||'',action:a.action||'',entity:a.entity||'',entityId:a.entityId||'',details:a.details||''}));
@@ -1888,7 +1938,7 @@ const App=(()=>{
   };
   const renderAudit=()=>{
     const all=Data.list(KEYS.audit)||[];
-    const actionSel=$('#auditAction'),entitySel=$('#auditEntity');
+    const actionSel=$('#auditAction'),entitySel=$('#auditEntity'),userSel=$('#auditUser');
     if(actionSel){
       const current=actionSel.value||'all';
       const actions=[...new Set(all.map(a=>a.action).filter(Boolean))].sort();
@@ -1901,12 +1951,32 @@ const App=(()=>{
       entitySel.innerHTML='<option value="all">All record types</option>'+entities.map(e=>`<option value="${UI.escapeHtml(e)}">${UI.escapeHtml(e)}</option>`).join('');
       entitySel.value=current==='all'||entities.includes(current)?current:'all';
     }
+    if(userSel){
+      const current=userSel.value||'all';
+      const names=[...new Set(all.map(a=>a.user).filter(Boolean))].sort();
+      userSel.innerHTML='<option value="all">All users</option>'+names.map(n=>`<option value="${UI.escapeHtml(n)}">${UI.escapeHtml(n)}</option>`).join('');
+      userSel.value=current==='all'||names.includes(current)?current:'all';
+      if(state.auditPresetUser){
+        if(names.includes(state.auditPresetUser))userSel.value=state.auditPresetUser;
+        state.auditPresetUser=null;
+      }
+    }
+    const rangeSel=$('#auditRange'),fromEl=$('#auditFrom'),toEl=$('#auditTo');
+    const customRange=rangeSel?.value==='custom';
+    if(fromEl)fromEl.hidden=!customRange;
+    if(toEl)toEl.hidden=!customRange;
     const filtered=auditFilteredRows();
+    const sortOrder=$('#auditSort')?.value||'newest';
+    filtered.sort((a,b)=>sortOrder==='oldest'?String(a.timestamp||'').localeCompare(String(b.timestamp||'')):String(b.timestamp||'').localeCompare(String(a.timestamp||'')));
     state.auditFiltered=filtered;
     const alerts=all.filter(x=>x.severity==='alert');
     const today=Data.today();
     const todayCount=all.filter(x=>String(x.timestamp||'').slice(0,10)===today).length;
     const users=[...new Set(all.map(x=>x.user).filter(Boolean))];
+    const byUser={},byAction={};
+    all.forEach(x=>{if(x.user)byUser[x.user]=(byUser[x.user]||0)+1;if(x.action)byAction[x.action]=(byAction[x.action]||0)+1;});
+    const topUser=Object.entries(byUser).sort((a,b)=>b[1]-a[1])[0];
+    const topAction=Object.entries(byAction).sort((a,b)=>b[1]-a[1])[0];
     const stats=$('#auditStats');
     if(stats){
       stats.innerHTML=[
@@ -1914,8 +1984,21 @@ const App=(()=>{
         `<span class="audit-stat"><span>Today</span><b>${todayCount}</b></span>`,
         `<span class="audit-stat ${alerts.length?'danger':''}"><span>Security alerts</span><b>${alerts.length}</b></span>`,
         `<span class="audit-stat"><span>Users involved</span><b>${users.length}</b></span>`,
+        topUser?`<span class="audit-stat"><span>Most active user</span><b>${UI.escapeHtml(topUser[0])}</b><small>${topUser[1]} events</small></span>`:'',
+        topAction?`<span class="audit-stat"><span>Top action</span><b>${UI.escapeHtml(topAction[0])}</b><small>${topAction[1]} times</small></span>`:'',
         `<span class="audit-stat"><span>Showing</span><b>${filtered.length.toLocaleString()}</b></span>`
       ].join('');
+    }
+    const trendEl=$('#auditTrend');
+    if(trendEl){
+      const days=[];
+      for(let i=6;i>=0;i--){
+        const d=new Date(Data.today()+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-i);
+        const key=d.toISOString().slice(0,10);
+        days.push({key,label:d.toLocaleDateString(undefined,{weekday:'short'}),count:all.filter(x=>String(x.timestamp||'').slice(0,10)===key).length});
+      }
+      const max=Math.max(1,...days.map(d=>d.count));
+      trendEl.innerHTML=`<div class="audit-trend-title">Last 7 days</div><div class="audit-trend-bars">${days.map(d=>`<div class="audit-bar-wrap" title="${d.count} event${d.count===1?'':'s'} on ${d.key}"><span class="audit-bar-count">${d.count}</span><div class="audit-bar" style="height:${Math.max(5,Math.round(d.count/max*100))}%"></div><span class="audit-bar-day">${d.label}</span></div>`).join('')}</div>`;
     }
     const alertBox=$('#auditAlertSummary');if(alertBox)alertBox.innerHTML=alerts.length?`<div class="audit-alert"><strong>${alerts.length} security or high-impact event${alerts.length===1?'':'s'}</strong><span>Review failed sign-ins, access denials, removals, restores and password resets in the activity table.</span></div>`:'';
     const per=Config.get('itemsPerPage')||10;
@@ -1938,12 +2021,53 @@ const App=(()=>{
   };
 
   // ---------------- User and team administration ----------------
+  const timeAgo=iso=>{
+    if(!iso)return 'Never';
+    const diff=Date.now()-new Date(iso).getTime();
+    if(!Number.isFinite(diff)||diff<0)return 'Just now';
+    const mins=Math.floor(diff/60000);
+    if(mins<1)return 'Just now';
+    if(mins<60)return mins+' min ago';
+    const hours=Math.floor(mins/60);
+    if(hours<24)return hours+' h ago';
+    const days=Math.floor(hours/24);
+    if(days<30)return days+' d ago';
+    return UI.formatDate(iso);
+  };
+  const signOutUser=(id)=>{
+    if(!Auth.can('manageUsers')){UI.toast('Only an administrator can manage accounts.','warn');return;}
+    const existing=state.managedUsers.find(u=>u.id===id);if(!existing)return;
+    UX.confirmModal('Sign out '+existing.fullName+'?','Every device signed in with this account is disconnected immediately. They can sign in again with their password.',async()=>{
+      try{await Auth.signOutUser(id);UI.toast('Signed out on every device','success');renderUserManagement(true);}catch(error){UI.toast(error.message,'error');}
+    },{confirmLabel:'Sign out everywhere'});
+  };
+  const viewUserActivity=(id)=>{
+    const existing=state.managedUsers.find(u=>u.id===id);if(!existing)return;
+    state.auditPresetUser=existing.fullName||existing.username;
+    go('audit');
+  };
   const renderUserManagement=async(fetch=true)=>{
     if(!Auth.can('manageUsers'))return;
     const table=$('#usersTable');if(table&&fetch)table.innerHTML='<div class="empty small"><h3>Loading accounts…</h3></div>';
     try{
       if(fetch){const result=await Auth.users();state.managedUsers=result.users||[];}
       const presence=$('#userPresence');if(presence)presence.textContent=`${state.managedUsers.filter(u=>u.online&&u.active).length} online · ${state.managedUsers.filter(u=>u.active).length} active`;
+      const stats=$('#userStats');
+      if(stats){
+        const online=state.managedUsers.filter(u=>u.online&&u.active).length;
+        const active=state.managedUsers.filter(u=>u.active).length;
+        const pending=state.managedUsers.filter(u=>u.mustChangePassword&&u.active).length;
+        const disabled=state.managedUsers.length-active;
+        const sessions=state.managedUsers.reduce((sum,u)=>sum+(u.sessions||0),0);
+        stats.innerHTML=[
+          `<span class="audit-stat"><span>Accounts</span><b>${state.managedUsers.length}</b></span>`,
+          `<span class="audit-stat"><span>Enabled</span><b>${active}</b></span>`,
+          `<span class="audit-stat"><span>Online now</span><b>${online}</b></span>`,
+          `<span class="audit-stat ${pending?'danger':''}"><span>Password reset pending</span><b>${pending}</b></span>`,
+          `<span class="audit-stat"><span>Disabled</span><b>${disabled}</b></span>`,
+          `<span class="audit-stat"><span>Active sessions</span><b>${sessions}</b></span>`
+        ].join('');
+      }
       const overview=$('#roleOverview');
       if(overview){
         const counts={};state.managedUsers.forEach(u=>{if(u.active)counts[u.role]=(counts[u.role]||0)+1;});
@@ -1953,6 +2077,8 @@ const App=(()=>{
       const deli=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),current=Auth.currentUser();
       const search=(($('#userSearch')?.value||'').trim()).toLowerCase();
       const roleFilter=$('#userRoleFilter')?.value||'all',statusFilter=$('#userStatusFilter')?.value||'all';
+      const sortBy=$('#userSort')?.value||'name';
+      const roleOrder={super_admin:0,admin:1,sales_manager:2,supervisor:3,deliveryman:4,salesman:5,customer:6};
       const enriched=state.managedUsers.map(u=>{
         let profile='—';
         if(u.role==='salesman')profile=sales.find(x=>x.id===u.profileId)?.name||'Profile missing';
@@ -1961,30 +2087,39 @@ const App=(()=>{
         if(u.role==='supervisor')profile=(u.supervisorDeliveryIds||[]).map(id=>deli.find(x=>x.id===id)?.name).filter(Boolean).join(', ')||'No team assigned';
         return{...u,profile};
       });
-      const rows=enriched.filter(u=>{
+      let rows=enriched.filter(u=>{
         const hay=`${u.fullName||''} ${u.username||''} ${u.roleLabel||''} ${u.profile}`.toLowerCase();
         const statusOk=statusFilter==='all'||(statusFilter==='online'?u.online&&u.active:statusFilter==='active'?u.active:statusFilter==='disabled'?!u.active:u.mustChangePassword);
         return hay.includes(search)&&(roleFilter==='all'||u.role===roleFilter)&&statusOk;
-      }).map(u=>{
+      });
+      rows.sort((a,b)=>{
+        if(sortBy==='role')return (roleOrder[a.role]??9)-(roleOrder[b.role]??9)||String(a.fullName||'').localeCompare(String(b.fullName||''));
+        if(sortBy==='lastSeen')return String(b.lastSeenAt||'').localeCompare(String(a.lastSeenAt||''))||String(a.fullName||'').localeCompare(String(b.fullName||''));
+        if(sortBy==='created')return String(b.createdAt||'').localeCompare(String(a.createdAt||''))||String(a.fullName||'').localeCompare(String(b.fullName||''));
+        return String(a.fullName||'').localeCompare(String(b.fullName||''));
+      });
+      rows=rows.map(u=>{
         const canEdit=u.id!==current?.id&&(current?.role==='super_admin'||!['super_admin','admin'].includes(u.role));
-        const lastActive=u.lastSeenAt?new Date(u.lastSeenAt).toLocaleString():'Never signed in';
         const ownRules=[];
         if(u.editEnabled!=null)ownRules.push(u.editEnabled?'Edit: allowed':'Edit: blocked');
         if(u.editWindowDays>=0)ownRules.push(u.editWindowDays===0?'Edit window: any time':'Edit window: '+u.editWindowDays+' days');
         if(u.reportRangeDays>=0)ownRules.push(u.reportRangeDays===0?'History: full':'History: '+u.reportRangeDays+' days');
-        return{...u,canEdit,accountStatus:u.active?'Active':'Disabled',activity:u.online?'Online now':'Last seen '+lastActive,
-          mustChange:u.mustChangePassword?'Change password at next sign-in':'Ready',
-          policy:ownRules.length?ownRules.map(rule=>`<span class="own-rule-chip">${UI.escapeHtml(rule)}</span>`).join(''):'<span class="muted">Role default</span>',
-          roleBadge:`<span class="badge-role badge-role-${u.role}">${UI.escapeHtml(u.roleLabel||u.role)}</span>`};
+        const sessions=u.sessions||0;
+        return{...u,canEdit,
+          userCell:`<div class="user-cell"><span class="online-dot ${u.online&&u.active?'on':''}"></span><div><strong>${UI.escapeHtml(u.fullName||'—')}</strong><small>@${UI.escapeHtml(u.username||'—')}</small></div></div>`,
+          roleBadge:`<span class="badge-role badge-role-${u.role}">${UI.escapeHtml(u.roleLabel||u.role)}</span>`,
+          statusCell:`<div class="user-status"><span class="badge-status ${u.active?'status-paid':'status-pending'}">${u.active?'Active':'Disabled'}</span>${u.active&&u.mustChangePassword?'<span class="mini-chip warn">PW reset pending</span>':''}</div>`,
+          activityCell:`<div class="user-activity"><strong>${u.online&&u.active?'Online now':timeAgo(u.lastSeenAt)}</strong><small>${sessions} session${sessions===1?'':'s'}${u.lastSeenAt?' · seen '+timeAgo(u.lastSeenAt):''}</small></div>`,
+          createdCell:u.createdAt?UI.formatDate(u.createdAt):'—',
+          policy:ownRules.length?ownRules.map(rule=>`<span class="own-rule-chip">${UI.escapeHtml(rule)}</span>`).join(''):'<span class="muted">Role default</span>'};
       });
       UI.table(table,[
-        {key:'fullName',label:'User'},{key:'username',label:'Username'},{key:'roleBadge',label:'Role',type:'html'},
-        {key:'profile',label:'Linked profile / team'},{key:'accountStatus',label:'Status',type:'html',render:u=>`<span class="badge-status ${u.active?'status-paid':'status-pending'}">${u.active?'Active':'Disabled'}</span>`},
-        {key:'activity',label:'Activity'},{key:'policy',label:'Own rules',type:'html'},
-        {key:'mustChange',label:'Password'}
+        {key:'userCell',label:'User',type:'html'},{key:'roleBadge',label:'Role',type:'html'},
+        {key:'profile',label:'Linked profile / team'},{key:'activityCell',label:'Activity',type:'html'},
+        {key:'statusCell',label:'Status',type:'html'},{key:'createdCell',label:'Created'},{key:'policy',label:'Own rules',type:'html'}
       ],rows,{
         empty:{title:'No matching accounts',text:'Try the search or filters, or create a login.'},
-        rowActions:u=>u.id===current?.id?'<span class="muted">Signed in</span>':u.canEdit?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editUser('${u.id}')">Manage</button><button class="btn-outline btn-sm" onclick="App.resetUserPassword('${u.id}')">Reset PW</button><button class="btn-outline btn-sm ${u.active?'btn-danger':''}" onclick="App.toggleUserActive('${u.id}')">${u.active?'Disable':'Enable'}</button></div>`:'<span class="muted">Protected</span>'
+        rowActions:u=>u.id===current?.id?'<span class="muted">Signed in</span>':u.canEdit?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editUser('${u.id}')">Manage</button><button class="btn-outline btn-sm" onclick="App.viewUserActivity('${u.id}')">Activity</button>${(u.sessions||0)>0?`<button class="btn-outline btn-sm" onclick="App.signOutUser('${u.id}')">Sign out</button>`:''}<button class="btn-outline btn-sm" onclick="App.resetUserPassword('${u.id}')">Reset PW</button><button class="btn-outline btn-sm ${u.active?'btn-danger':''}" onclick="App.toggleUserActive('${u.id}')">${u.active?'Disable':'Enable'}</button></div>`:'<span class="muted">Protected</span>'
       });
     }catch(error){if(table)table.innerHTML=`<div class="empty small"><h3>Could not load accounts</h3><p>${UI.escapeHtml(error.message)}</p><button class="btn-outline" id="retryUsers">Retry</button></div>`;const retry=$('#retryUsers');if(retry)retry.onclick=()=>renderUserManagement(true);}
   };
@@ -1995,13 +2130,15 @@ const App=(()=>{
     const current=Auth.currentUser();
     if(existing.id===current?.id){UI.toast('Use your account menu to change your own password.','warn');return;}
     if(current?.role!=='super_admin'&&['super_admin','admin'].includes(existing.role)){UI.toast('This account is protected from your role.','warn');return;}
-    const body=`<div class="pay-summary"><div><div class="ps-label">Account</div><div class="ps-val">${UI.escapeHtml(existing.fullName)} · ${UI.escapeHtml(existing.username)}</div></div><div><div class="ps-label">Role</div><div class="ps-val">${UI.escapeHtml(existing.roleLabel||'')}</div></div></div><div class="form-group"><label>New temporary password *</label><input id="uQuickPassword" type="password" minlength="12" autocomplete="new-password" placeholder="At least 12 characters"><div class="hint">The user is signed out everywhere and must choose a new password at the next sign-in.</div></div>`;
+    const body=`<div class="pay-summary"><div><div class="ps-label">Account</div><div class="ps-val">${UI.escapeHtml(existing.fullName)} · ${UI.escapeHtml(existing.username)}</div></div><div><div class="ps-label">Role</div><div class="ps-val">${UI.escapeHtml(existing.roleLabel||'')}</div></div></div><div class="form-group"><label>New temporary password *</label><div class="password-row"><input id="uQuickPassword" type="password" minlength="12" autocomplete="new-password" placeholder="At least 12 characters"><button type="button" class="btn-outline btn-sm" id="uQuickGen">Generate</button></div><div class="hint">The user is signed out everywhere and must choose a new password at the next sign-in.</div></div>`;
     UI.openModal('Reset password',body,()=>{
       const password=$('#uQuickPassword').value;
       if(password.length<12){UI.toast('Password must be at least 12 characters.','error');return false;}
-      Auth.saveUser(id,{password}).then(result=>{if(result.user){const i=state.managedUsers.findIndex(x=>x.id===result.user.id);if(i>=0)state.managedUsers[i]={...state.managedUsers[i],...result.user};}UI.toast('Temporary password set for '+existing.username,'success');renderUserManagement(false);}).catch(error=>UI.toast(error.message,'error'));
+      Auth.saveUser(id,{password}).then(result=>{if(result.user){const i=state.managedUsers.findIndex(x=>x.id===result.user.id);if(i>=0)state.managedUsers[i]={...state.managedUsers[i],...result.user};}UI.toast('Temporary password set for '+existing.username,'success');renderUserManagement(false);showCredentials(existing.username,password);}).catch(error=>UI.toast(error.message,'error'));
       return true;
     },undefined,'Set password');
+    const quickGen=$('#uQuickGen');
+    if(quickGen)quickGen.onclick=()=>{const input=$('#uQuickPassword');input.value=generatePassword();input.type='text';input.focus();};
   };
 
   const toggleUserActive=(id)=>{
@@ -2019,6 +2156,26 @@ const App=(()=>{
     }
   };
 
+  const generatePassword=()=>{
+    const upper='ABCDEFGHJKLMNPQRSTUVWXYZ',lower='abcdefghijkmnopqrstuvwxyz',digits='23456789',symbols='!@#$%*?';
+    const all=upper+lower+digits+symbols;
+    const pick=set=>set[Math.floor(Math.random()*set.length)];
+    let value=pick(upper)+pick(lower)+pick(digits)+pick(symbols);
+    for(let i=0;i<12;i++)value+=pick(all);
+    return value.split('').sort(()=>Math.random()-0.5).join('');
+  };
+  const showCredentials=(username,password)=>{
+    const body=`<div class="cred-box">
+      <div><span>Username</span><strong>${UI.escapeHtml(username)}</strong><button type="button" class="btn-outline btn-sm" data-copy="${UI.escapeHtml(username)}">Copy</button></div>
+      <div><span>Temporary password</span><strong class="mono">${UI.escapeHtml(password)}</strong><button type="button" class="btn-outline btn-sm" data-copy="${UI.escapeHtml(password)}">Copy</button></div>
+    </div><p class="hint">Share these once — the person must choose a new password at first sign-in. You can reset it again any time from User Management.</p>`;
+    UI.openModal('Account ready',body,()=>true,'Close','',{hideSave:true});
+    $$('#modalBody [data-copy]').forEach(btn=>btn.onclick=async()=>{
+      try{await navigator.clipboard.writeText(btn.dataset.copy);UI.toast('Copied to clipboard','success');}
+      catch(e){UI.toast('Copy not available here — select the text manually.','warn');}
+    });
+  };
+
   const openUserForm=(id)=>{
     if(!Auth.can('manageUsers')){UI.toast('Only an administrator can manage accounts.','warn');return;}
     const existing=id?state.managedUsers.find(u=>u.id===id):null,current=Auth.currentUser();
@@ -2029,10 +2186,18 @@ const App=(()=>{
     const selectedRole=existing?.role||'salesman';
     const roleOptions=roles.map(([value,label])=>`<option value="${value}" ${value===selectedRole?'selected':''}>${label}</option>`).join('');
     const teamRows=Data.list(KEYS.deli).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||''))).map(d=>`<label class="team-check" data-team-name="${UI.escapeHtml(String(d.name||'').toLowerCase())}"><input type="checkbox" data-team-delivery="${d.id}" ${(existing?.supervisorDeliveryIds||[]).includes(d.id)?'checked':''}><span>${UI.escapeHtml(d.name)}</span></label>`).join('');
-    const body=`<div class="form-row"><div class="form-group"><label>Full name *</label><input id="uFullName" value="${UI.escapeHtml(existing?.fullName||'')}" required></div><div class="form-group"><label>Username *</label><input id="uUsername" value="${UI.escapeHtml(existing?.username||'')}" ${existing?'disabled':''} autocomplete="off" required></div></div>
+    const meta=existing?`<div class="user-meta-grid">
+      <div><span>User ID</span><strong>${UI.escapeHtml(existing.id)}</strong></div>
+      <div><span>Created</span><strong>${existing.createdAt?UI.formatDate(existing.createdAt):'—'}</strong></div>
+      <div><span>Last seen</span><strong>${existing.online?'Online now':timeAgo(existing.lastSeenAt)}</strong></div>
+      <div><span>Active sessions</span><strong>${existing.sessions||0}</strong></div>
+      <div><span>Password</span><strong>${existing.mustChangePassword?'Must change at next sign-in':'Set by the user'}</strong></div>
+      <div><span>Status</span><strong>${existing.active?'Enabled':'Disabled'}</strong></div>
+    </div>`:'';
+    const body=`${meta}<div class="form-row"><div class="form-group"><label>Full name *</label><input id="uFullName" value="${UI.escapeHtml(existing?.fullName||'')}" required></div><div class="form-group"><label>Username *</label><input id="uUsername" value="${UI.escapeHtml(existing?.username||'')}" ${existing?'disabled':''} autocomplete="off" required></div></div>
       <div class="form-row"><div class="form-group"><label>Role *</label><select id="uRole">${roleOptions}</select></div><div class="form-group"><label id="uProfileLabel">Linked profile</label><select id="uProfile"></select></div></div>
       <div id="uTeamGroup" class="form-group"><label>Supervisor delivery team *</label><p class="hint">The supervisor will see these routes and all DSRs assigned to them. Use the search to find routes quickly.</p><div class="team-picker-tools"><input type="search" id="uTeamSearch" placeholder="Search routes…"><span class="desc" id="uTeamCount">0 selected</span><button type="button" class="btn-outline btn-sm" id="uTeamAll">Select shown</button><button type="button" class="btn-outline btn-sm" id="uTeamNone">Clear</button></div><div class="team-picker" id="uTeamPicker">${teamRows||'<span class="muted">Add delivery profiles first.</span>'}</div></div>
-      <div class="form-group"><label>${existing?'Reset password (optional)':'Temporary password *'}</label><input id="uPassword" type="password" minlength="12" autocomplete="new-password" placeholder="At least 12 characters"><div class="hint">${existing?'A reset password must be changed at next sign-in.':'The user will change this password at first sign-in.'}</div></div>
+      <div class="form-group"><label>${existing?'Reset password (optional)':'Temporary password *'}</label><div class="password-row"><input id="uPassword" type="password" minlength="12" autocomplete="new-password" placeholder="At least 12 characters"><button type="button" class="btn-outline btn-sm" id="uGenPass">Generate</button></div><div class="hint">${existing?'A reset password must be changed at next sign-in.':'The user will change this password at first sign-in. Use Generate for a strong temporary password.'}</div></div>
       <div class="user-policy-fields"><div class="form-group"><label>Receivable editing permission</label><select id="uEditEnabled"><option value="inherit" ${existing?.editEnabled==null?'selected':''}>Use role rule</option><option value="yes" ${existing?.editEnabled===true?'selected':''}>Allow</option><option value="no" ${existing?.editEnabled===false?'selected':''}>Block</option></select></div><div class="form-group"><label>Edit window (days)</label><select id="uEditDays"><option value="-1" ${!existing||existing.editWindowDays===-1?'selected':''}>Use role rule</option><option value="0" ${existing?.editWindowDays===0?'selected':''}>Unlimited</option>${[1,3,7,14,30,60,90,180,365].map(x=>`<option value="${x}" ${existing?.editWindowDays===x?'selected':''}>${x} days</option>`).join('')}</select></div><div class="form-group"><label>Report history</label><select id="uReportDays"><option value="-1" ${!existing||existing.reportRangeDays===-1?'selected':''}>Use role rule</option><option value="0" ${existing?.reportRangeDays===0?'selected':''}>Full history</option>${[7,30,90,180,365].map(x=>`<option value="${x}" ${existing?.reportRangeDays===x?'selected':''}>Last ${x} days</option>`).join('')}</select></div></div>
       ${existing?`<label class="toggle inline account-active"><input type="checkbox" id="uActive" ${existing.active?'checked':''}><span>Account enabled</span></label>`:''}`;
     UI.openModal(existing?'Manage user':'Create user',body,()=>{
@@ -2046,10 +2211,12 @@ const App=(()=>{
       if(password.length>0&&password.length<12){UI.toast('Password must be at least 12 characters.','error');return false;}
       if(['salesman','deliveryman','customer'].includes(role)&&!profileId){UI.toast('Link this account to its DSR, delivery, or customer profile.','error');return false;}
       if(role==='supervisor'&&payload.active&&!payload.supervisorDeliveryIds.length){UI.toast('Assign at least one delivery man to this active supervisor.','error');return false;}
-      Auth.saveUser(id,payload).then(result=>{UI.toast(existing?'User updated':'User created','success');if(result.user){const i=state.managedUsers.findIndex(x=>x.id===result.user.id);if(i>=0)state.managedUsers[i]=result.user;else state.managedUsers.push(result.user);}renderUserManagement();})
+      Auth.saveUser(id,payload).then(result=>{UI.toast(existing?'User updated':'User created','success');if(result.user){const i=state.managedUsers.findIndex(x=>x.id===result.user.id);if(i>=0)state.managedUsers[i]=result.user;else state.managedUsers.push(result.user);}renderUserManagement();if(!existing)showCredentials(payload.username,password);})
         .catch(error=>UI.toast(error.message,'error'));
       return true;
     },undefined,existing?'Save User':'Create Login');
+    const gen=$('#uGenPass');
+    if(gen)gen.onclick=()=>{const input=$('#uPassword');input.value=generatePassword();input.type='text';input.focus();};
     const roleSelect=$('#uRole'),profileSelect=$('#uProfile'),teamGroup=$('#uTeamGroup'),profileLabel=$('#uProfileLabel');
     const teamPicker=$('#uTeamPicker'),teamSearch=$('#uTeamSearch'),teamCount=$('#uTeamCount');
     const teamBoxes=()=>$$('#modalBody [data-team-delivery]');
@@ -2593,6 +2760,7 @@ const App=(()=>{
     on('#userSearch','oninput',UX.debounce(()=>renderUserManagement(false),200));
     on('#userRoleFilter','onchange',()=>renderUserManagement(false));
     on('#userStatusFilter','onchange',()=>renderUserManagement(false));
+    on('#userSort','onchange',()=>renderUserManagement(false));
     on('#agingRange','onchange',renderAging);
     on('#agingExport','onclick',()=>{const rows=state.agingDetail||[];if(!rows.length){UI.toast('No outstanding balances to export.','info');return;}exportChooser('Aging analysis','aging_'+Data.today(),[['invoice','Invoice'],['customer','Customer'],['salesman','DSR'],['balance','Outstanding'],['bucket','Aging bucket'],['dueDate','Due date'],['status','Status']],rows,{moneyKeys:['balance'],dateKeys:['dueDate']});});
     on('#paySearch','oninput',UX.debounce(()=>{state.pages.payments=1;renderPayments();},250));
@@ -2610,7 +2778,13 @@ const App=(()=>{
     on('#auditSearch','oninput',UX.debounce(()=>{state.pages.audit=1;renderAudit();},200));
     on('#auditAction','onchange',()=>{state.pages.audit=1;renderAudit();});
     on('#auditEntity','onchange',()=>{state.pages.audit=1;renderAudit();});
+    on('#auditUser','onchange',()=>{state.pages.audit=1;renderAudit();});
+    on('#auditSeverity','onchange',()=>{state.pages.audit=1;renderAudit();});
     on('#auditRange','onchange',()=>{state.pages.audit=1;renderAudit();});
+    on('#auditFrom','onchange',()=>{state.pages.audit=1;renderAudit();});
+    on('#auditTo','onchange',()=>{state.pages.audit=1;renderAudit();});
+    on('#auditSort','onchange',()=>{state.pages.audit=1;renderAudit();});
+    on('#auditRefresh','onclick',()=>{renderAudit();UI.toast('Audit log refreshed','info');});
     on('#statementProfile','onchange',()=>{state.statementProfileId=$('#statementProfile').value;renderStatements();});
     on('#statementRange','onchange',renderStatements);
     on('#statementRoute','onchange',()=>{state.pages.statements=1;renderStatements();});
@@ -2683,7 +2857,7 @@ const App=(()=>{
 
   const api={
     start,go,render,clearSessionData,
-    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,
+    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,signOutUser,viewUserActivity,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,assignDriver,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
