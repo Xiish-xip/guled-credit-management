@@ -125,6 +125,16 @@ const UI = (()=>{
     const sync=()=>{btn.querySelector('.combo-val').textContent=truncate(currentLabel(),34);btn.disabled=select.disabled;};
     const close=()=>{panel.hidden=true;btn.setAttribute('aria-expanded','false');};
     const RENDER_LIMIT=200;
+    let highlight=-1;
+    const paintHighlight=()=>{
+      const items=[...list.querySelectorAll('.combo-option')];
+      items.forEach((b,i)=>b.classList.toggle('active',i===highlight));
+      const el=items[highlight];
+      if(el&&el.scrollIntoView)try{el.scrollIntoView({block:'nearest'});}catch(e){}
+      const target=items[highlight]||items[0];
+      if(target)list.setAttribute('aria-activedescendant',target.dataset.value||'');
+      else list.removeAttribute('aria-activedescendant');
+    };
     const renderList=()=>{
       const q=(search.value||'').trim().toLowerCase();
       const emptyOption=[...select.options].find(o=>String(o.value)==='');
@@ -139,6 +149,8 @@ const UI = (()=>{
         select.dispatchEvent(new Event('change',{bubbles:true}));
         sync();close();
       });
+      highlight=Math.max(0,list.querySelectorAll('.combo-option').length?0:-1);
+      paintHighlight();
     };
     const open=()=>{
       document.querySelectorAll('.combo-panel:not([hidden])').forEach(p=>{const w=p.closest('.combo');const b=w&&w.querySelector('.combo-btn');p.hidden=true;if(b)b.setAttribute('aria-expanded','false');});
@@ -158,11 +170,15 @@ const UI = (()=>{
     select.addEventListener('change',sync);
     search.oninput=renderList;
     search.onkeydown=e=>{
+      const items=[...list.querySelectorAll('.combo-option')];
       if(e.key==='Escape'){e.preventDefault();close();btn.focus();}
-      else if(e.key==='Enter'){e.preventDefault();const first=list.querySelector('.combo-option');if(first)first.click();}
+      else if(e.key==='ArrowDown'){e.preventDefault();if(!items.length)return;highlight=(highlight+1)%items.length;paintHighlight();}
+      else if(e.key==='ArrowUp'){e.preventDefault();if(!items.length)return;highlight=(highlight-1+items.length)%items.length;paintHighlight();}
+      else if(e.key==='Home'){e.preventDefault();if(items.length){highlight=0;paintHighlight();}}
+      else if(e.key==='End'){e.preventDefault();if(items.length){highlight=items.length-1;paintHighlight();}}
+      else if(e.key==='Enter'){e.preventDefault();const pick=items[highlight]||items[0];if(pick)pick.click();}
+      else if(e.key==='Tab'){close();}
     };
-    const onDoc=e=>{if(!wrap.contains(e.target))close();};
-    document.addEventListener('click',onDoc);
     select.__comboSync=sync;
     if(window.MutationObserver){try{const watcher=new MutationObserver(()=>sync());watcher.observe(select,{childList:true});}catch(e){}}
     sync();
@@ -192,6 +208,16 @@ const UI = (()=>{
     (root||document).querySelectorAll('select').forEach(enhanceSelect);
     enhanceSearchInputs(root);
   };
+  document.addEventListener('click',event=>{
+    document.querySelectorAll('.combo-panel:not([hidden])').forEach(panel=>{
+      const wrap=panel.closest('.combo');
+      if(wrap&&!wrap.contains(event.target)){
+        panel.hidden=true;
+        const btn=wrap.querySelector('.combo-btn');
+        if(btn)btn.setAttribute('aria-expanded','false');
+      }
+    });
+  });
 
   // columns: [{key,label,type,width,align}]  type: text|money|date|status|active|badge|html
   const openActionsModal=(innerHtml,title)=>{

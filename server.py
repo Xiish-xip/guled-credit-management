@@ -2752,6 +2752,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/bootstrap":
             with db_connection() as db:
                 data = records_for_user(db, user)
+                # Keep bootstrap lean: the app only reviews recent activity;
+                # full history stays on the server for exports/audits.
+                if isinstance(data.get("audit"), list) and len(data["audit"]) > 2500:
+                    data["audit"] = data["audit"][-2500:]
                 company = db.execute("SELECT value FROM app_meta WHERE key='company_name'").fetchone()
                 profile_row = db.execute("SELECT value FROM app_meta WHERE key='company_profile'").fetchone()
                 try:

@@ -282,8 +282,9 @@ button{font:inherit;background:none;border:none;color:inherit;cursor:pointer}
 .combo-search:focus{outline:none;border-color:var(--accent)}
 .combo-list{max-height:13.75rem;overflow:auto;display:flex;flex-direction:column;gap:.125rem}
 .combo-option{display:block;text-align:left;border:0;background:transparent;color:var(--text);font:inherit;font-size:.75rem;font-weight:600;padding:calc(.375rem * var(--density)) calc(.5rem * var(--density));border-radius:.4375rem;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.combo-option:hover{background:var(--panel)}
+.combo-option:hover,.combo-option.active{background:color-mix(in srgb,var(--accent) 10%,var(--panel))}
 .combo-option.selected{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
+.combo-panel .combo-search:focus-visible{outline:none}
 .combo-empty{padding:.5rem;font-size:.6875rem;color:var(--muted);text-align:center}
 .combo-more{padding:.4rem .5rem;margin-top:.25rem;border-top:1px solid var(--border);font-size:.6875rem;color:var(--muted);text-align:center}
 .filters .combo{min-width:8.75rem}
@@ -909,6 +910,7 @@ body{background:
 .audit-act-warn{background:var(--warnBg)!important;color:var(--warnText)!important}
 .audit-act-danger{background:var(--dangerBg)!important;color:var(--dangerText)!important}
 .audit-act-muted{background:var(--panel)!important;color:var(--muted)!important}
+.audit-retention{margin:calc(0.5rem * var(--density)) calc(1.375rem * var(--density)) calc(1rem * var(--density));font-size:0.65rem;color:var(--muted)}
 
 /* ---- mobile page polish ---- */
 @media (max-width:640px){
