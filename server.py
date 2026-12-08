@@ -2024,7 +2024,7 @@ def role_capabilities(role: str, edit_enabled: bool = False, customer_statements
         "manageUsers": role in {"super_admin", "admin"},
         "superAdmin": role == "super_admin",
         "admin": role in {"super_admin", "admin"},
-        "createReceivable": role in {"super_admin", "admin", "salesman", "deliveryman"},
+        "createReceivable": role in {"super_admin", "admin", "salesman", "deliveryman", "supervisor"},
         "editReceivable": role in {"super_admin", "admin", "supervisor", "deliveryman", "salesman"} and edit_enabled,
         "collectPayment": role in {"super_admin", "admin", "deliveryman", "salesman", "supervisor"},
         "manageCustomers": role in {"super_admin", "admin"},
@@ -2377,6 +2377,54 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
                 raise PermissionError("Choose a DSR assigned to your delivery route.")
             if not row.get("customerId") or str(row["customerId"]) not in visible_customer_ids:
                 raise PermissionError("Choose a customer on your route, or ask your supervisor to add one.")
+            try:
+                amount, paid = float(row.get("amount", 0) or 0), float(row.get("paid", 0) or 0)
+            except (TypeError, ValueError):
+                raise ValueError("Enter a valid receivable amount.")
+            if not math.isfinite(amount) or not math.isfinite(paid) or amount <= 0 or paid != 0 or amount > 10**12:
+                raise ValueError("Receivable amounts must be positive; record cash with Collect after creating the order.")
+            row = dict(row)
+            row["amount"], row["paid"], row["balance"] = amount, 0.0, amount
+            due = str(row.get("dueDate", ""))[:10]
+            row["status"] = "paid" if row["balance"] <= 0 else "overdue" if due and due < datetime.now(timezone.utc).date().isoformat() else "pending"
+            db.execute("INSERT INTO records(collection,id,payload) VALUES(?,?,?)", (collection, rid, json_dump(row)))
+        if any(rid not in incoming_by_id for rid in visible_ids):
+            raise PermissionError("Only an administrator can delete receivables.")
+        return
+
+    if role == "supervisor" and collection == "rcv":
+        team_ids = set(str(x) for x in user.get("supervisorDeliveryIds", []))
+        visible_ids = {str(row.get("id")) for row in records_for_user(db, user)["rcv"]}
+        assignments = get_records(db, "assign")
+        visible_customer_ids = {str(row.get("id")) for row in records_for_user(db, user)["cust"]}
+        allowed = {"notes", "dueDate", "reference", "agingBucket", "status"}
+        for rid, row in incoming_by_id.items():
+            current = existing_by_id.get(rid)
+            if current:
+                if rid not in visible_ids:
+                    raise PermissionError("That receivable is outside your team routes.")
+                if canonical_fields(current) == canonical_fields(row):
+                    continue
+                changed = {key for key in set(current) | set(row) if current.get(key) != row.get(key)}
+                if changed - allowed or not in_edit_window(db, user, current):
+                    raise PermissionError("This receivable is outside the permitted edit fields or edit window.")
+                safe = dict(current)
+                for key in ("notes", "dueDate", "reference"):
+                    if key in row: safe[key] = row[key]
+                safe["status"] = "paid" if float(safe.get("balance", 0) or 0) <= 0 else "overdue" if safe.get("dueDate") and str(safe["dueDate"]) < datetime.now(timezone.utc).date().isoformat() else "partial" if float(safe.get("paid", 0) or 0) > 0 else "pending"
+                if "agingBucket" in row: safe["agingBucket"] = row["agingBucket"]
+                db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(safe), rid))
+                continue
+            if db.execute("SELECT 1 FROM records WHERE collection='rcv' AND id=?", (rid,)).fetchone():
+                raise PermissionError("That receivable is outside your team routes.")
+            delivery_id = str(row.get("deliveryManId") or "")
+            salesman_id = str(row.get("salesmanId") or "")
+            if delivery_id not in team_ids:
+                raise PermissionError("New receivables recorded by a supervisor must use one of your team routes.")
+            if not any(str(a.get("salesmanId")) == salesman_id and str(a.get("deliveryManId")) == delivery_id for a in assignments):
+                raise PermissionError("Choose a DSR assigned to that team route.")
+            if not row.get("customerId") or str(row["customerId"]) not in visible_customer_ids:
+                raise PermissionError("Choose a visible customer.")
             try:
                 amount, paid = float(row.get("amount", 0) or 0), float(row.get("paid", 0) or 0)
             except (TypeError, ValueError):
