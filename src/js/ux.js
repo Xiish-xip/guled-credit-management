@@ -91,6 +91,7 @@ const UX = (()=>{
   const slug=value=>String(value||'document').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'document';
 
   const receiptHtml=(data)=>{
+    const T=text=>window.I18N_T?window.I18N_T(text):text;
     const company=Config.get('companyName')||'Guled Credit Management';
     const accent=Config.get('accent')||'#2563eb';
     const money=UI.formatMoney, date=UI.formatDate, esc=UI.escapeHtml;
@@ -108,16 +109,16 @@ const UX = (()=>{
         @media print{body{padding:0;background:#fff}.receipt{border:1px solid #cbd5e1;border-top:5px solid ${accent};box-shadow:none;background:#fff}}
       </style></head><body>
       <div class="receipt">
-        <div class="header"><div><div class="logo">${esc(company)}</div><div class="tag">${esc(Config.get('companyTagline')||'Receivables Management')}</div></div><div class="rno">Receipt<br>${esc(data.invoice)}</div></div>
+        <div class="header"><div><div class="logo">${esc(company)}</div><div class="tag">${esc(Config.get('companyTagline')||'Receivables Management')}</div></div><div class="rno">${esc(T('Receipt'))}<br>${esc(data.invoice)}</div></div>
         <div class="details">
-          <div><strong>Customer:</strong> ${esc(data.customer||'—')}<br><strong>Salesman:</strong> ${esc(data.salesman||'—')}<br><strong>Delivery:</strong> ${esc(data.delivery||'—')}</div>
-          <div><strong>Date:</strong> ${date(data.created)}<br><strong>Due:</strong> ${date(data.dueDate)}<br><strong>Reference:</strong> ${esc(data.reference||'—')}</div>
+          <div><strong>${esc(T('Customer'))}:</strong> ${esc(data.customer||'—')}<br><strong>${esc(T('DSR'))}:</strong> ${esc(data.salesman||'—')}<br><strong>${esc(T('Delivery Man'))}:</strong> ${esc(data.delivery||'—')}</div>
+          <div><strong>${esc(T('Date'))}:</strong> ${date(data.created)}<br><strong>${esc(T('Due'))}:</strong> ${date(data.dueDate)}<br><strong>${esc(T('Reference'))}:</strong> ${esc(data.reference||'—')}</div>
         </div>
-        <div class="line"><span>Amount</span><span>${money(data.amount)}</span></div>
-        <div class="line"><span>Paid</span><span>${money(data.paid)}</span></div>
-        <div class="line"><span>Balance Due</span><span>${money(data.balance)}</span></div>
-        <div class="total"><span>Total Due</span><span>${money(data.balance)}</span></div>
-        <div class="footer">Thank you for your business.<br>${esc(company)}</div>
+        <div class="line"><span>${esc(T('Amount'))}</span><span>${money(data.amount)}</span></div>
+        <div class="line"><span>${esc(T('Paid'))}</span><span>${money(data.paid)}</span></div>
+        <div class="line"><span>${esc(T('Balance Due'))}</span><span>${money(data.balance)}</span></div>
+        <div class="total"><span>${esc(T('Total Due'))}</span><span>${money(data.balance)}</span></div>
+        <div class="footer">${esc(T('Thank you for your business.'))}<br>${esc(company)}</div>
       </div></body></html>`;
   };
 
@@ -126,6 +127,7 @@ const UX = (()=>{
   };
 
   const statementHtml=(view)=>{
+    const T=text=>window.I18N_T?window.I18N_T(text):text;
     const company=Config.get('companyName')||'Guled Credit Management';
     const accent=Config.get('accent')||'#2563eb';
     const esc=UI.escapeHtml,money=UI.formatMoney,date=UI.formatDate;
@@ -133,7 +135,7 @@ const UX = (()=>{
     const columns=Array.isArray(view?.columns)?view.columns:[];
     const companyMeta=[Config.get('companyPhone'),Config.get('companyEmail'),Config.get('companyAddress')].filter(Boolean).map(esc).join(' · ');
     const summary=(view.summary||[]).map(item=>`<div class="metric${item.accent?' accent':''}${item.danger?' metric-danger':''}"><span>${esc(item.label)}</span><strong>${esc(item.value)}</strong></div>`).join('');
-    const head=columns.map(c=>`<th class="${c.align==='right'?'num':''}">${esc(c.label)}</th>`).join('');
+    const head=columns.map(c=>`<th class="${c.align==='right'?'num':''}">${esc(T(c.label))}</th>`).join('');
     const body=rows.map(row=>{
       const kind=String(row.kind||'');
       const cls=/payment|cash collected/i.test(kind)?'credit':/opening balance/i.test(kind)?'opening':/goods returned/i.test(kind)?'return':/order|receivable/i.test(kind)?'debit':'';
@@ -150,7 +152,7 @@ const UX = (()=>{
       return `<tr class="${cls}">${cells}</tr>`;
     }).join('');
     const generated=new Date().toLocaleString();
-    const title=esc(view.title||'Account statement');
+    const title=esc(T(view.title||'Account statement'));
     return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${title} — ${esc(view.profileName||'')}</title>
       <style>
         @page{size:A4 landscape;margin:7mm}
@@ -194,13 +196,13 @@ const UX = (()=>{
         @media (max-width:700px){.summary{grid-template-columns:repeat(2,1fr)}.head,.profile{flex-direction:column}.doc,.profile .period{text-align:left}}
       </style></head><body>
       <div class="sheet">
-        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${companyMeta?'<br>'+companyMeta:''}</p></div><div class="doc"><strong>${title}</strong><span>${esc(view.profileName||'')}</span><span>Generated ${esc(generated)}</span></div></div>
-        <div class="profile"><div><h2>${esc(view.profileName||'Account')}</h2><p>${esc(view.profileMeta||'Account activity and balance')}</p></div><div class="period"><strong>Period:</strong> ${esc(view.rangeLabel||'All available history')}<br><strong>Rows:</strong> ${rows.length}</div></div>
+        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${companyMeta?'<br>'+companyMeta:''}</p></div><div class="doc"><strong>${title}</strong><span>${esc(view.profileName||'')}</span><span>${esc(T('Generated'))} ${esc(generated)}</span></div></div>
+        <div class="profile"><div><h2>${esc(view.profileName||'Account')}</h2><p>${esc(T(view.profileMeta||'Account activity and balance'))}</p></div><div class="period"><strong>${esc(T('Period'))}:</strong> ${esc(T(view.rangeLabel||'All available history'))}<br><strong>${esc(T('Rows'))}:</strong> ${rows.length}</div></div>
         <div class="summary">${summary}</div>
         <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
-        <div class="note">Payments are credited to the invoice when recorded by the delivery team, DSR or office. Returned goods are shown as a separate credit. The running balance is calculated from the statement opening balance.</div>
-        <div class="signatures"><div>Prepared by / Date</div><div>Customer or receiver / Date</div></div>
-        <div class="footer"><span>${esc(company)} · ${esc(Config.get('companyPhone')||'')} · ${esc(Config.get('companyEmail')||'')}</span><span>Computer-generated statement</span></div>
+        <div class="note">${esc(T('Payments are credited to the invoice when recorded by the delivery team, DSR or office. Returned goods are shown as a separate credit. The running balance is calculated from the statement opening balance.'))}</div>
+        <div class="signatures"><div>${esc(T('Prepared by / Date'))}</div><div>${esc(T('Customer or receiver / Date'))}</div></div>
+        <div class="footer"><span>${esc(company)} · ${esc(Config.get('companyPhone')||'')} · ${esc(Config.get('companyEmail')||'')}</span><span>${esc(T('Computer-generated statement'))}</span></div>
       </div></body></html>`;
   };
 
@@ -209,12 +211,13 @@ const UX = (()=>{
   };
 
   const printTable=(title,columns,rows,opts={})=>{
+    const T=text=>window.I18N_T?window.I18N_T(text):text;
     const company=Config.get('companyName')||'Guled Credit Management';
     const accent=Config.get('accent')||'#2563eb';
     const esc=UI.escapeHtml,money=UI.formatMoney,date=UI.formatDate;
     const moneyKeys=new Set(opts.moneyKeys||[]),dateKeys=new Set(opts.dateKeys||[]);
     const generated=new Date().toLocaleString();
-    const head=columns.map(([key,label])=>`<th class="${moneyKeys.has(key)?'num':''}">${esc(label)}</th>`).join('');
+    const head=columns.map(([key,label])=>`<th class="${moneyKeys.has(key)?'num':''}">${esc(T(label))}</th>`).join('');
     const body=rows.map((row,index)=>{
       const cells=columns.map(([key])=>{
         const value=row[key];
@@ -247,9 +250,9 @@ const UX = (()=>{
         @media print{body{background:#fff}.sheet{width:auto;margin:0;padding:0;box-shadow:none;border-radius:0}}
       </style></head><body>
       <div class="sheet">
-        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${[Config.get('companyPhone'),Config.get('companyEmail')].filter(Boolean).length?'<br>'+[Config.get('companyPhone'),Config.get('companyEmail')].filter(Boolean).map(esc).join(' · '):''}</p></div><div class="doc"><strong>${esc(title)}</strong><span>Generated ${esc(generated)}</span><span>${rows.length} row${rows.length===1?'':'s'}</span></div></div>
+        <div class="head"><div class="brand"><h1>${esc(company)}</h1><p>${esc(Config.get('companyTagline')||'Receivables Management')}${[Config.get('companyPhone'),Config.get('companyEmail')].filter(Boolean).length?'<br>'+[Config.get('companyPhone'),Config.get('companyEmail')].filter(Boolean).map(esc).join(' · '):''}</p></div><div class="doc"><strong>${esc(T(title))}</strong><span>${esc(T('Generated'))} ${esc(generated)}</span><span>${rows.length} ${esc(T(rows.length===1?'row':'rows'))}</span></div></div>
         <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
-        <div class="footer"><span>${esc(company)}</span><span>Computer-generated document</span></div>
+        <div class="footer"><span>${esc(company)}</span><span>${esc(T('Computer-generated document'))}</span></div>
       </div></body></html>`;
     showPreview(title,'pdf_'+slug(title)+'.html',html);
   };

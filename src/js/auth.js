@@ -23,13 +23,77 @@ const Auth = (()=>{
     const method=(options.method||'GET').toUpperCase(),headers=new Headers(options.headers||{});
     if(!['GET','HEAD','OPTIONS'].includes(method)&&csrf)headers.set('X-CSRF-Token',csrf);
     if(options.body&&!headers.has('Content-Type'))headers.set('Content-Type','application/json');
-    const{response,payload}=await jsonRequest(path,{...options,method,headers});
+    let result;
+    try{
+      result=await jsonRequest(path,{...options,method,headers});
+    }catch(error){
+      if(user&&isNetworkError(error)&&queuedPath(path)&&method!=='GET'){
+        enqueueOffline(path,method,options.body);
+        return {queued:true,offline:true};
+      }
+      throw error;
+    }
+    const{response,payload}=result;
     if(response.status===401&&path!=='/api/login'&&path!=='/api/session'){
       expire();throw new Error('Your session expired. Please sign in again.');
     }
     if(!response.ok)throw new Error(payload.error||'The request could not be completed.');
     return payload;
   };
+  // ---- Offline action queue (payments + record deltas) ----
+  const offlineQueueKey=()=>user?'guled_offline_queue_'+user.id:'';
+  const loadOfflineQueue=()=>{try{const key=offlineQueueKey();return key?JSON.parse(localStorage.getItem(key)||'[]')||[]:[];}catch(e){return [];}};
+  const saveOfflineQueue=queue=>{try{const key=offlineQueueKey();if(!key)return;localStorage.setItem(key,JSON.stringify(queue));window.dispatchEvent(new CustomEvent('offline-queue-changed',{detail:{size:queue.length}}));}catch(e){}};
+  const queuedPath=path=>/^\/api\/payments(\/update)?$/.test(path)||path.startsWith('/api\/data/');
+  const isNetworkError=error=>error instanceof TypeError||/failed to fetch|networkerror|load failed|network|fetch/i.test(String(error&&error.message||''));
+  const enqueueOffline=(path,method,body)=>{
+    const queue=loadOfflineQueue();
+    const entry={id:'oq'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),path,method:method||'POST',body:body||null,createdAt:new Date().toISOString()};
+    const duplicateIndex=queue.findIndex(item=>item.path===path&&item.method===entry.method&&path.startsWith('/api\/data/'));
+    if(duplicateIndex>=0)queue[duplicateIndex]=entry;else queue.push(entry);
+    while(queue.length>100)queue.shift();
+    saveOfflineQueue(queue);
+    if(window.UI)UI.toast('Saved offline — will sync automatically when you are back online','info');
+    return entry;
+  };
+  const offlineQueueSize=()=>loadOfflineQueue().length;
+  const drainOfflineQueue=async()=>{
+    if(!user)return {done:0,failed:0,pending:0};
+    if(typeof navigator!=='undefined'&&navigator.onLine===false)return {done:0,failed:0,pending:offlineQueueSize()};
+    const queue=loadOfflineQueue();
+    if(!queue.length)return {done:0,failed:0,pending:0};
+    let done=0,failed=0;
+    const remaining=[...queue];
+    for(const item of queue){
+      try{
+        const drainHeaders=new Headers({'Content-Type':'application/json'});
+        if(csrf)drainHeaders.set('X-CSRF-Token',csrf);
+        const {response,payload}=await jsonRequest(item.path,{method:item.method,headers:drainHeaders,body:item.body});
+        if(response.ok||response.status===404){
+          done++;
+          remaining.shift();
+          saveOfflineQueue(remaining);
+        }else if(response.status===401){break;}
+        else{
+          failed++;
+          remaining.shift();
+          saveOfflineQueue(remaining);
+          if(payload&&payload.error&&window.UI)UI.toast(payload.error,'warn');
+        }
+      }catch(error){
+        if(isNetworkError(error))break;
+        failed++;
+        remaining.shift();
+        saveOfflineQueue(remaining);
+      }
+    }
+    if(done||failed){
+      saveOfflineQueue(remaining);
+      window.dispatchEvent(new CustomEvent('offline-queue-drained',{detail:{done,failed,pending:remaining.length}}));
+    }
+    return {done,failed,pending:remaining.length};
+  };
+
   const setUserDisplay=()=>{
     const full=user?.fullName||'User',label=user?.roleLabel||'Account';
     const display=$('#sessionUser');if(display)display.textContent=full+' · '+label;
@@ -89,6 +153,7 @@ const Auth = (()=>{
   const checkSession=async()=>{
     if(!user)return;
     try{
+      if(typeof navigator!=='undefined'&&navigator.onLine===false)return;
       const{response,payload}=await jsonRequest('/api/session');
       if(response.status===401){expire();return;}
       if(!response.ok)return;
@@ -172,7 +237,7 @@ const Auth = (()=>{
   window.addEventListener('auth-sync-error',event=>{
     if(window.UI)UI.toast(event.detail?.message||'The server rejected that change. Reload your data and try again.','error');
   });
-  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,signOutUser,userSessions,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies,changeOwnPassword,backupHealth:()=>backupHealth};
+  return{start,request,logout,checkSession,canPage,firstPage,can,saveUser,users,signOutUser,userSessions,saveSettings,downloadBackup,restoreBackup,clearData,recordPayment,updateDeliveryStatus,currentUser,capabilitiesForUser,policies,changeOwnPassword,drainOfflineQueue,offlineQueueSize,backupHealth:()=>backupHealth};
 })();
 
 document.addEventListener('DOMContentLoaded',()=>Auth.start());

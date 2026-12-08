@@ -204,8 +204,32 @@ const App=(()=>{
     const chip=$('#chipTheme');if(chip)chip.textContent=current?.roleLabel||'Signed in';
     const cn=$('#chipCompany');if(cn)cn.textContent=current?.fullName||Config.get('companyName')||'User';
   };
-  const updateOnline=()=>{const i=$('#onlineStatus');if(i){i.classList.toggle('offline',!navigator.onLine);const s=i.querySelector('span');if(s)s.textContent=navigator.onLine?'Online':'Offline';}};
-  window.addEventListener('online',updateOnline);window.addEventListener('offline',updateOnline);
+  const updateOnline=()=>{
+    const i=$('#onlineStatus');if(!i)return;
+    let queued=0;
+    try{queued=Auth.offlineQueueSize?Auth.offlineQueueSize():0;}catch(e){}
+    i.classList.toggle('offline',!navigator.onLine);
+    i.classList.toggle('queued',queued>0);
+    i.title=queued?`${queued} change${queued===1?'':'s'} waiting to sync`:'Connection status';
+    const s=i.querySelector('span');
+    if(s)s.textContent=!navigator.onLine?`Offline${queued?' · '+queued+' queued':''}`:(queued?`Online · ${queued} to sync`:'Online');
+  };
+  const drainOffline=async()=>{
+    try{
+      const result=await Auth.drainOfflineQueue();
+      if(result&&(result.done||result.failed)){
+        try{await Data.refreshServerData();}catch(e){}
+        render();
+        UI.toast(`${result.done} offline change${result.done===1?'':'s'} synced${result.failed?` · ${result.failed} failed`:''}`,result.failed?'warn':'success');
+      }
+    }catch(e){}
+    updateOnline();
+  };
+  window.addEventListener('online',()=>{updateOnline();setTimeout(drainOffline,400);});
+  window.addEventListener('offline',updateOnline);
+  window.addEventListener('offline-queue-changed',updateOnline);
+  window.addEventListener('offline-queue-drained',updateOnline);
+  window.setInterval(()=>{if(navigator.onLine&&Auth.offlineQueueSize&&Auth.offlineQueueSize()>0)drainOffline();},20000);
 
   // ---------------- Navigation ----------------
   const go=(page)=>{
@@ -265,6 +289,7 @@ const App=(()=>{
       }
     }
     try{UI.enhanceAllSelects();}catch(e){}
+    setTimeout(()=>{if(navigator.onLine&&Auth.offlineQueueSize&&Auth.offlineQueueSize()>0)drainOffline();},900);
     try{document.title=(Config.get('companyName')||'Guled Credit Management')+' — '+(window.I18N_T?I18N_T(meta[0]):meta[0]);}catch(e){}
   };
 
@@ -986,7 +1011,7 @@ const App=(()=>{
       if(type==='goods_return'&&(!returnItem||!returnReason||returnQuantity<=0)){UI.toast('Enter the item, quantity and reason for the return.','error');return false;}
       const pay={id:Data.uid(),receivableId:id,amount:amt,type,method:type==='goods_return'?'Goods Return':$('#pMethod').value,date:$('#pDate').value||Data.today(),reference:Data.sanitizeText($('#pRef').value),notes:Data.sanitizeText($('#pNotes').value),returnItem,returnQuantity,returnReason,collectorUserId:current?.id||'',collectorName:current?.fullName||current?.username||'Office',collectorProfileId:current?.profileId||'',collectorRole:current?.role||'admin',createdBy:current?.id||'',createdAt:new Date().toISOString()};
       if(Data.serverMode){
-        Data.recordServerPayment(pay).then(()=>{UI.toast(type==='goods_return'?'Returned goods recorded':'Cash collection recorded','success');render();}).catch(error=>UI.toast(error.message,'error'));
+        Data.recordServerPayment(pay).then(result=>{UI.toast(result&&result.queued?'Saved offline — will sync automatically':(type==='goods_return'?'Returned goods recorded':'Cash collection recorded'),'success');render();}).catch(error=>UI.toast(error.message,'error'));
         return true;
       }
       if(type==='cash')r.paid=(r.paid||0)+amt;r.balance=Math.max(0,(r.balance||0)-amt);r.status=r.balance<=0?'paid':'partial';
@@ -1388,7 +1413,7 @@ const App=(()=>{
       if(type==='goods_return'&&(!returnItem||!returnReason||returnQuantity<=0)){UI.toast('Enter the item, quantity and reason for the return.','error');return false;}
       const updated={...p,amount:amt,type,method:type==='goods_return'?'Goods Return':$('#pMethod').value,date:$('#pDate').value||p.date,reference:Data.sanitizeText($('#pRef').value),notes:Data.sanitizeText($('#pNotes').value),returnItem:type==='goods_return'?returnItem:'',returnQuantity:type==='goods_return'?returnQuantity:0,returnReason:type==='goods_return'?returnReason:'',updatedAt:new Date().toISOString()};
       if(Data.serverMode){
-        Data.updateServerPayment(updated).then(()=>{UI.toast('Payment updated','success');render();}).catch(error=>UI.toast(error.message,'error'));
+        Data.updateServerPayment(updated).then(result=>{UI.toast(result&&result.queued?'Saved offline — will sync automatically':'Payment updated','success');render();}).catch(error=>UI.toast(error.message,'error'));
         return true;
       }
       const oldAmount=p.amount||0;
@@ -2498,12 +2523,13 @@ const App=(()=>{
     const diff=Date.now()-new Date(iso).getTime();
     if(!Number.isFinite(diff)||diff<0)return 'Just now';
     const mins=Math.floor(diff/60000);
-    if(mins<1)return 'Just now';
-    if(mins<60)return mins+' min ago';
+    const T=text=>window.I18N_T?window.I18N_T(text):text;
+    if(mins<1)return T('Just now');
+    if(mins<60)return mins+' '+T('min ago');
     const hours=Math.floor(mins/60);
-    if(hours<24)return hours+' h ago';
+    if(hours<24)return hours+' '+T('h ago');
     const days=Math.floor(hours/24);
-    if(days<30)return days+' d ago';
+    if(days<30)return days+' '+T('d ago');
     return UI.formatDate(iso);
   };
   const viewUserSessions=async(id)=>{
@@ -3011,6 +3037,8 @@ const App=(()=>{
     return letters;
   };
   const buildXlsx=({title,company,columns,rows,accent,moneyKeys,numberKeys})=>{
+    const T=text=>window.I18N_T?window.I18N_T(text):text;
+    title=T(title);
     const accentHex=String(accent||'#2563eb').replace('#','').toUpperCase();
     const lastCol=columnLetter(columns.length-1);
     const money=new Set(moneyKeys||[]),numbers=new Set(numberKeys||[]);
@@ -3024,7 +3052,7 @@ const App=(()=>{
       rows.slice(0,400).forEach(row=>{const length=String(row[key]==null?'':row[key]).length;if(length>longest)longest=length;});
       return Math.min(46,Math.max(10,longest+2));
     });
-    const headerCells=columns.map(([,label],i)=>cell(columnLetter(i)+'3','1',label)).join('');
+    const headerCells=columns.map(([,label],i)=>cell(columnLetter(i)+'3','1',T(label))).join('');
     const bodyRows=rows.map((row,rowIndex)=>{
       const rowNumber=rowIndex+4;
       const zebra=(rowIndex%2)===1;
@@ -3044,7 +3072,7 @@ const App=(()=>{
 <cols>${widths.map((width,i)=>`<col min="${i+1}" max="${i+1}" width="${width}" customWidth="1"/>`).join('')}</cols>
 <sheetData>
 <row r="1" ht="24" customHeight="1">${cell('A1','4',`${company} — ${title}`)}</row>
-<row r="2">${cell('A2','5',`Exported ${new Date().toLocaleString()} · ${rows.length} row${rows.length===1?'':'s'}`)}</row>
+<row r="2">${cell('A2','5',`${T('Exported')} ${new Date().toLocaleString()} · ${rows.length} ${T(rows.length===1?'row':'rows')}`)}</row>
 <row r="3" ht="20" customHeight="1">${headerCells}</row>
 ${bodyRows}
 </sheetData>

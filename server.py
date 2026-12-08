@@ -3115,6 +3115,12 @@ class Handler(BaseHTTPRequestHandler):
                 row = get_record(db, "rcv", receivable_id)
                 if not row or not can_access_receivable(db, user, row):
                     raise PermissionError("That receivable is outside your assigned data.")
+                requested_id = str(body.get("id") or "")
+                if requested_id:
+                    already = get_record(db, "pay", requested_id)
+                    if already and str(already.get("receivableId")) == receivable_id:
+                        db.execute("COMMIT")
+                        return self.send_json(200, {"receivable": row, "payment": already, "duplicate": True})
                 balance = float(row.get("balance", 0) or 0)
                 if amount > balance:
                     raise ValueError("Payment exceeds the current balance.")

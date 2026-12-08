@@ -297,7 +297,7 @@ const UI = (()=>{
   const openModal=(title,bodyHtml,onSave,cancelLabel='Cancel',saveLabel='Save',opts={})=>{
     const m=$('#modal');
     $('#modalTitle').textContent=title;$('#modalBody').innerHTML=bodyHtml;
-    try{if(window.applyI18n)window.applyI18n($('#modalBody'));}catch(e){}
+    try{if(window.applyI18n)window.applyI18n($('#modal'));}catch(e){}
     try{enhanceAllSelects($('#modalBody'));}catch(e){}
     $('#modalCancel').textContent=cancelLabel;$('#modalSave').textContent=saveLabel;
     const saveBtn=$('#modalSave');

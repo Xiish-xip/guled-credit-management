@@ -41,8 +41,8 @@ const Data = (()=>{
   };
   const enableServerMode=enabled=>{serverMode=!!enabled;if(!serverMode){memory={};serverWriteQueue=Promise.resolve();}};
   const refreshServerData=async()=>{const fresh=await Auth.request('/api/bootstrap');hydrate(fresh.data||{});return fresh;};
-  const recordServerPayment=async(body)=>{const result=await Auth.recordPayment(body);await refreshServerData();return result;};
-  const updateServerPayment=async(body)=>{const result=await Auth.request('/api/payments/update',{method:'POST',body:JSON.stringify(body)});await refreshServerData();return result;};
+  const recordServerPayment=async(body)=>{const result=await Auth.recordPayment(body);if(!result||!result.queued){await refreshServerData();}return result;};
+  const updateServerPayment=async(body)=>{const result=await Auth.request('/api/payments/update',{method:'POST',body:JSON.stringify(body)});if(!result||!result.queued){await refreshServerData();}return result;};
 
   const uid=()=>'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
   const today=()=>new Date().toISOString().slice(0,10);
