@@ -124,10 +124,13 @@ const UI = (()=>{
     const currentLabel=()=>select.selectedOptions[0]?.textContent||select.options[0]?.textContent||'—';
     const sync=()=>{btn.querySelector('.combo-val').textContent=truncate(currentLabel(),34);btn.disabled=select.disabled;};
     const close=()=>{panel.hidden=true;btn.setAttribute('aria-expanded','false');};
+    const RENDER_LIMIT=200;
     const renderList=()=>{
       const q=(search.value||'').trim().toLowerCase();
-      const opts=[...select.options].filter(o=>!q||String(o.textContent).toLowerCase().includes(q));
-      list.innerHTML=opts.length?opts.map(o=>`<button type="button" class="combo-option${o.selected?' selected':''}" data-value="${escapeHtml(String(o.value))}">${escapeHtml(String(o.textContent))}</button>`).join(''):'<div class="combo-empty">No matches</div>';
+      const matches=[...select.options].filter(o=>!q||String(o.textContent).toLowerCase().includes(q));
+      const visible=matches.slice(0,RENDER_LIMIT);
+      const more=matches.length>visible.length?`<div class="combo-more">${matches.length.toLocaleString()} matches — showing the first ${RENDER_LIMIT}. Type to narrow it down.</div>`:'';
+      list.innerHTML=visible.length?visible.map(o=>`<button type="button" class="combo-option${o.selected?' selected':''}" data-value="${escapeHtml(String(o.value))}">${escapeHtml(String(o.textContent))}</button>`).join('')+more:'<div class="combo-empty">No matches</div>';
       list.querySelectorAll('.combo-option').forEach(b=>b.onclick=()=>{
         select.value=b.dataset.value;
         select.dispatchEvent(new Event('change',{bubbles:true}));
@@ -158,6 +161,7 @@ const UI = (()=>{
     const onDoc=e=>{if(!wrap.contains(e.target))close();};
     document.addEventListener('click',onDoc);
     select.__comboSync=sync;
+    if(window.MutationObserver){try{const watcher=new MutationObserver(()=>sync());watcher.observe(select,{childList:true});}catch(e){}}
     sync();
   };
   const enhanceAllSelects=(root=document)=>{
