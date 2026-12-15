@@ -541,7 +541,8 @@
         <div id="balanceMathCard" class="balance-math-card" hidden></div>
         <div class="settings-row wrap" id="sheetSyncRow" hidden>
           <button class="btn-outline" id="sheetSyncBtn" type="button">Re-sync opening balances from Google Sheet…</button>
-          <span class="desc">Reads the current CREDITS workbook, compares every opening row with the app and previews the changes before anything is applied. Rule: DENI − MALIPO = BALANCE; stray text outside the tables is ignored.</span>
+          <button class="btn-outline" id="resettleSheetBtn" type="button">Resettle all opening balances from Google Sheet…</button>
+          <span class="desc">“Re-sync…” previews differences first. “Resettle…” replaces every imported opening-balance row with a fresh build of the live CREDITS workbook. Rule: DENI − MALIPO = BALANCE; stray text outside the tables is ignored.</span>
         </div>
         <div class="settings-row wrap">
           <button class="btn-outline" id="dataImportExcel">Import Excel Workbook</button>

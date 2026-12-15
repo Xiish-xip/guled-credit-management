@@ -3380,6 +3380,24 @@ const App=(()=>{
       }
     }
     const syncBtn=$('#sheetSyncBtn');if(syncBtn&&!syncBtn.dataset.bound){syncBtn.dataset.bound='1';syncBtn.onclick=openOpeningSheetSync;}
+    const resettleBtn=$('#resettleSheetBtn');
+    if(resettleBtn&&!resettleBtn.dataset.bound){
+      resettleBtn.dataset.bound='1';
+      resettleBtn.onclick=()=>{
+        if(!Auth.can('admin')){UI.toast('Only an administrator can resettle opening balances.','warn');return;}
+        const openingCount=(Data.list(KEYS.rcv)||[]).filter(r=>r.isOpeningBalance||r.debtImport).length;
+        UX.confirmModal('Resettle ALL opening balances from the Google Sheet?','This removes the '+openingCount+' imported opening-balance row'+(openingCount===1?'':'s')+' (and any payments linked to them) and rebuilds them from the live CREDITS workbook using DENI − MALIPO = balance. Manually created invoices and their payments are NOT touched. Totals can change significantly — use “Re-sync…” first to preview differences if unsure.',async()=>{
+          UX.loading(true,'Resettling opening balances from the Google Sheet…');
+          try{
+            const result=await Auth.request('/api/opening-balances/resettle-sheet',{method:'POST',body:'{}'});
+            await Data.refreshServerData();
+            UX.loading(false);
+            UI.toast('Resettled — '+result.totals.rows+' opening rows, total balance '+UI.formatMoney(result.totals.balance),'success');
+            render();
+          }catch(error){UX.loading(false);UI.toast(error.message,'error');}
+        },{confirmLabel:'Resettle from sheet',danger:true});
+      };
+    }
     const prof=$('#profileSummary');
     if(prof){
       const u=Auth.currentUser()||{};

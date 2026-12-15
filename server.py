@@ -1302,10 +1302,17 @@ def _debt_similarity(a: str, b: str) -> float:
     return 1.0 - distance / max(len(a), len(b))
 
 
-def _debt_fetch(url: str, timeout: int = 40) -> str:
+def _debt_fetch(url: str, timeout: int = 40, tries: int = 3) -> str:
     request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; GuledCreditManagement)"})
-    with urllib.request.urlopen(request, timeout=timeout) as response:
-        return response.read().decode("utf-8", errors="replace")
+    last = None
+    for attempt in range(tries):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                return response.read().decode("utf-8", errors="replace")
+        except Exception as exc:
+            last = exc
+            time.sleep(1.5 * (attempt + 1))
+    raise last
 
 
 def _debt_sheet_rows(page_html: str) -> list[list[str]]:
@@ -1355,16 +1362,13 @@ def _parse_debt_sheet_blocks(sheet_url: str) -> list[dict]:
         gid, tab_name = entry
         try:
             return gid, tab_name, _debt_fetch(f"{base_view}/sheet?headers=true&gid={gid}", timeout=30)
-        except Exception:
-            return gid, tab_name, ""
+        except Exception as exc:
+            raise ValueError(f"Could not read sheet tab '{tab_name or gid}' from Google ({type(exc).__name__}). Nothing was changed — try again in a moment.")
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         fetched_pages = list(pool.map(fetch_tab, sheets))
     result = []
     for gid, tab_name, page in fetched_pages:
-        if not page:
-            result.append({"sheet": tab_name or gid, "delivery": tab_name or "", "rows": []})
-            continue
         rows = _debt_sheet_rows(page)
         delivery_name = tab_name or ""
         for cells in rows:
@@ -1605,8 +1609,18 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
                         "name": full_name, "mustChange": True}
 
             made_accounts = set()
-            for gid, tab_name in sheets:
-                page = _debt_fetch(f"{base_view}/sheet?headers=true&gid={gid}")
+            from concurrent.futures import ThreadPoolExecutor
+
+            def fetch_import_tab(entry):
+                gid, tab_name = entry
+                try:
+                    return gid, tab_name, _debt_fetch(f"{base_view}/sheet?headers=true&gid={gid}", timeout=30)
+                except Exception as exc:
+                    raise ValueError(f"Could not read sheet tab '{tab_name or gid}' from Google ({type(exc).__name__}). Nothing was changed — try again in a moment.")
+
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                prefetched_pages = list(pool.map(fetch_import_tab, sheets))
+            for (gid, tab_name), page in zip(sheets, [p[2] for p in prefetched_pages]):
                 rows = _debt_sheet_rows(page)
                 delivery_name = tab_name or ""
                 for cells in rows:
@@ -1678,12 +1692,14 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
                     deni = _debt_num(cells[columns["deni"]] if len(cells) > columns["deni"] else "")
                     malipo = _debt_num(cells[columns["malipo"]] if len(cells) > columns["malipo"] else "")
                     balance = _debt_num(cells[columns["balance"]] if len(cells) > columns["balance"] else "")
-                    if not str(name).strip() and deni is None and malipo is None and balance is None:
-                        continue
-                    # House rule: DENI - MALIPO = BALANCE. Excel formulas can be
-                    # altered, so the sheet's BALANCE cell is only used to WARN
-                    # about mismatches - the math always wins.
-                    math_balance = round((deni or 0.0) - (malipo or 0.0), 2)
+                    if deni is None and malipo is None:
+                        continue  # no debt/payment numbers: blank template rows and stray notes are ignored
+                    # House rule: DENI - MALIPO = BALANCE. A blank DENI cell is read
+                    # as equal to MALIPO (fully paid row -> balance 0). Excel
+                    # formulas can be altered, so the sheet's BALANCE cell is only
+                    # used to WARN about mismatches - the math always wins.
+                    deni_effective = deni if deni is not None else (malipo or 0.0)
+                    math_balance = round(deni_effective - (malipo or 0.0), 2)
                     if balance is not None and abs(balance - math_balance) > 0.01:
                         if len(report["balanceMismatches"]) < 60:
                             report["balanceMismatches"].append({
@@ -1700,6 +1716,13 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
                     block["rows"].append({"name": str(name).strip(), "deni": deni or 0.0,
                                           "malipo": malipo or 0.0, "balance": balance,
                                           "date": sheet_date})
+                # Empty tabs (blank templates) are ignored completely so they
+                # can never fuzzy-match or rename a lookalike delivery man.
+                if not any(block["rows"] for block in sheet_report["blocks"]):
+                    sheet_report["note"] = "No data rows — skipped."
+                    report["warnings"].append(f"Sheet '{sheet_report['sheet']}' has no data rows and was skipped.")
+                    report["sheets"].append(sheet_report)
+                    continue
                 # resolve + import the sheet
                 delivery_id, created, note = resolve_delivery(delivery_name, sheet_dsr_names)
                 sheet_report["deliveryNote"] = note
@@ -1756,23 +1779,10 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
                     prior = existing_block_balance.get(block_key, 0.0)
                     computed_total = prior + block_out["balance"]
                     if target_balance is not None and abs(target_balance - computed_total) > 1:
-                        delta = target_balance - computed_total
-                        label = f"(JUMLA reconciliation) · {block['dsr'] or 'DSR'}"
-                        cid, c_created = resolve_customer(label)
-                        if c_created:
-                            report["customersCreated"] += 1
-                        rec = {"id": new_id("r"), "invoice": "", "customerId": cid, "salesmanId": dsr_id,
-                               "deliveryManId": delivery_id, "amount": max(delta, 0.0), "paid": max(-delta, 0.0),
-                               "balance": delta, "dueDate": "", "sourceDate": today, "created": today,
-                               "reference": "", "notes": f"Reconciliation so {block['dsr'] or 'the DSR'} totals match the sheet JUMLA",
-                               "isOpeningBalance": True, "debtImport": True, "debtSheet": {"sheet": sheet_report["sheet"], "dsr": block["dsr"] or "UNNAMED DSR", "reconciliation": True},
-                               "status": "pending", "paymentHistory": []}
-                        batch_rcv.append(rec)
-                        report["receivables"] += 1
-                        report["reconciliations"].append(
-                            {"sheet": sheet_report["sheet"], "dsr": block_out["dsr"],
-                             "rowsSum": computed_total, "jumla": target_balance,
-                             "adjustment": delta})
+                        # House rule: DENI − MALIPO = BALANCE. An altered JUMLA
+                        # cell is warned about, never used to bend row balances.
+                        report["warnings"].append(
+                            f"{sheet_report['sheet']} / {block_out['dsr']}: sheet JUMLA {target_balance:g} ignored — DENI − MALIPO sums to {computed_total:g}")
                     block_out["deliveryId"] = delivery_id
                     sheet_report["blocks"][block_index] = block_out
                 report["sheets"].append(sheet_report)
@@ -3092,6 +3102,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.opening_balance_fix_math(user)
         if path == "/api/opening-balances/sheet-sync":
             return self.opening_balance_sheet_sync(user, self.read_json())
+        if path == "/api/opening-balances/resettle-sheet":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            return self.opening_balance_resettle(user)
         if path == "/api/customers/merge":
             body = self.read_json()
             return self.merge_customers(user, body)
@@ -3640,6 +3656,46 @@ class Handler(BaseHTTPRequestHandler):
                                                        "sn": (r.get("debtSheet") or {}).get("sn"), "balance": float(r.get("balance") or 0)} for r in missing[:40]],
             "sheetsNotInSheet": existing_sheets,
         })
+
+    def opening_balance_resettle(self, actor: dict):
+        """Full resettle: remove every imported opening-balance row (plus any
+        payments linked to those rows) and rebuild them from the live CREDITS
+        Google Sheet using DENI − MALIPO = BALANCE. Manually created invoices
+        and payments on them are never touched."""
+        if actor["role"] not in {"super_admin", "admin"}:
+            raise PermissionError("Only an administrator can resettle opening balances.")
+        url = DEBT_SHEET_DEFAULT_URL
+        parsed = _parse_debt_sheet_blocks(url)
+        if sum(len(sh["rows"]) for sh in parsed) <= 0:
+            raise ValueError("The Google Sheet returned no opening rows — nothing was changed.")
+        with db_connection() as db:
+            if not (page_allowed(db, actor, "receivables") and page_allowed(db, actor, "customers")):
+                raise PermissionError("Your role needs Receivables and Customers access to resettle opening balances.")
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                old_rows = [r for r in get_records(db, "rcv") if r.get("isOpeningBalance") or r.get("debtImport")]
+                old_ids = {str(r["id"]) for r in old_rows}
+                removed_payments = 0
+                for p in get_records(db, "pay"):
+                    if str(p.get("receivableId") or "") in old_ids:
+                        db.execute("DELETE FROM records WHERE collection='pay' AND id=?", (p["id"],))
+                        removed_payments += 1
+                for r in old_rows:
+                    db.execute("DELETE FROM records WHERE collection='rcv' AND id=?", (r["id"],))
+                audit(db, actor, "resettle", "receivable", "",
+                      f"Removed {len(old_rows)} old opening-balance rows and {removed_payments} payment(s) linked to them before re-importing the live Google Sheet")
+                db.execute("COMMIT")
+            except Exception:
+                db.execute("ROLLBACK")
+                raise
+        report = import_debt_workbook(actor, url)
+        with db_connection() as db:
+            opening = [r for r in get_records(db, "rcv") if r.get("isOpeningBalance") or r.get("debtImport")]
+            totals = {"rows": len(opening), "balance": round(sum(float(r.get("balance") or 0) for r in opening), 2)}
+            audit(db, actor, "resettle", "receivable", "",
+                  f"Resettled opening balances from the live Google Sheet: {totals['rows']} rows, total DENI − MALIPO = {totals['balance']:g}")
+        return self.send_json(200, {"ok": True, "removedRows": len(old_rows), "removedPayments": removed_payments,
+                                     "totals": totals, "report": report})
 
     def merge_customers(self, actor: dict, body: dict):
         if actor["role"] not in {"super_admin", "admin"}:
