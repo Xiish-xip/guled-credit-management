@@ -107,6 +107,7 @@ const Auth = (()=>{
   };
   const showSignIn=(initialized=true)=>{
     document.body.classList.add('auth-locked');
+    applyAuthDisplay();
     const login=$('#loginForm'),change=$('#passwordChangeForm'),guide=$('#firstAdminGuide');
     if(login)login.hidden=!initialized;if(change)change.hidden=true;if(guide)guide.hidden=initialized;
     $('#authTitle').textContent=initialized?'Sign in':'Create the first administrator';
@@ -116,6 +117,7 @@ const Auth = (()=>{
   };
   const showPasswordChange=()=>{
     document.body.classList.add('auth-locked');
+    applyAuthDisplay();
     $('#loginForm').hidden=true;$('#firstAdminGuide').hidden=true;$('#passwordChangeForm').hidden=false;
     $('#authTitle').textContent='Set your password';
     $('#authDescription').textContent='Your administrator issued a temporary password. Choose a new password to continue.';
@@ -186,9 +188,24 @@ const Auth = (()=>{
       return true;
     },undefined,'Update Password');
   };
+  const applyAuthDisplay=()=>{
+    try{if(window.App&&App.applyTheme)App.applyTheme();}catch(e){}
+    try{if(window.applyI18n)window.applyI18n(document.body);}catch(e){}
+  };
+  const initAuthControls=()=>{
+    const back=$('#authBack'),fwd=$('#authForward'),reload=$('#authReload'),theme=$('#authTheme'),lang=$('#authLang');
+    if(back)back.onclick=()=>{try{window.history.back();}catch(e){}};
+    if(fwd)fwd.onclick=()=>{try{window.history.forward();}catch(e){}};
+    if(reload)reload.onclick=()=>{try{window.location.reload();}catch(e){}};
+    if(theme)theme.onclick=()=>{const t=Config.get('theme');Config.set('theme',t==='light'?'dark':t==='dark'?'system':'light');applyAuthDisplay();try{if(window.UI)UI.toast('Theme: '+Config.get('theme'));}catch(e){}};
+    const syncLang=()=>{if(!lang)return;const sw=Config.get('uiLanguage')==='sw';lang.textContent=sw?'EN':'SW';lang.title=sw?'Switch to English':'Badilisha Kiswahili';};
+    if(lang)lang.onclick=()=>{Config.set('uiLanguage',Config.get('uiLanguage')==='sw'?'en':'sw');syncLang();applyAuthDisplay();};
+    syncLang();
+  };
   const start=async()=>{
     if(started)return;started=true;
     try{Config.load();}catch(e){}
+    initAuthControls();applyAuthDisplay();
     $('#loginForm').addEventListener('submit',async event=>{
       event.preventDefault();
       const button=$('#loginForm button[type="submit"]');button.disabled=true;

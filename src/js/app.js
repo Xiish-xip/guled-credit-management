@@ -205,6 +205,7 @@ const App=(()=>{
     const chip=$('#chipTheme');if(chip)chip.textContent=current?.roleLabel||'Signed in';
     const cn=$('#chipCompany');if(cn)cn.textContent=current?.fullName||Config.get('companyName')||'User';
   };
+  try{const colorScheme=window.matchMedia('(prefers-color-scheme: dark)');if(colorScheme&&colorScheme.addEventListener)colorScheme.addEventListener('change',()=>{if(Config.get('theme')==='system'){try{applyTheme();}catch(e){}}});}catch(e){}
   const updateOnline=()=>{
     const i=$('#onlineStatus');if(!i)return;
     let queued=0;
@@ -3917,6 +3918,7 @@ ${bodyRows}
     openShortageForm,setShortageStatus,openEntity,viewCustomerDetails,
     toggleSelect,selectAllPage,clearSelection,bulkDelete,toggleBulk
   };
+  api.applyTheme=applyTheme;
   window.App=api;
   return api;
 })();

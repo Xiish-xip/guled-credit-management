@@ -13,6 +13,13 @@
 <noscript><div class="banner error" style="position:fixed;top:0;left:0;right:0;background:var(--danger);color:#fff;padding:16px;text-align:center;font-size:16px;z-index:9999;"><b>JavaScript is disabled.</b> Enable it in your browser settings, then refresh.</div></noscript>
 
 <section class="auth-screen" id="authScreen" aria-label="Sign in">
+  <div class="auth-nav" role="group" aria-label="Navigation and display">
+    <button type="button" class="icon-btn" id="authBack" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
+    <button type="button" class="icon-btn" id="authForward" aria-label="Forward" title="Forward"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
+    <button type="button" class="icon-btn" id="authReload" aria-label="Reload page" title="Reload page"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+    <button type="button" class="icon-btn" id="authTheme" aria-label="Toggle theme" title="Toggle theme"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
+    <button type="button" class="icon-btn auth-lang-btn" id="authLang" aria-label="Language" title="Switch language">SW</button>
+  </div>
   <div class="auth-card">
     <div class="auth-brand"><div class="brand-mark"><svg viewBox="0 0 32 32" fill="none"><rect width="32" height="32" rx="8" fill="#fff" opacity="0.2"/><path d="M10 10h12v12H10z" stroke="#fff" stroke-width="2.5"/><circle cx="22" cy="10" r="2" fill="#fff"/></svg></div><div><strong id="authBrandName">Guled Credit Management</strong><span>Secure team workspace</span></div></div>
     <h1 id="authTitle">Sign in</h1>
