@@ -74,21 +74,281 @@ const UX = (()=>{
   const bindPreview=()=>{
     if(previewBound)return;previewBound=true;
     const dl=document.getElementById('previewDownload'),pr=document.getElementById('previewPrint'),cl=document.getElementById('previewClose');
-    if(dl)dl.onclick=()=>downloadFile(previewState.filename,previewState.html);
+    if(dl)dl.onclick=()=>{
+      if(previewState.pdfBuilder){
+        try{
+          const bytes=previewState.pdfBuilder();
+          const blob=new Blob([bytes],{type:'application/pdf'});
+          const filename=String(previewState.filename||'document').replace(/\.html$/,'')+'.pdf';
+          const url=URL.createObjectURL(blob);
+          const link=document.createElement('a');link.href=url;link.download=filename;document.body.appendChild(link);link.click();
+          setTimeout(()=>{link.remove();URL.revokeObjectURL(url);},600);
+          UI.toast('PDF saved to your device: '+filename,'success');
+          return;
+        }catch(error){UI.toast('Could not build the PDF: '+error.message,'error');return;}
+      }
+      downloadFile(previewState.filename,previewState.html);
+    };
     if(pr)pr.onclick=()=>{const f=document.getElementById('previewFrame');try{f.contentWindow.focus();f.contentWindow.print();}catch(e){UI.toast('Open the preview and use your browser\'s print option.','warn');}};
     if(cl)cl.onclick=closePreview;
     document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!document.getElementById('previewOverlay')?.hidden)closePreview();});
   };
-  const showPreview=(title,filename,html)=>{
+  const showPreview=(title,filename,html,pdfBuilder)=>{
     const overlay=document.getElementById('previewOverlay'),frame=document.getElementById('previewFrame'),titleEl=document.getElementById('previewTitle');
-    if(!overlay||!frame){downloadFile(filename,html);return;}
+    if(!overlay||!frame){
+      if(pdfBuilder){try{const bytes=pdfBuilder();const blob=new Blob([bytes],{type:'application/pdf'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=String(filename||'document').replace(/\.html$/,'')+'.pdf';a.click();setTimeout(()=>URL.revokeObjectURL(url),600);return;}catch(e){}}
+      downloadFile(filename,html);return;
+    }
     bindPreview();
-    previewState.title=title;previewState.filename=filename;previewState.html=html;
+    previewState.title=title;previewState.filename=filename;previewState.html=html;previewState.pdfBuilder=pdfBuilder||null;
     if(titleEl)titleEl.textContent=title;
     overlay.hidden=false;document.body.classList.add('preview-open');
     frame.srcdoc=html;
   };
   const slug=value=>String(value||'document').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_+|_+$/g,'').slice(0,60)||'document';
+  // ---------- Built-in PDF writer (pure JavaScript, no libraries — saves real .pdf files) ----------
+  const pdfClean=value=>String(value==null?'':value)
+    .replace(/[\u00A0\u202F\u2007\u2009]/g,' ')
+    .replace(/[\u2013\u2014]/g,'-')
+    .replace(/[\u2018\u2019]/g,"'")
+    .replace(/[\u201C\u201D]/g,'"')
+    .replace(/\u2026/g,'...')
+    .replace(/\u2022/g,'*')
+    .replace(/[^\x20-\x7E\xA0-\xFF]/g,'');
+  const pdfEscape=str=>pdfClean(str).replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)');
+  const pdfHex=hex=>{
+    const h=String(hex||'#2563eb').replace('#','');
+    const n=h.length===3?h.split('').map(c=>c+c).join(''):h;
+    const r=parseInt(n.slice(0,2),16)||0,g=parseInt(n.slice(2,4),16)||0,b=parseInt(n.slice(4,6),16)||0;
+    return `${(r/255).toFixed(3)} ${(g/255).toFixed(3)} ${(b/255).toFixed(3)}`;
+  };
+  const pdfMix=hex=>`${((parseInt(String(hex||'#2563eb').replace('#','').padEnd(6,'0').slice(0,2),16)*0.16+255*0.84)|0)/255} ${((parseInt(String(hex||'#2563eb').replace('#','').padEnd(6,'0').slice(2,4),16)*0.16+255*0.84)|0)/255} ${((parseInt(String(hex||'#2563eb').replace('#','').padEnd(6,'0').slice(4,6),16)*0.16+255*0.84)|0)/255}`;
+  const pdfGrey='0.392 0.455 0.545', pdfInk='0.059 0.09 0.165', pdfLine='0.855 0.878 0.906', pdfZebra='0.957 0.965 0.984';
+  const pdfCharWidth=ch=>{
+    if("ilI.,:;|!'`".includes(ch))return 0.28;
+    if('mwMW'.includes(ch))return 0.84;
+    if(/[A-Z]/.test(ch))return 0.68;
+    if(/[0-9]/.test(ch))return 0.56;
+    if(ch===' ')return 0.3;
+    return 0.53;
+  };
+  const pdfTextWidth=(str,size,bold)=>[...pdfClean(str)].reduce((sum,ch)=>sum+pdfCharWidth(ch)*(bold?1.06:1),0)*size;
+  const wrapPdfText=(str,maxWidth,size,bold,maxLines=3)=>{
+    const words=pdfClean(str).split(/\s+/).filter(Boolean);
+    const lines=[];let current='';
+    const push=()=>{if(current){lines.push(current);current='';}};
+    for(const word of words){
+      const attempt=current?current+' '+word:word;
+      if(pdfTextWidth(attempt,size,bold)<=maxWidth){current=attempt;continue;}
+      push();
+      if(pdfTextWidth(word,size,bold)<=maxWidth){current=word;continue;}
+      let chunk='';
+      for(const ch of word){
+        if(pdfTextWidth(chunk+ch,size,bold)>maxWidth&&chunk){lines.push(chunk);chunk=ch;}
+        else chunk+=ch;
+      }
+      current=chunk;
+    }
+    push();
+    if(lines.length>maxLines){
+      const kept=lines.slice(0,maxLines);
+      let last=kept[maxLines-1];
+      while(last.length>1&&pdfTextWidth(last+'...',size,bold)>maxWidth)last=last.slice(0,-1);
+      kept[maxLines-1]=last+'...';
+      return kept;
+    }
+    return lines.length?lines:[''];
+  };
+  const buildPdfBytes=spec=>{
+    const W=spec.width||841.89,H=spec.height||595.28;
+    const margin=spec.margin||/* keep tidy */26;
+    const accent=spec.accent||'#2563eb';
+    const accentRGB=pdfHex(accent),tintRGB=pdfMix(accent);
+    const pages=[];let ops=null;let cursorY=margin;
+    const f=n=>Number(n).toFixed(2);
+    const Y=top=>H-top;
+    const rgb=color=>ops.push(`${color} rg`);
+    const rect=(x,top,w,h,color)=>{ops.push(`${color} rg ${f(x)} ${f(Y(top+h))} ${f(w)} ${f(h)} re f`);};
+    const stroke=(x1,t1,x2,t2,color,width)=>{ops.push(`${color} RG ${f(width||0.5)} w ${f(x1)} ${f(Y(t1))} m ${f(x2)} ${f(Y(t2))} l S`);};
+    const text=(x,top,str,opt={})=>{
+      const size=opt.size||9,bold=!!opt.bold,color=opt.color||pdfInk;
+      const width=pdfTextWidth(str,size,bold);
+      let tx=x;if(opt.align==='right')tx=x-width;else if(opt.align==='center')tx=x-width/2;
+      ops.push(`BT /${bold?'F2':'F1'} ${f(size)} Tf ${color} rg ${f(tx)} ${f(Y(top))} Td (${pdfEscape(str)}) Tj ET`);
+      return width;
+    };
+    const newPage=()=>{ops=[];pages.push(ops);cursorY=margin;rect(0,0,W,6,accentRGB);};
+    newPage();
+    // header
+    text(margin,margin+18,spec.company||'Guled Credit Management',{size:15,bold:true});
+    text(W-margin,margin+18,spec.title||'',{size:12,bold:true,color:accentRGB,align:'right'});
+    (spec.meta||[]).forEach((line,i)=>text(margin,margin+30+i*10.5,line,{size:7.6,color:pdfGrey}));
+    cursorY=margin+30+(spec.meta||[]).length*10.5+4;
+    stroke(margin,cursorY,W-margin,cursorY,accentRGB,1.2);
+    cursorY+=12;
+    // summary boxes
+    if(Array.isArray(spec.summary)&&spec.summary.length){
+      const gap=8;const avail=W-margin*2;
+      const boxW=Math.min(190,(avail-gap*(spec.summary.length-1))/spec.summary.length);
+      let bx=margin;
+      spec.summary.forEach(item=>{
+        rect(bx,cursorY,boxW,34,pdfZebra);
+        stroke(bx,cursorY,bx,cursorY+34,pdfLine,0.5);
+        text(bx+7,cursorY+11,pdfClean(item.label).toUpperCase(),{size:6.2,bold:true,color:pdfGrey});
+        text(bx+7,cursorY+25,String(item.value||''),{size:11,bold:true});
+        bx+=boxW+gap;
+      });
+      cursorY+=34+12;
+    }
+    // table
+    const cols=spec.columns||[],rows=spec.rows||[];
+    const availW=W-margin*2;
+    const cellPad=3.2,lineHeight=8.6,fontSize=7.4;
+    let widths=[];
+    if(cols.length){
+      const natural=cols.map((col,ci)=>{
+        let max=pdfTextWidth(col.label||'',fontSize,true);
+        rows.slice(0,300).forEach(row=>{const w=pdfTextWidth(row[ci]==null?'':row[ci],fontSize,false)+cellPad*2;if(w>max)max=w;});
+        return Math.min(190,Math.max(34,max+cellPad*2));
+      });
+      const total=natural.reduce((a,b)=>a+b,0);
+      if(total<=availW){const extra=(availW-total)/cols.length;widths=natural.map(w=>w+extra);}
+      else{const scale=availW/total;widths=natural.map(w=>Math.max(28,w*scale));const sum=widths.reduce((a,b)=>a+b,0);if(sum<availW)widths[widths.length-1]+=availW-sum;}
+    }
+    const lastPageTop=H-margin-16;
+    const drawTableHead=()=>{
+      if(!cols.length)return;
+      rect(margin,cursorY,availW,15,tintRGB);
+      let x=margin;
+      cols.forEach((col,ci)=>{
+        const align=col.align||'left';
+        if(align==='right')text(x+widths[ci]-cellPad,cursorY+10.2,col.label||'',{size:7.2,bold:true,align:'right'});
+        else text(x+cellPad,cursorY+10.2,col.label||'',{size:7.2,bold:true});
+        x+=widths[ci];
+      });
+      stroke(margin,cursorY+15,W-margin,cursorY+15,accentRGB,0.9);
+      cursorY+=15;
+    };
+    const footSpace=22;
+    if(!spec.hideTableHead)drawTableHead();
+    rows.forEach((row,ri)=>{
+      const wrapped=cols.map((col,ci)=>wrapPdfText(row[ci]==null?'':row[ci],Math.max(18,widths[ci]-cellPad*2),fontSize,false,3));
+      const lines=Math.max(1,...wrapped.map(w=>w.length));
+      const rowH=lines*lineHeight+5.2;
+      if(cursorY+rowH>lastPageTop-footSpace){
+        newPage();
+        drawTableHead();
+      }
+      if(ri%2===1)rect(margin,cursorY,availW,rowH,pdfZebra);
+      let x=margin;
+      wrapped.forEach((cellLines,ci)=>{
+        const align=cols[ci].align||'left';
+        cellLines.forEach((line,li)=>{
+          const ty=cursorY+9+li*lineHeight;
+          if(align==='right')text(x+widths[ci]-cellPad,ty,line,{size:fontSize,align:'right'});
+          else text(x+cellPad,ty,line,{size:fontSize});
+        });
+        x+=widths[ci];
+      });
+      stroke(margin,cursorY+rowH,W-margin,cursorY+rowH,pdfLine,0.4);
+      cursorY+=rowH;
+    });
+    if(!rows.length){
+      text(W/2,cursorY+24,spec.emptyText||'—',{size:9,color:pdfGrey,align:'center'});
+      cursorY+=34;
+    }
+    if(spec.footerNote){cursorY+=12;text(margin,cursorY+8,spec.footerNote,{size:7.2,color:pdfGrey});}
+    // footers on every page
+    pages.forEach((pageOps,i)=>{
+      ops=pageOps;
+      const footerTop=H-18;
+      stroke(margin,footerTop-8,W-margin,footerTop-8,pdfLine,0.4);
+      text(margin,footerTop,pdfClean(spec.company||'Guled Credit Management')+' · '+pdfClean(spec.footerRight||'Computer-generated document'),{size:7,color:pdfGrey});
+      text(W-margin,footerTop,`${(window.I18N_T?I18N_T('Page'):'Page')} ${i+1} / ${pages.length}`,{size:7,color:pdfGrey,align:'right'});
+    });
+    // serialize
+    const pdfText=[];const offsets=[];
+    const add=obj=>{offsets.push(pdfText.join('').length);pdfText.push(obj);};
+    let objCount=4+pages.length*2;
+    add('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    const pageIds=pages.map((_,i)=>`${5+i*2} 0 R`).join(' ');
+    add(`2 0 obj\n<< /Type /Pages /Kids [${pageIds}] /Count ${pages.length} >>\nendobj\n`);
+    add('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
+    add('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
+    pages.forEach((pageOps,i)=>{
+      const pageId=5+i*2,contentId=6+i*2;
+      add(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(W)} ${f(H)}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`);
+      const content=pageOps.join('\n');
+      add(`${contentId} 0 obj\n<< /Length ${content.length} >>\nstream\n${content}\nendstream\nendobj\n`);
+    });
+    const header='%PDF-1.4\n%\xE2\xE3\xCF\xD3\n';
+    let body=header;const realOffsets=[];
+    offsets.forEach((_,idx)=>{
+      realOffsets.push(body.length);
+      body+=pdfText[idx];
+    });
+    const xrefPos=body.length;
+    body+=`xref\n0 ${objCount+1}\n0000000000 65535 f \n`;
+    realOffsets.forEach(off=>{body+=String(off).padStart(10,'0')+' 00000 n \n';});
+    body+=`trailer\n<< /Size ${objCount+1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+    const bytes=new Uint8Array(body.length);
+    for(let i=0;i<body.length;i++)bytes[i]=body.charCodeAt(i)&0xFF;
+    return bytes;
+  };
+  const tintHex=hex=>{const h=String(hex||'#2563eb').replace('#','');const p=n=>parseInt(n,16)||0;const r=(p(h.slice(0,2))*0.16+255*0.84)|0,g=(p(h.slice(2,4))*0.16+255*0.84)|0,b=(p(h.slice(4,6))*0.16+255*0.84)|0;return `${(r/255).toFixed(3)} ${(g/255).toFixed(3)} ${(b/255).toFixed(3)}`;};
+  const pdfDocument=(title,meta,summary,columns,rows,extra={})=>{
+    const company=Config.get('companyName')||'Guled Credit Management';
+    return buildPdfBytes({
+      width:extra.orientation==='portrait'?595.28:841.89,
+      height:extra.orientation==='portrait'?841.89:595.28,
+      accent:Config.get('accent')||'#2563eb',
+      company,title,meta,summary,columns,rows,
+      emptyText:extra.emptyText,
+      footerNote:extra.footerNote,
+      footerRight:extra.footerRight,
+      hideTableHead:!!extra.hideTableHead
+    });
+  };
+  const receiptPdf=data=>{
+    const T=text=>window.I18N_T?window.I18N_T(text):text;
+    const money=UI.formatMoney;
+    const rows=[
+      [T('Customer'),data.customer||'—'],[T('DSR'),data.salesman||'—'],[T('Delivery Man'),data.delivery||'—'],
+      [T('Date'),UI.formatDate(data.created)],[T('Due'),UI.formatDate(data.dueDate)],[T('Reference'),data.reference||'—'],
+      [T('Amount'),money(data.amount)],[T('Paid'),money(data.paid)],[T('Balance Due'),money(data.balance)]
+    ];
+    return pdfDocument(`${T('Receipt')} ${data.invoice}`,[''],null,[{label:''},{label:'',align:'right'}],rows.map(r=>[r[0],r[1]]),{orientation:'portrait',footerNote:T('Thank you for your business.'),hideTableHead:true});
+  };
+  const statementPdf=view=>{
+    const T=text=>window.I18N_T?window.I18N_T(text):text;
+    const cols=(view?.columns||[]);
+    const columns=cols.map(c=>({label:T(c.label),align:c.align}));
+    const rows=(view?.rows||[]).map(row=>cols.map(c=>{
+      let value=row[c.key];
+      if(c.type==='money')return UI.formatMoney(Number(value||0));
+      if(c.type==='date')return value?UI.formatDate(value):'—';
+      return value==null||value===''?'—':String(value);
+    }));
+    const meta=[T(view?.profileName||''),T(view?.profileMeta||'')].filter(Boolean);
+    const rangeLabel=view?.rangeLabel?`${T('Period')}: ${T(view.rangeLabel)}`:null;
+    if(rangeLabel)meta.push(rangeLabel);
+    meta.push(`${T('Rows')}: ${rows.length}`);
+    const summary=(view?.summary||[]).map(item=>({label:T(item.label),value:item.value}));
+    return pdfDocument(T(view?.title||'Account statement'),meta,summary,columns,rows,{orientation:'landscape',footerRight:T('Computer-generated statement')});
+  };
+  const tablePdf=(title,columns,rows,opts={})=>{
+    const T=text=>window.I18N_T?window.I18N_T(text):text;
+    const moneyKeys=new Set(opts.moneyKeys||[]),dateKeys=new Set(opts.dateKeys||[]);
+    const cols=columns.map(([key,label])=>({key,label:T(label),align:moneyKeys.has(key)?'right':undefined}));
+    const rowsOut=rows.map(row=>cols.map(c=>{
+      const v=row[c.key];
+      if(moneyKeys.has(c.key))return UI.formatMoney(Number(v||0));
+      if(dateKeys.has(c.key)&&v)return UI.formatDate(v);
+      return v==null||v===''?'—':String(v);
+    }));
+    const meta=[`${T('Exported')} ${new Date().toLocaleString()} · ${rows.length} ${T(rows.length===1?'row':'rows')}`];
+    return pdfDocument(T(title),meta,[],cols,rowsOut,{orientation:'landscape',footerRight:T('Computer-generated document')});
+  };
 
   const receiptHtml=(data)=>{
     const T=text=>window.I18N_T?window.I18N_T(text):text;
@@ -123,7 +383,7 @@ const UX = (()=>{
   };
 
   const printReceipt=(data)=>{
-    showPreview('Receipt '+data.invoice,'receipt_'+slug(data.invoice)+'.html',receiptHtml(data));
+    showPreview('Receipt '+data.invoice,'receipt_'+slug(data.invoice)+'.html',receiptHtml(data),()=>receiptPdf(data));
   };
 
   const statementHtml=(view)=>{
@@ -207,7 +467,7 @@ const UX = (()=>{
   };
 
   const printStatement=(view)=>{
-    showPreview(view?.title||'Account statement','statement_'+slug(view?.profileName||'account')+'.html',statementHtml(view));
+    showPreview(view?.title||'Account statement','statement_'+slug(view?.profileName||'account')+'.html',statementHtml(view),()=>statementPdf(view));
   };
 
   const printTable=(title,columns,rows,opts={})=>{
@@ -254,7 +514,7 @@ const UX = (()=>{
         <table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>
         <div class="footer"><span>${esc(company)}</span><span>${esc(T('Computer-generated document'))}</span></div>
       </div></body></html>`;
-    showPreview(title,'pdf_'+slug(title)+'.html',html);
+    showPreview(title,'pdf_'+slug(title)+'.html',html,()=>tablePdf(title,columns,rows,opts));
   };
 
   return{debounce,validate,required,positive,nonNegative,email,maxLength,confirmModal,toastUndo,performUndo,loading,printReceipt,printStatement,printTable,downloadFile,closePreview};

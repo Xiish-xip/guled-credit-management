@@ -2367,72 +2367,123 @@ const App=(()=>{
     }
     if(rangeSelect&&!rangeSelect.value)rangeSelect.value='all';
     const fromInput=$('#statementFrom'),toInput=$('#statementTo');
+    const fromField=$('#statementFromField'),toField=$('#statementToField');
     const isCustom=rangeSelect?.value==='custom';
-    if(fromInput)fromInput.hidden=!isCustom;
-    if(toInput)toInput.hidden=!isCustom;
+    if(fromField)fromField.hidden=!isCustom;
+    if(toField)toField.hidden=!isCustom;
     const profileId=customerOnly?current.profileId:profileSelect?.value;
     const profile=profileRows.find(item=>item.id===profileId);
     const records=Data.list(KEYS.rcv),payments=Data.list(KEYS.pay),customers=Data.list(KEYS.cust);
     const routeSelect=$('#statementRoute'),regionSelect=$('#statementRegion'),statusSelect=$('#statementStatus'),printBtn=$('#statementPrint');
-    const salesmanSelect=$('#statementSalesman'),searchWrap=$('#statementSearchWrap'),searchInput=$('#statementSearch');
+    const salesmanSelect=$('#statementSalesman'),searchInput=$('#statementSearch');
+    const driverSelect=$('#statementDriver'),customerSelect=$('#statementCustomer'),filterGrid=$('#statementFilterGrid');
     const isOverview=type==='overview';
     if(profileSelect)profileSelect.hidden=customerOnly||isOverview;
-    if(routeSelect)routeSelect.hidden=!isOverview;
-    if(regionSelect)regionSelect.hidden=!isOverview;
-    if(statusSelect)statusSelect.hidden=!isOverview;
-    if(salesmanSelect)salesmanSelect.hidden=!isOverview;
-    if(searchWrap)searchWrap.hidden=!isOverview;
+    if(filterGrid)filterGrid.hidden=!isOverview;
     if(printBtn)printBtn.hidden=isOverview;
     if(isOverview){
-      // ---- Route / Region report: every customer this account may see,
-      // filtered by route, region and balance, with what they owe.
-      // Data is already role-scoped server-side: a DSR sees only their own
-      // customers here, a supervisor their group, an admin everything.
-      const routes=Data.list(KEYS.deli),sales=Data.list(KEYS.sales);
+      // ---- Route / Region report with a cascading filter matrix:
+      // Delivery Man → DSR Salesman → Route → Region → Customer. Each
+      // selection narrows the options below it; stale choices reset safely.
+      const routes=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),assignAll=Data.list(KEYS.assign);
+      const drivers=routes.filter(r=>!r.erpRoute);
       const routeDir=routesDirectory();
       const customerRoute=c=>{const d=c.deliveryManId?routes.find(x=>x.id===c.deliveryManId):null;return d?routeDisplayName(d):String(c.routeName||'').trim();};
       const customerRegion=c=>String(c.city||((c.erp||{}).region)||'').trim();
-      // Cascading filters: route narrows regions & DSRs; region narrows DSRs. Every list keeps an "All" option.
+      const routeLabelById=rid=>{const r=routes.find(x=>x.id===rid);return r?(routeDisplayName(r)||r.name):'';};
+      const driverRoute=drv=>(routeDisplayName(drv)||drv.name||'').toLowerCase();
+      const customerDriver=c=>{
+        if(c.deliveryManId){const d=routes.find(x=>x.id===c.deliveryManId);if(d&&!d.erpRoute)return d.id;}
+        const rn=customerRoute(c).toLowerCase();if(!rn)return '';
+        const byRoute=drivers.find(dv=>driverRoute(dv)===rn);
+        return byRoute?byRoute.id:'';
+      };
+      const roster=routeDir.map(r=>r.name);
+      customers.forEach(c=>{const r=customerRoute(c);if(r&&!roster.includes(r))roster.push(r);});
+      roster.sort((a,b)=>a.localeCompare(b));
+      // 1. Delivery Man
+      if(driverSelect){
+        const prev0=driverSelect.value||'';
+        const defaultDriver=!prev0&&current?.role==='deliveryman'&&drivers.some(d=>d.id===current.profileId)?current.profileId:'';
+        driverSelect.innerHTML='<option value="">All delivery men</option>'+drivers.map(d=>{const rl=routeDisplayName(d);return `<option value="${d.id}">${UI.escapeHtml(d.name)}${rl&&rl!==d.name?` · ${UI.escapeHtml(rl)}`:''}</option>`;}).join('');
+        const target=prev0||defaultDriver;
+        driverSelect.value=drivers.some(d=>d.id===target)?target:'';
+      }
+      const driverId=driverSelect?.value||'';
+      const afterDriver=driverId?customers.filter(c=>customerDriver(c)===driverId):customers;
+      // 2. DSR Salesman — narrowed to salesmen serving the chosen delivery man
+      if(salesmanSelect){
+        const prev=salesmanSelect.value||'all';
+        let available;
+        if(driverId){
+          const ids=new Set();
+          afterDriver.forEach(c=>{if(c.salesmanId)ids.add(c.salesmanId);});
+          assignAll.forEach(a=>{if(a.deliveryManId===driverId&&a.salesmanId)ids.add(a.salesmanId);});
+          available=sales.filter(s2=>ids.has(s2.id));
+        }else available=sales.slice();
+        salesmanSelect.innerHTML='<option value="all">All DSRs</option>'+available.map(s2=>`<option value="${s2.id}">${UI.escapeHtml(s2.name)}</option>`).join('');
+        salesmanSelect.value=[...salesmanSelect.options].some(o=>o.value===prev)?prev:'all';
+      }
+      const salesmanFilter=salesmanSelect?.value||'all';
+      const afterDsr=salesmanFilter!=='all'?afterDriver.filter(c=>c.salesmanId===salesmanFilter):afterDriver;
+      // 3. Route — narrowed to the routes this DSR interacted with / driver routes
       if(routeSelect){
-        let prev=routeSelect.value;
-        if(state.pendingStatementRoute){prev=state.pendingStatementRoute;state.pendingStatementRoute=null;}
-        if(!prev&&current?.role==='deliveryman'&&current.profileId){
-          const own=routes.find(r=>r.id===current.profileId);
-          if(own&&routeDisplayName(own))prev=routeDisplayName(own);
-        }
-        routeSelect.innerHTML='<option value="">All routes</option>'+routeDir.map(r=>`<option value="${UI.escapeHtml(r.name)}">${UI.escapeHtml(r.name)}${r.driver?` · ${UI.escapeHtml(r.driver)}`:''}</option>`).join('');
-        routeSelect.value=[...routeSelect.options].some(o=>o.value===prev)?prev:'';
+        const prevPending=state.pendingStatementRoute||'';
+        if(state.pendingStatementRoute)state.pendingStatementRoute=null;
+        let names;
+        if(driverId){
+          names=new Set();afterDsr.forEach(c=>{const r=customerRoute(c);if(r)names.add(r);});
+          const drv=routes.find(r=>r.id===driverId);const rl=drv?routeDisplayName(drv):'';if(rl)names.add(rl);
+        }else if(salesmanFilter!=='all'){
+          names=new Set();afterDsr.forEach(c=>{const r=customerRoute(c);if(r)names.add(r);});
+          assignAll.filter(a=>a.salesmanId===salesmanFilter).forEach(a=>{const rl=routeLabelById(a.deliveryManId);if(rl)names.add(rl);});
+          records.filter(r=>r.salesmanId===salesmanFilter).forEach(r=>{const rl=routeLabelById(r.deliveryManId);if(rl)names.add(rl);});
+        }else names=new Set(roster);
+        let prev=prevPending||routeSelect.value||'';
+        if(!prev&&current?.role==='deliveryman'&&current.profileId){const own=routes.find(r=>r.id===current.profileId);if(own&&routeDisplayName(own))prev=routeDisplayName(own);}
+        const opts=[...names].filter(Boolean).sort((a,b)=>a.localeCompare(b));
+        routeSelect.innerHTML='<option value="">All routes</option>'+opts.map(r=>`<option value="${UI.escapeHtml(r)}">${UI.escapeHtml(r)}</option>`).join('');
+        routeSelect.value=opts.includes(prev)?prev:'';
       }
       const routeFilter=routeSelect?.value||'';
-      const matchesRoute=c=>!routeFilter||customerRoute(c)===routeFilter;
+      const afterRoute=routeFilter?afterDsr.filter(c=>customerRoute(c)===routeFilter):afterDsr;
+      // 4. Region — narrowed by the selections above
       if(regionSelect){
-        const prev=regionSelect.value;
-        const regions=[...new Set(customers.filter(matchesRoute).map(customerRegion).filter(Boolean))].sort();
+        const prev=regionSelect.value||'';
+        const regions=[...new Set(afterRoute.map(customerRegion).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
         regionSelect.innerHTML='<option value="">All regions</option>'+regions.map(r=>`<option value="${UI.escapeHtml(r)}">${UI.escapeHtml(r)}</option>`).join('');
         regionSelect.value=regions.includes(prev)?prev:'';
       }
       const regionFilter=regionSelect?.value||'';
-      const matchesRegion=c=>!regionFilter||customerRegion(c)===regionFilter;
-      if(salesmanSelect){
-        const prev=salesmanSelect.value||'all';
-        const availableIds=new Set(customers.filter(c=>matchesRoute(c)&&matchesRegion(c)).map(c=>c.salesmanId).filter(Boolean));
-        const available=sales.filter(s2=>availableIds.has(s2.id));
-        salesmanSelect.innerHTML='<option value="all">All DSRs</option>'+available.map(s2=>`<option value="${s2.id}">${UI.escapeHtml(s2.name)}</option>`).join('');
-        salesmanSelect.value=[...salesmanSelect.options].some(o=>o.value===prev)?prev:'all';
+      const afterRegion=regionFilter?afterRoute.filter(c=>customerRegion(c)===regionFilter):afterRoute;
+      const statusFilter=statusSelect?.value||'all';
+      const overviewSearch=(searchInput?.value||'').trim().toLowerCase();
+      const searchMatch=c=>!overviewSearch||`${c.name} ${(c.aliases||[]).join(' ')} ${c.phone||''} ${c.code||''} ${c.tin||''}`.toLowerCase().includes(overviewSearch);
+      // 5. Customer — narrowed by everything above and by the search text
+      if(customerSelect){
+        const prev=customerSelect.value||'';
+        let list=afterRegion.filter(searchMatch).slice().sort((a,b)=>String(a.name||'').localeCompare(String(b.name||'')));
+        const totalCandidates=list.length;
+        if(list.length>400){
+          const dueByCustomer={};records.forEach(r=>{if(r.customerId)dueByCustomer[r.customerId]=(dueByCustomer[r.customerId]||0)+(r.balance||0);});
+          list=list.slice().sort((a,b)=>(dueByCustomer[b.id]||0)-(dueByCustomer[a.id]||0)||String(a.name||'').localeCompare(String(b.name||''))).slice(0,400);
+        }
+        customerSelect.innerHTML='<option value="">All customers</option>'+list.map(c=>`<option value="${c.id}">${UI.escapeHtml(c.name)}${customerRoute(c)?` — ${UI.escapeHtml(customerRoute(c))}`:''}${customerRegion(c)?` · ${UI.escapeHtml(customerRegion(c))}`:''}</option>`).join('')+(totalCandidates>list.length?`<option value="" disabled>… ${totalCandidates-list.length} more — type in Search to narrow</option>`:'');
+        customerSelect.value=list.some(c=>c.id===prev)?prev:'';
       }
-      const statusFilter=statusSelect?.value||'all',salesmanFilter=salesmanSelect?.value||'all',overviewSearch=(searchInput?.value||'').trim().toLowerCase();
+      const customerFilter=customerSelect?.value||'';
       const rangeStart=fromInput?.value||'',rangeEnd=toInput?.value||'';
       const days=parseInt(rangeSelect?.value||'all',10)||0;
       let autoStart='';
       if(days){const cutoff=new Date(Data.today()+'T00:00:00Z');cutoff.setUTCDate(cutoff.getUTCDate()-days);autoStart=cutoff.toISOString().slice(0,10);}
       const inPeriod=date=>{const d=String(date||'').slice(0,10);const start=rangeStart||autoStart;return (!start||d>=start)&&(!rangeEnd||d<=rangeEnd);};
-      const routeName=rid=>{const r=routes.find(x=>x.id===rid);return r?(routeDisplayName(r)||r.name):'';};
+      const routeName=routeLabelById;
       const dsrName=sid=>sales.find(x=>x.id===sid)?.name||'—';
       const byCustomer={};
       records.forEach(r=>{const id=r.customerId;if(!id)return;(byCustomer[id]=byCustomer[id]||{rows:[]}).rows.push(r);});
-      // A route or region filter widens the list to every linked customer on
-      // it (a visit list), even without invoice history yet.
-      const base=routeFilter||regionFilter?customers:customers.filter(c=>byCustomer[c.id]);
+      const hasSelection=!!(driverId||salesmanFilter!=='all'||routeFilter||regionFilter||customerFilter||overviewSearch);
+      let base=hasSelection?afterRegion.filter(searchMatch):customers.filter(c=>byCustomer[c.id]);
+      if(customerFilter)base=base.filter(c=>c.id===customerFilter);
       const overdueAmount=rcv=>(rcv.balance>0&&(rcv.dueDate||'')<Data.today())?(rcv.balance||0):0;
       const report=[];
       base.forEach(c=>{
@@ -3938,6 +3989,8 @@ ${bodyRows}
     on('#statementProfile','onchange',()=>{state.statementProfileId=$('#statementProfile').value;renderStatements();});
     on('#statementRange','onchange',renderStatements);
     on('#statementRoute','onchange',()=>{state.pages.statements=1;renderStatements();});
+    on('#statementDriver','onchange',()=>{state.pages.statements=1;renderStatements();});
+    on('#statementCustomer','onchange',()=>{state.pages.statements=1;renderStatements();});
     on('#statementSalesman','onchange',()=>{state.pages.statements=1;renderStatements();});
     on('#statementSearch','oninput',UX.debounce(()=>{state.pages.statements=1;renderStatements();},250));
     on('#statementRegion','onchange',()=>{state.pages.statements=1;renderStatements();});

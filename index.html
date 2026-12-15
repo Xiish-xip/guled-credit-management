@@ -364,14 +364,20 @@
       <div class="toolbar-right" id="statementControls">
         <select id="statementType" aria-label="Statement type"><option value="customer">Customer</option><option value="salesman">DSR Salesman</option><option value="deliveryman">Route</option><option value="overview">Route / Region report</option></select>
         <select id="statementProfile" aria-label="Statement profile"></select>
-        <select id="statementRoute" aria-label="Filter by route" hidden></select>
-        <select id="statementRegion" aria-label="Filter by region" hidden></select>
-        <select id="statementSalesman" aria-label="Filter by DSR" hidden><option value="all">All DSRs</option></select>
-        <div class="search-box" id="statementSearchWrap" hidden><input type="search" id="statementSearch" placeholder="Search customer…" aria-label="Search customer"></div>
-        <select id="statementStatus" aria-label="Filter by balance" hidden><option value="all">All balances</option><option value="owing">Owing something</option><option value="overdue">Overdue</option><option value="credit">Credit (overpaid)</option><option value="clear">Fully settled</option></select>
-        <select id="statementRange" aria-label="Statement date range"><option value="all">All available history</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 3 months</option><option value="custom">Custom dates…</option></select><input type="date" id="statementFrom" aria-label="From date" hidden><input type="date" id="statementTo" aria-label="To date" hidden>
         <button class="btn-outline" id="statementExport">Export Excel</button><button class="btn-primary" id="statementPrint">Print / Save PDF</button>
       </div>
+    </div>
+    <div class="statement-filter-grid" id="statementFilterGrid" hidden>
+      <div class="sf-field"><label for="statementDriver">Delivery Man</label><select id="statementDriver" aria-label="Filter by delivery man"><option value="">All delivery men</option></select></div>
+      <div class="sf-field"><label for="statementSalesman">DSR Salesman</label><select id="statementSalesman" aria-label="Filter by DSR"><option value="all">All DSRs</option></select></div>
+      <div class="sf-field"><label for="statementRoute">Route</label><select id="statementRoute" aria-label="Filter by route"><option value="">All routes</option></select></div>
+      <div class="sf-field"><label for="statementRegion">Region</label><select id="statementRegion" aria-label="Filter by region"><option value="">All regions</option></select></div>
+      <div class="sf-field"><label for="statementCustomer">Customer</label><select id="statementCustomer" aria-label="Filter by customer"><option value="">All customers</option></select></div>
+      <div class="sf-field"><label for="statementStatus">Balance</label><select id="statementStatus" aria-label="Filter by balance"><option value="all">All balances</option><option value="owing">Owing something</option><option value="overdue">Overdue</option><option value="credit">Credit (overpaid)</option><option value="clear">Fully settled</option></select></div>
+      <div class="sf-field"><label for="statementRange">Period</label><select id="statementRange" aria-label="Statement date range"><option value="all">All available history</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 3 months</option><option value="custom">Custom dates…</option></select></div>
+      <div class="sf-field" id="statementFromField" hidden><label for="statementFrom">From date</label><input type="date" id="statementFrom" aria-label="From date"></div>
+      <div class="sf-field" id="statementToField" hidden><label for="statementTo">To date</label><input type="date" id="statementTo" aria-label="To date"></div>
+      <div class="sf-field"><label for="statementSearch">Search</label><div class="search-box"><input type="search" id="statementSearch" placeholder="Search customer…" aria-label="Search customer"></div></div>
     </div>
     <div class="statement-summary" id="statementSummary"></div>
     <div class="panel-body table-wrap" id="statementTable"></div>
@@ -575,7 +581,7 @@
     <div class="preview-bar">
       <strong id="previewTitle">Preview</strong>
       <div class="preview-actions">
-        <button class="btn-outline btn-sm" id="previewDownload" type="button">Save to device</button>
+        <button class="btn-outline btn-sm" id="previewDownload" type="button">Save PDF</button>
         <button class="btn-primary btn-sm" id="previewPrint" type="button">Print / Save PDF</button>
         <button class="icon-btn" id="previewClose" type="button" aria-label="Close preview"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
       </div>
