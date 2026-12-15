@@ -538,6 +538,11 @@
       </details>
       <details class="settings-group" id="dataManagementSettings">
         <summary class="settings-head">Data Management<span class="chev" aria-hidden="true"></span></summary>
+        <div id="balanceMathCard" class="balance-math-card" hidden></div>
+        <div class="settings-row wrap" id="sheetSyncRow" hidden>
+          <button class="btn-outline" id="sheetSyncBtn" type="button">Re-sync opening balances from Google Sheet…</button>
+          <span class="desc">Reads the current CREDITS workbook, compares every opening row with the app and previews the changes before anything is applied. Rule: DENI − MALIPO = BALANCE; stray text outside the tables is ignored.</span>
+        </div>
         <div class="settings-row wrap">
           <button class="btn-outline" id="dataImportExcel">Import Excel Workbook</button>
           <button class="btn-outline" id="dataTemplate">Download Excel Template</button>

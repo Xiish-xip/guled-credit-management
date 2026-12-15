@@ -1201,3 +1201,16 @@ body:not(.auth-locked) .auth-nav{display:none}
   .stmt-caption-bar{margin:0 calc(.875rem * var(--density)) calc(.25rem * var(--density));padding:calc(.5rem * var(--density)) calc(.625rem * var(--density))}
   .stmt-sort-wrap select{max-width:9.5rem}
 }
+/* ---- balance math check card (Data Management) ---- */
+.balance-math-card{padding:calc(.5rem * var(--density)) calc(1.25rem * var(--density)) 0}
+.math-check{display:flex;flex-direction:column;gap:calc(.4rem * var(--density));border:1px solid var(--glassBorder);border-radius:.875rem;padding:calc(.75rem * var(--density)) calc(.875rem * var(--density));background:var(--glassBg);backdrop-filter:var(--glassBlur);-webkit-backdrop-filter:var(--glassBlur);box-shadow:var(--glassInner);margin-bottom:calc(.5rem * var(--density))}
+.math-check strong{font-size:.8125rem}
+.math-check>span{font-size:.7rem;color:var(--muted);line-height:1.5}
+.math-check.danger{border-color:color-mix(in srgb,var(--danger) 45%,var(--border));background:color-mix(in srgb,var(--dangerBg) 45%,var(--glassBg))}
+.math-check.danger strong{color:var(--dangerText)}
+.math-check.ok{border-color:color-mix(in srgb,var(--success) 40%,var(--border))}
+.math-check.ok strong{color:var(--successText)}
+.math-list{display:flex;flex-direction:column;gap:2px;font-size:.7rem}
+.math-list>div{display:flex;justify-content:space-between;gap:.5rem;flex-wrap:wrap;padding:2px 6px;border-radius:.4rem;background:color-mix(in srgb,var(--panel) 50%,transparent)}
+.math-list small{color:var(--muted)}
+.math-check .btn-primary{align-self:flex-start}

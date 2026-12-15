@@ -1270,6 +1270,20 @@ const App=(()=>{
     coachRender(step);
   };
 
+  const balanceMathIssues=()=>{
+    const pays=Data.list(KEYS.pay)||[];
+    const returnsBy={};
+    pays.forEach(p=>{if(p.type==='goods_return'){const rid=String(p.receivableId||'');returnsBy[rid]=(returnsBy[rid]||0)+Number(p.amount||0);}});
+    const rows=[];
+    Data.list(KEYS.rcv).forEach(r=>{
+      const amount=Number(r.amount||0),paid=Number(r.paid||0),ret=returnsBy[String(r.id)]||0;
+      const expected=Math.round((amount-paid-ret)*100)/100;
+      const current=Number(r.balance||0);
+      const drift=Math.round((current-expected)*100)/100;
+      if(Math.abs(drift)>=0.5)rows.push({r,expected,drift});
+    });
+    return {rows,count:rows.length,netDelta:rows.reduce((sum,item)=>sum+item.drift,0)};
+  };
   const notifySnapshot=()=>{
     const current=Auth.currentUser()||{};
     const overdue=Data.list(KEYS.rcv).filter(r=>(r.balance||0)>0&&r.dueDate&&r.dueDate<Data.today()).sort((a,b)=>String(a.dueDate||'').localeCompare(String(b.dueDate||'')));
@@ -1279,6 +1293,7 @@ const App=(()=>{
     const health=Auth.backupHealth?Auth.backupHealth():null;
     const backupIssue=!!(health&&(health.restoreFailed||health.backupStatus==='failed'||health.backupStatus==='error'));
     const pendingDeliveries=(current.role==='deliveryman'||current.role==='supervisor')?Data.list(KEYS.rcv).filter(r=>(r.deliveryStatus||'pending')==='pending').length:0;
+    const mathIssues=Auth.can('admin')?balanceMathIssues():{count:0,rows:[],netDelta:0};
     const counts={
       overdue:overdue.length,
       overdueAmount:overdue.reduce((sum,r)=>sum+(r.balance||0),0),
@@ -1286,10 +1301,11 @@ const App=(()=>{
       shortages:shortages.length,
       pendingUsers:(state.notifyPendingUsers||[]).length,
       backupIssue:backupIssue?1:0,
-      pendingDeliveries
+      pendingDeliveries,
+      mathDrift:mathIssues.count
     };
-    counts.total=counts.overdue+counts.security+counts.shortages+counts.pendingUsers+counts.backupIssue+counts.pendingDeliveries;
-    return {current,overdue,security,shortages,pendingUsers,backupIssue,pendingDeliveries,counts};
+    counts.total=counts.overdue+counts.security+counts.shortages+counts.pendingUsers+counts.backupIssue+counts.pendingDeliveries+(mathIssues.count?1:0);
+    return {current,overdue,security,shortages,pendingUsers,backupIssue,pendingDeliveries,mathIssues,counts};
   };
   const renderNotifyBadge=()=>{
     try{
@@ -1327,6 +1343,9 @@ const App=(()=>{
     const groups=[];
     if(snap.overdue.length){
       groups.push(`<div class="nm-group"><div class="nm-group-title"><span>Overdue invoices</span><b>${snap.overdue.length} · ${UI.formatMoney(snap.counts.overdueAmount)}</b></div>${snap.overdue.slice(0,3).map(r=>{const c=findById(KEYS.cust,r.customerId);return row('!',`${c?c.name:r.invoice} — ${UI.formatMoney(r.balance)}`,`Due ${UI.formatDate(r.dueDate)} · ${r.invoice||''}`,'overdue','danger');}).join('')}${snap.overdue.length>3?`<div class="nm-more">+${snap.overdue.length-3} more overdue</div>`:''}</div>`);
+    }
+    if(snap.mathIssues&&snap.mathIssues.count){
+      groups.push(`<div class="nm-group"><div class="nm-group-title"><span>Balance math check</span><b>${snap.mathIssues.count} row${snap.mathIssues.count===1?'':'s'}</b></div>${row('!',`${snap.mathIssues.count} balance${snap.mathIssues.count===1?'':'s'} differ from DENI − MALIPO`,`Apply the math in Settings → Data Management (net ${UI.formatMoney(snap.mathIssues.netDelta)})`,'settings','warn')}</div>`);
     }
     if(snap.backupIssue){
       groups.push(`<div class="nm-group"><div class="nm-group-title"><span>Backup health</span><b>Attention</b></div>${row('!','Automatic backup needs attention','Open Settings → Data Management to review or retry','settings','danger')}</div>`);
@@ -1371,6 +1390,9 @@ const App=(()=>{
     if(overdue.length){
       sections.push(`<div class="notif-section"><div class="notif-head">Overdue invoices <b>${overdue.length}</b></div>${overdue.slice(0,8).map(r=>{const c=findById(KEYS.cust,r.customerId);return item(`${c?c.name:r.invoice} — ${UI.formatMoney(r.balance)}`, `Due ${UI.formatDate(r.dueDate)} · ${r.invoice||''}`,'overdue');}).join('')}${overdue.length>8?`<div class="notif-more">+${overdue.length-8} more overdue</div>`:''}</div>`);
     }
+    if(snap.mathIssues&&snap.mathIssues.count){
+      sections.push(`<div class="notif-section"><div class="notif-head">Balance math check <b>${snap.mathIssues.count}</b></div>${item(`${snap.mathIssues.count} balance${snap.mathIssues.count===1?'':'s'} differ from DENI − MALIPO`,`Apply the math in Settings → Data Management (net ${UI.formatMoney(snap.mathIssues.netDelta)})`,'settings','warn')}</div>`);
+    }
     if(backupIssue){
       sections.push(`<div class="notif-section"><div class="notif-head danger">Backup health</div>${item('Automatic backup needs attention','Open Settings → Data Management to review or retry','settings','danger')}</div>`);
     }
@@ -1391,6 +1413,49 @@ const App=(()=>{
     $$('#modalBody [data-notif]').forEach(btn=>btn.onclick=()=>{
       UI.closeModal();navigateNotif(btn.dataset.notif);
     });
+  };
+
+  const openOpeningSheetSync=async()=>{
+    if(!Auth.can('admin')){UI.toast('Only an administrator can re-sync opening balances.','warn');return;}
+    UX.loading(true,'Reading the Google Sheet…');
+    let report;
+    try{report=await Auth.request('/api/opening-balances/sheet-sync',{method:'POST',body:JSON.stringify({dryRun:true})});}
+    catch(error){UX.loading(false);UI.toast(error.message,'error');return;}
+    UX.loading(false);
+    const sheetChips=report.sheets.filter(sh=>sh.rows>0).map(sh=>`<span class="badge-soft">${UI.escapeHtml(sh.sheet)} · ${sh.rows}</span>`).join(' ')||'<span class="muted">No data rows found</span>';
+    const updRows=report.updated.slice(0,12).map(u=>`<tr><td>${UI.escapeHtml(u.name)}</td><td>${UI.escapeHtml(u.sheet)} / ${UI.escapeHtml(u.dsr)}</td><td class="num">${UI.formatMoney(u.old.amount)} → ${UI.formatMoney(u.new.amount)}</td><td class="num">${UI.formatMoney(u.old.paid)} → ${UI.formatMoney(u.new.paid)}</td><td class="num">${UI.formatMoney(u.old.balance)} → ${UI.formatMoney(u.new.balance)}</td></tr>`).join('');
+    const body=`<div class="pay-summary">
+        <div><div class="ps-label">Sheet rows</div><div class="ps-val">${report.totalSheetRows}</div></div>
+        <div><div class="ps-label">Matched to app</div><div class="ps-val">${report.matched}</div></div>
+        <div><div class="ps-label">Need update</div><div class="ps-val accent">${report.updatedCount}</div></div>
+        <div><div class="ps-label">New on sheet</div><div class="ps-val">${report.newRowsCount}</div></div>
+        <div><div class="ps-label">Not on sheet</div><div class="ps-val">${report.missingCount}</div></div>
+      </div>
+      <div class="form-group"><label>Sheets read (rows inside DENI/MALIPO tables only — stray notes ignored)</label><div class="chip-row">${sheetChips}</div></div>
+      ${report.updatedCount?`<div class="form-group"><label>Changes to apply (${report.updatedCount} row${report.updatedCount===1?'':'s'} — math applied: DENI − MALIPO = balance, app payments preserved)</label><div class="table-wrap"><table><thead><tr><th>Customer</th><th>Sheet / DSR</th><th>DENI (amount)</th><th>MALIPO + collected</th><th>Balance</th></tr></thead><tbody>${updRows}</tbody></table></div>${report.updatedCount>12?`<p class="hint">Showing the first 12 of ${report.updatedCount} changes.</p>`:''}</div>`:'<p class="hint"><strong>No opening rows need updating</strong> — every matched row already equals the sheet under the DENI − MALIPO rule.</p>'}
+      ${report.newRowsCount?`<p class="hint">${report.newRowsCount} row(s) exist in the sheet but not in the app (not imported automatically). Use Import Debt Workbook to add them if wanted.</p>`:''}
+      ${report.missingCount?`<p class="hint">${report.missingCount} opening row(s) in the app are no longer on the sheet (left untouched — nothing is deleted).${report.sheetsNotInSheet.length?' Sheets not in the workbook: '+report.sheetsNotInSheet.map(UI.escapeHtml).join(', ')+'.':''}</p>`:''}
+      <p class="hint">Nothing has been changed yet — this is a preview. The sheet's BALANCE column is ignored; DENI − MALIPO (minus goods returns) always wins.</p>`;
+    UI.openModal('Opening balances vs Google Sheet',body,()=>true,'Close','',{hideSave:true});
+    if(report.updatedCount){
+      const foot=document.querySelector('#modalBody');
+      const applyBtn=document.createElement('button');
+      applyBtn.type='button';applyBtn.className='btn-primary';applyBtn.id='applySheetSyncBtn';
+      applyBtn.textContent=`Apply sheet updates (${report.updatedCount} row${report.updatedCount===1?'':'s'})`;
+      const actions=document.createElement('div');actions.className='record-detail-actions';actions.appendChild(applyBtn);
+      foot.appendChild(actions);
+      applyBtn.onclick=()=>UX.confirmModal('Apply sheet updates?',`Update ${report.updatedCount} opening balance row${report.updatedCount===1?'':'s'} from the Google Sheet using DENI − MALIPO = balance.`,async()=>{
+        UX.loading(true,'Applying sheet updates…');
+        try{
+          UI.closeModal();
+          const result=await Auth.request('/api/opening-balances/sheet-sync',{method:'POST',body:JSON.stringify({dryRun:false})});
+          await Data.refreshServerData();
+          UX.loading(false);
+          UI.toast('Sheet re-sync applied — '+result.applied+' row'+(result.applied===1?'':'s')+' updated','success');
+          render();
+        }catch(error){UX.loading(false);UI.toast(error.message,'error');}
+      },{confirmLabel:'Apply updates'});
+    }
   };
 
   const openAbout=()=>{
@@ -2626,6 +2691,7 @@ const App=(()=>{
     const scopedIds=new Set(scoped.map(r=>r.id));
     const customerName=id=>customers.find(c=>c.id===id)?.name||'Customer';
     const allRows=[];
+    const sheetDriftWarnings=[];
     const workerShortages=(Data.list(KEYS.short)||[]).filter(s=>s.workerProfileId===profileId);
     const shortageRow=s=>({date:s.date||s.createdAt||'',kind:'Shortage · '+shortageCategoryLabel(s.category),reference:s.invoice||'—',customer:s.customerId?customerName(s.customerId):'—',debit:0,cash:0,returned:0,collector:s.workerName||'—',details:UI.formatMoney(s.amount)+' · '+shortageStatusLabel(s.status)+(s.notes?' · '+s.notes:'')});
     if(type==='deliveryman'){
@@ -2647,15 +2713,13 @@ const App=(()=>{
           const goods=p.type==='goods_return';
           allRows.push({receivableId:r.id,paymentId:p.id,date:p.date||p.createdAt||'',kind:goods?'Goods returned':'Cash collected',reference:invoice,customer:customerName(r.customerId),debit:0,cash:goods?0:(p.amount||0),returned:goods?(p.amount||0):0,collector:p.collectorName||'—',details:goods?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.method||'Cash')+(p.reference?' · '+p.reference:'')});
         });
-        // Some imported opening-balance rows carry an explicit sheet BALANCE that
-        // differs from DENI - MALIPO (e.g. DENI 97,000, MALIPO 97,000, BALANCE 97,000).
-        // Add a clearly-labelled adjustment so the ledger closes at the real balance.
+        // House rule: DENI - collected = balance. If a stored balance drifted
+        // (e.g. an altered Excel BALANCE cell was imported), the statement keeps
+        // following the math and warns instead of bending to the stored value.
         const returnsAll=payments.filter(p=>p.receivableId===r.id&&p.type==='goods_return').reduce((sum,p)=>sum+(p.amount||0),0);
         const expectedBalance=Number(r.amount||0)-Number(r.paid||0)-returnsAll;
         const drift=Math.round((Number(r.balance||0)-expectedBalance)*100)/100;
-        if(Math.abs(drift)>=0.5){
-          allRows.push({receivableId:r.id,date:r.created||r.sourceDate||Data.today(),kind:drift>0?'Adjustment · opening sheet balance':'Adjustment · opening sheet credit',reference:invoice,customer:customerName(r.customerId),debit:0,cash:0,returned:0,adjust:drift,collector:'',details:`${UI.formatMoney(Math.abs(drift))} · Opening sheet balance differs from DENI − MALIPO; adjusted to match the sheet`});
-        }
+        if(Math.abs(drift)>=0.5)sheetDriftWarnings.push({invoice,customer:customerName(r.customerId),expectedBalance,stored:Number(r.balance||0)});
       });
       if(type==='salesman')workerShortages.forEach(s=>allRows.push(shortageRow(s)));
     }
@@ -2684,7 +2748,8 @@ const App=(()=>{
     const summary=$('#statementSummary');
     if(summary){
       summary.innerHTML=summaryItems.map(item=>`<div class="statement-metric${item.accent?' outstanding':''}${item.danger?' metric-danger':''}"><span>${UI.escapeHtml(item.label)}</span><strong>${UI.escapeHtml(item.value)}</strong></div>`).join('');
-      summary.innerHTML+='<div class="stmt-closing-note">Closing balance = opening + debits − cash − returns (+ any opening-sheet adjustments) for the selected period · Outstanding now = current total of every open invoice.</div>';
+      summary.innerHTML+='<div class="stmt-closing-note">Closing balance = opening + debits − cash − returns for the selected period (always follows DENI − collected = balance) · Outstanding now = current total of every open invoice.</div>';
+      if(sheetDriftWarnings.length)summary.innerHTML+=`<div class="stmt-closing-note danger-text"><strong>${sheetDriftWarnings.length} Excel balance warning${sheetDriftWarnings.length===1?'':'s'}:</strong> stored balance${sheetDriftWarnings.length===1?'':'s'} differ from DENI − MALIPO — this statement follows the math; an administrator should apply the opening-balance fix in Settings → Data Management.</div>`;
       if(customerOnly&&profile){const companyPhone=Config.get('companyPhone'),companyEmail=Config.get('companyEmail'),companyAddress=Config.get('companyAddress');summary.innerHTML+=`<div class="statement-profile"><strong>Your account:</strong> ${UI.escapeHtml(profile.phone||'Phone not recorded')} · ${UI.escapeHtml(profile.email||'Email not recorded')} · ${UI.escapeHtml([profile.address,profile.city].filter(Boolean).join(', ')||'Address not recorded')} · ${UI.escapeHtml(profile.group||'Customer')} · Credit terms ${Number(profile.termsDays||0)} days${profile.creditLimit?` · Credit limit ${UI.formatMoney(profile.creditLimit)}`:''}<br><strong>${UI.escapeHtml(Config.get('companyName')||'Guled Credit Management')}:</strong> ${UI.escapeHtml(Config.get('companyTagline')||'')} · ${UI.escapeHtml(companyPhone||'')} · ${UI.escapeHtml(companyEmail||'')} · ${UI.escapeHtml(companyAddress||'')}</div>`;}
     }
     const columns=type==='deliveryman'?
@@ -3296,6 +3361,25 @@ const App=(()=>{
     const fy=$('#footYear');if(fy)fy.textContent=String(new Date().getFullYear());
     const isAdminRole=Auth.can('admin');
     $$('#view-settings details.settings-group').forEach(g=>{g.hidden=!isAdminRole&&!['personalSettings','profileSettings'].includes(g.id);});
+    const syncRow=$('#sheetSyncRow');if(syncRow)syncRow.hidden=!isAdminRole;
+    const mathCard=$('#balanceMathCard');
+    if(mathCard){
+      mathCard.hidden=!isAdminRole;
+      if(isAdminRole){
+        const issues=balanceMathIssues();
+        if(issues.count){
+          mathCard.innerHTML=`<div class="math-check danger"><strong>${issues.count} receivable balance${issues.count===1?'':'s'} differ from DENI − MALIPO</strong><span>Rule: DENI − collected = balance. Excel BALANCE cells are ignored — applying the math corrects these rows (net change ${UI.formatMoney(issues.netDelta)}).</span><div class="math-list">${issues.rows.slice(0,5).map(x=>`<div><span>${UI.escapeHtml(findById(KEYS.cust,x.r.customerId)?.name||x.r.invoice||'Opening row')}</span><small>stored ${UI.formatMoney(x.r.balance)} → math ${UI.formatMoney(x.expected)}</small></div>`).join('')}</div><button type="button" class="btn-primary btn-sm" id="fixBalanceMathBtn">Apply math — fix ${issues.count} row${issues.count===1?'':'s'}</button></div>`;
+          const btn=$('#fixBalanceMathBtn');
+          if(btn)btn.onclick=()=>UX.confirmModal('Apply DENI − collected = balance?','Recalculate '+issues.count+' receivable balance'+(issues.count===1?'':'s')+' using amount − paid − goods returned. Net change '+UI.formatMoney(issues.netDelta)+'.',async()=>{
+            try{const result=await Auth.request('/api/opening-balances/fix-math',{method:'POST',body:'{}'});await Data.refreshServerData();UI.toast('Balance math applied — '+result.fixed+' row'+(result.fixed===1?'':'s')+' corrected','success');render();}
+            catch(error){UI.toast(error.message,'error');}
+          },{confirmLabel:'Apply math'});
+        }else{
+          mathCard.innerHTML='<div class="math-check ok"><strong>Balances follow DENI − collected = balance ✓</strong><span>Every receivable balance matches the math.</span></div>';
+        }
+      }
+    }
+    const syncBtn=$('#sheetSyncBtn');if(syncBtn&&!syncBtn.dataset.bound){syncBtn.dataset.bound='1';syncBtn.onclick=openOpeningSheetSync;}
     const prof=$('#profileSummary');
     if(prof){
       const u=Auth.currentUser()||{};

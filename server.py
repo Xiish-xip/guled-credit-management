@@ -1334,6 +1334,92 @@ def _debt_workbook_sheets(base_url: str) -> list[tuple[str, str]]:
     return found
 
 
+DEBT_SHEET_DEFAULT_URL = "https://docs.google.com/spreadsheets/d/11zenlh9a_KAfUEdesgWa93c7xSe9yJM4tNXm0oWpRYI/htmlview"
+
+
+def _parse_debt_sheet_blocks(sheet_url: str) -> list[dict]:
+    """Robust read-only parser for the CREDITS workbook (for balance re-sync).
+    Reads only rows inside the dedicated DENI/MALIPO tables; any text written
+    in other cells/rows (notes, titles, stray cells) is ignored."""
+    match = re.search(r"/d/([a-zA-Z0-9_-]{15,})", sheet_url or "")
+    if not match:
+        raise ValueError("Paste the full Google Sheet link (docs.google.com/spreadsheets/d/...).")
+    doc_id = match.group(1)
+    base_view = f"https://docs.google.com/spreadsheets/d/{doc_id}/htmlview"
+    sheets = _debt_workbook_sheets(base_view)
+    if not sheets:
+        raise ValueError("No sheets were found at that link. Make sure it is shared so anyone with the link can view.")
+    from concurrent.futures import ThreadPoolExecutor
+
+    def fetch_tab(entry):
+        gid, tab_name = entry
+        try:
+            return gid, tab_name, _debt_fetch(f"{base_view}/sheet?headers=true&gid={gid}", timeout=30)
+        except Exception:
+            return gid, tab_name, ""
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        fetched_pages = list(pool.map(fetch_tab, sheets))
+    result = []
+    for gid, tab_name, page in fetched_pages:
+        if not page:
+            result.append({"sheet": tab_name or gid, "delivery": tab_name or "", "rows": []})
+            continue
+        rows = _debt_sheet_rows(page)
+        delivery_name = tab_name or ""
+        for cells in rows:
+            joined = " ".join(x for x in cells if x)
+            if "DELIVERY NAME" in joined:
+                delivery_name = joined.split(":", 1)[-1].strip() or tab_name or delivery_name
+                break
+        sheet_name = tab_name or gid
+        block_dsr = None
+        columns = {}
+        sn = 0
+        out = []
+        for cells in rows:
+            joined = " ".join(x for x in cells if x)
+            upper = joined.upper()
+            if "DSR NAME" in upper:
+                block_dsr = joined.split(":", 1)[-1].strip() or "UNNAMED DSR"
+                sn = 0
+                columns = {}
+                continue
+            if "DELIVERY NAME" in upper or "JUMLA" in upper:
+                continue
+            deni_idx = next((i for i, c in enumerate(cells) if "DENI" in c.upper()), None)
+            malipo_idx = next((i for i, c in enumerate(cells) if "MALIPO" in c.upper()), None)
+            name_idx = next((i for i, c in enumerate(cells)
+                             if ("JINA" in c.upper() or "MTEJA" in c.upper() or c.strip().upper() in {"NAME", "CUSTOMER"})), None)
+            if deni_idx is not None and malipo_idx is not None and (name_idx is not None or any("S/N" in c.upper() for c in cells)):
+                columns = {
+                    "deni": deni_idx,
+                    "malipo": malipo_idx,
+                    "name": name_idx if name_idx is not None else 1,
+                    "date": next((i for i, c in enumerate(cells) if "TAREHE" in c.upper() or "DATE" in c.upper()), None),
+                }
+                sn = 0
+                continue
+            if not columns or block_dsr is None:
+                continue
+
+            def cell(index):
+                return cells[index] if (index is not None and index < len(cells)) else ""
+
+            deni = _debt_num(cell(columns.get("deni")))
+            malipo = _debt_num(cell(columns.get("malipo")))
+            if deni is None and malipo is None:
+                continue  # blank template rows, notes and stray text outside the table are ignored
+            sn += 1
+            out.append({
+                "sheet": sheet_name, "delivery": delivery_name, "dsr": block_dsr, "sn": sn,
+                "name": re.sub(r"\s+", " ", cell(columns.get("name"))).strip(),
+                "deni": deni or 0.0, "malipo": malipo or 0.0,
+            })
+        result.append({"sheet": sheet_name, "delivery": delivery_name, "rows": out})
+    return result
+
+
 def import_debt_workbook(user: dict, sheet_url: str) -> dict:
     """Initial debtor import from the CREDITS Google workbook.
 
@@ -1354,7 +1440,7 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
     sheets = _debt_workbook_sheets(base_view)
     if not sheets:
         raise ValueError("No sheets were found at that link. Make sure it is shared so anyone with the link can view.")
-    report = {"url": sheet_url[:160], "sheets": [], "warnings": [],
+    report = {"url": sheet_url[:160], "sheets": [], "warnings": [], "balanceMismatches": [],
               "customersCreated": 0, "customersMatched": 0, "receivables": 0,
               "reconciliations": [], "accounts": [],
               "dsrsCreated": [], "deliveryCreated": [], "deliveryRenamed": []}
@@ -1594,15 +1680,25 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
                     balance = _debt_num(cells[columns["balance"]] if len(cells) > columns["balance"] else "")
                     if not str(name).strip() and deni is None and malipo is None and balance is None:
                         continue
-                    if balance is None and (deni is not None or malipo is not None):
-                        # many rows leave BALANCE empty — the ledger's own
-                        # arithmetic is DENI - MALIPO.
-                        balance = (deni or 0.0) - (malipo or 0.0)
+                    # House rule: DENI - MALIPO = BALANCE. Excel formulas can be
+                    # altered, so the sheet's BALANCE cell is only used to WARN
+                    # about mismatches - the math always wins.
+                    math_balance = round((deni or 0.0) - (malipo or 0.0), 2)
+                    if balance is not None and abs(balance - math_balance) > 0.01:
+                        if len(report["balanceMismatches"]) < 60:
+                            report["balanceMismatches"].append({
+                                "sheet": sheet_report["sheet"], "dsr": block["dsr"], "name": str(name).strip(),
+                                "deni": deni or 0.0, "malipo": malipo or 0.0,
+                                "sheetBalance": balance, "computed": math_balance,
+                            })
+                        report["warnings"].append(
+                            f"{sheet_report['sheet']} / {block['dsr']}: {str(name).strip() or '(row)'} — Excel BALANCE {balance:g} ignored, DENI − MALIPO = {math_balance:g}")
+                    balance = math_balance
                     sheet_date = ""
                     if "date" in columns and len(cells) > columns["date"]:
                         sheet_date = _debt_date(cells[columns["date"]])
                     block["rows"].append({"name": str(name).strip(), "deni": deni or 0.0,
-                                          "malipo": malipo or 0.0, "balance": balance or 0.0,
+                                          "malipo": malipo or 0.0, "balance": balance,
                                           "date": sheet_date})
                 # resolve + import the sheet
                 delivery_id, created, note = resolve_delivery(delivery_name, sheet_dsr_names)
@@ -2988,6 +3084,14 @@ class Handler(BaseHTTPRequestHandler):
                 pass
             target_id = path[len("/api/users/"):-len("/signout")].strip("/")
             return self.user_signout(user, target_id)
+        if path == "/api/opening-balances/fix-math":
+            try:
+                self.read_json()
+            except Exception:
+                pass
+            return self.opening_balance_fix_math(user)
+        if path == "/api/opening-balances/sheet-sync":
+            return self.opening_balance_sheet_sync(user, self.read_json())
         if path == "/api/customers/merge":
             body = self.read_json()
             return self.merge_customers(user, body)
@@ -3386,6 +3490,156 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("ROLLBACK")
                 raise
         return self.send_json(200, {"receivable": row})
+
+    def opening_balance_fix_math(self, actor: dict):
+        """House rule: DENI - collected = BALANCE. Recalculate any receivable
+        whose stored balance drifted from amount - paid - goods returns."""
+        if actor["role"] not in {"super_admin", "admin"}:
+            raise PermissionError("Only an administrator can fix opening balances.")
+        fixed = []
+        total_delta = 0.0
+        applied = 0
+        with db_connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                returns_by = {}
+                for p in get_records(db, "pay"):
+                    if p.get("type") == "goods_return":
+                        rid = str(p.get("receivableId") or "")
+                        returns_by[rid] = returns_by.get(rid, 0.0) + float(p.get("amount") or 0)
+                for r in get_records(db, "rcv"):
+                    amount = float(r.get("amount") or 0)
+                    paid = float(r.get("paid") or 0)
+                    ret = returns_by.get(str(r.get("id")), 0.0)
+                    expected = round(amount - paid - ret, 2)
+                    current = float(r.get("balance") or 0)
+                    drift = round(current - expected, 2)
+                    if abs(drift) < 0.5:
+                        continue
+                    updated = dict(r)
+                    updated["balance"] = expected
+                    updated["status"] = "paid" if expected <= 0 else ("partial" if paid > 0 else "pending")
+                    db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(updated), r["id"]))
+                    applied += 1
+                    total_delta += drift
+                    if len(fixed) < 80:
+                        fixed.append({"id": r["id"], "invoice": r.get("invoice") or "(opening row)", "customerId": r.get("customerId"),
+                                      "old": current, "new": expected, "delta": drift, "salesmanId": r.get("salesmanId"),
+                                      "opening": bool(r.get("isOpeningBalance") or r.get("debtImport"))})
+                    audit(db, actor, "fix_math", "receivable", r["id"], f"Balance corrected: {current:g} → DENI − collected = {expected:g}")
+                if applied:
+                    audit(db, actor, "fix_math", "receivable", "", f"Applied DENI − collected = balance to {applied} receivables (net change {total_delta:g})")
+                db.execute("COMMIT")
+            except Exception:
+                db.execute("ROLLBACK")
+                raise
+        return self.send_json(200, {"ok": True, "fixed": applied, "totalDelta": total_delta, "rows": fixed})
+
+    def opening_balance_sheet_sync(self, actor: dict, body: dict):
+        """Compare the opening balances with the live CREDITS Google Sheet.
+        dryRun=true (default) only reports; dryRun=false applies the sheet's
+        DENI/MALIPO to matched existing rows (DENI − collected = balance).
+        New sheet rows and existing rows missing from the sheet are only
+        reported - nothing is created or deleted automatically."""
+        if actor["role"] not in {"super_admin", "admin"}:
+            raise PermissionError("Only an administrator can re-sync opening balances.")
+        url = str(body.get("url") or DEBT_SHEET_DEFAULT_URL)
+        dry_run = bool(body.get("dryRun", True))
+        parsed = _parse_debt_sheet_blocks(url)
+        sheet_rows = []
+        for sh in parsed:
+            for r in sh["rows"]:
+                sheet_rows.append(r)
+        with db_connection() as db:
+            opening = [r for r in get_records(db, "rcv") if r.get("isOpeningBalance") or r.get("debtImport")]
+            cash_by, ret_by = {}, {}
+            for p in get_records(db, "pay"):
+                rid = str(p.get("receivableId") or "")
+                if p.get("type") == "goods_return":
+                    ret_by[rid] = ret_by.get(rid, 0.0) + float(p.get("amount") or 0)
+                else:
+                    cash_by[rid] = cash_by.get(rid, 0.0) + float(p.get("amount") or 0)
+            customers = {c["id"]: c for c in get_records(db, "cust")}
+
+            def norm(value):
+                return re.sub(r"\s+", " ", str(value or "").strip().lower())
+
+            by_key, by_name = {}, {}
+            for r in opening:
+                ref = r.get("debtSheet") or {}
+                sh, dsr = str(ref.get("sheet") or ""), str(ref.get("dsr") or "UNNAMED DSR")
+                sn = ref.get("sn")
+                if sn is not None:
+                    by_key.setdefault((sh, dsr, str(sn)), r)
+                cname = norm((customers.get(r.get("customerId")) or {}).get("name"))
+                if cname:
+                    by_name.setdefault((sh, dsr, cname), []).append(r)
+            claimed = set()
+            matched = 0
+            updated = []
+            new_rows = []
+            to_apply = []
+            for row in sheet_rows:
+                key = (row["sheet"], row["dsr"], str(row["sn"]))
+                norm_name = norm(row["name"])
+                target = None
+                cand = by_key.get(key)
+                if cand and cand["id"] not in claimed:
+                    cname = norm((customers.get(cand.get("customerId")) or {}).get("name"))
+                    if cname == norm_name or not norm_name:
+                        target = cand
+                if target is None and norm_name:
+                    for c in by_name.get((row["sheet"], row["dsr"], norm_name), []):
+                        if c["id"] not in claimed:
+                            target = c
+                            break
+                if target is None:
+                    new_rows.append({"sheet": row["sheet"], "dsr": row["dsr"], "sn": row["sn"], "name": row["name"], "deni": row["deni"], "malipo": row["malipo"]})
+                    continue
+                claimed.add(target["id"])
+                matched += 1
+                rid = str(target["id"])
+                cash = cash_by.get(rid, 0.0)
+                ret = ret_by.get(rid, 0.0)
+                new_amount = row["deni"] if row["deni"] else row["malipo"]
+                new_paid = row["malipo"] + cash
+                new_balance = round(new_amount - new_paid - ret, 2)
+                old_amount, old_paid, old_balance = float(target.get("amount") or 0), float(target.get("paid") or 0), float(target.get("balance") or 0)
+                if abs(old_amount - new_amount) > 0.01 or abs(old_paid - new_paid) > 0.01 or abs(old_balance - new_balance) > 0.01:
+                    updated.append({"id": target["id"], "sheet": row["sheet"], "dsr": row["dsr"], "name": row["name"] or norm_name,
+                                    "old": {"amount": old_amount, "paid": old_paid, "balance": old_balance},
+                                    "new": {"amount": new_amount, "paid": new_paid, "balance": new_balance}})
+                    updated_row = dict(target)
+                    updated_row["amount"] = new_amount
+                    updated_row["paid"] = new_paid
+                    updated_row["balance"] = new_balance
+                    updated_row["status"] = "paid" if new_balance <= 0 else ("partial" if new_paid > 0 else "pending")
+                    to_apply.append(updated_row)
+            missing = [r for r in opening if r["id"] not in claimed]
+            if not dry_run and to_apply:
+                db.execute("BEGIN IMMEDIATE")
+                try:
+                    for updated_row in to_apply:
+                        db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(updated_row), updated_row["id"]))
+                        audit(db, actor, "resync_sheet", "receivable", updated_row["id"], "Opening balance re-synced from Google Sheet (DENI − collected = balance)")
+                    audit(db, actor, "resync_sheet", "receivable", "", f"Re-synced {len(to_apply)} opening balances from the Google Sheet")
+                    db.execute("COMMIT")
+                except Exception:
+                    db.execute("ROLLBACK")
+                    raise
+        present = {sh["sheet"] for sh in parsed}
+        existing_sheets = sorted({str((r.get("debtSheet") or {}).get("sheet") or "") for r in opening} - present - {""})
+        return self.send_json(200, {
+            "ok": True, "dryRun": dry_run, "applied": 0 if dry_run else len(to_apply),
+            "sheets": [{"sheet": sh["sheet"], "delivery": sh["delivery"], "rows": len(sh["rows"])} for sh in parsed],
+            "totalSheetRows": len(sheet_rows), "matched": matched,
+            "unchanged": matched - len(updated),
+            "updatedCount": len(updated), "updated": updated[:80],
+            "newRowsCount": len(new_rows), "newRows": new_rows[:40],
+            "missingCount": len(missing), "missing": [{"sheet": (r.get("debtSheet") or {}).get("sheet") or "", "dsr": (r.get("debtSheet") or {}).get("dsr") or "",
+                                                       "sn": (r.get("debtSheet") or {}).get("sn"), "balance": float(r.get("balance") or 0)} for r in missing[:40]],
+            "sheetsNotInSheet": existing_sheets,
+        })
 
     def merge_customers(self, actor: dict, body: dict):
         if actor["role"] not in {"super_admin", "admin"}:
