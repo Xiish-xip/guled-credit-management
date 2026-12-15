@@ -449,6 +449,7 @@ const App=(()=>{
     $('#panelTop')&&($('#panelTop').hidden=!dashHas('topCustomers'));
     $('#panelRecent')&&($('#panelRecent').hidden=!dashHas('recent'));
     state.dashAnimated=true;
+    const securityAlerts=Data.list(KEYS.audit).filter(item=>item.severity==='alert').length;
     renderNotifyBadge();
 
     const health=customerHealth(),healthEl=$('#dashDataHealth');
