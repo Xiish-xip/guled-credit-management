@@ -49,7 +49,8 @@
     <a class="nav-item" data-view="receivables" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="13" y1="8" x2="13" y2="21"/><line x1="5" y1="4" x2="19" y2="4"/><line x1="5" y1="10" x2="19" y2="10"/><line x1="5" y1="16" x2="19" y2="16"/></svg><span>Receivables</span></a>
     <a class="nav-item" data-view="customers" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Customers</span></a>
     <a class="nav-item" data-view="salesmen" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Salesmen</span></a>
-    <a class="nav-item" data-view="deliverymen" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Routes</span></a>
+    <a class="nav-item" data-view="deliverymen" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Delivery Men</span></a>
+    <a class="nav-item" data-view="routes" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3z"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg><span>Routes</span></a>
     <a class="nav-item" data-view="aging" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v16"/></svg><span>Aging Analysis</span></a>
     <a class="nav-item" data-view="payments" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg><span>Payments</span></a>
     <a class="nav-item" data-view="statements" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg><span>Statements</span></a>
@@ -71,20 +72,37 @@
 
 <main class="app" id="app">
   <header class="appbar">
-    <button class="icon-btn" id="menuBtn" aria-label="Open menu" title="Open menu · or swipe right from the left edge"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
-    <div class="appbar-nav" role="group" aria-label="History and reload">
-      <button class="icon-btn" id="navBack" aria-label="Back" title="Back" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
-      <button class="icon-btn" id="navForward" aria-label="Forward" title="Forward" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
-      <button class="icon-btn" id="navReload" aria-label="Reload page" title="Reload page"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+    <div class="appbar-left">
+      <button class="icon-btn" id="menuBtn" aria-label="Open menu" title="Open menu · or swipe right from the left edge"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+      <div class="appbar-nav" role="group" aria-label="History and reload">
+        <button class="icon-btn" id="navBack" aria-label="Back" title="Back" disabled><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
+        <button class="icon-btn" id="navForward" aria-label="Forward" title="Forward" disabled><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
+        <button class="icon-btn" id="navReload" aria-label="Reload page" title="Reload page"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+      </div>
+      <div class="appbar-title"><span id="pageTitle">Dashboard</span><span class="divider">&#8226;</span><span id="pageSub" class="page-sub">Live overview</span></div>
     </div>
-    <div class="appbar-title"><span id="pageTitle">Dashboard</span><span class="divider">&#8226;</span><span id="pageSub" class="page-sub">Live overview</span></div>
-    <div class="appbar-actions">
-      <div class="status-indicator" id="onlineStatus"><div class="dot"></div><span>Online</span></div>
-      <button class="icon-btn" id="notifyBtn" aria-label="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="badge" id="notifyBadge" style="display:none">0</span></button>
-      <button class="icon-btn" id="searchBtn" aria-label="Search all records" title="Search all records · Ctrl K"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></button>
-      <button class="session-user" id="sessionUser" type="button" title="Change your password">—</button>
-      <button class="btn-outline btn-sm" id="logoutBtn" aria-label="Sign out" title="Sign out">Sign out</button>
-      <button class="btn-primary" id="addBtn" style="display:none">+ New</button>
+    <div class="appbar-center">
+      <input type="search" id="globalSearchBar" class="global-search-bar" placeholder="Search all records…  (Ctrl K)" aria-label="Search all records" autocomplete="off">
+    </div>
+    <div class="appbar-right">
+      <button class="icon-btn" id="notifyBtn" aria-label="Notifications" title="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="badge" id="notifyBadge" style="display:none">0</span></button>
+      <div class="profile-wrap" id="profileWrap">
+        <button class="profile-avatar" id="profileBtn" aria-haspopup="menu" aria-expanded="false" title="Account and controls"><span id="avatarInitials">U</span></button>
+        <div class="profile-menu" id="profileMenu" hidden role="menu">
+          <div class="pm-head">
+            <div class="pm-avatar" id="pmAvatar">U</div>
+            <div class="pm-ident"><strong id="pmName">—</strong><span id="pmRole">—</span><div class="status-indicator" id="onlineStatus"><div class="dot"></div><span>Online</span></div></div>
+          </div>
+          <div class="pm-sep"></div>
+          <button type="button" class="pm-item" id="pmProfile" role="menuitem">My Profile</button>
+          <button type="button" class="pm-item" id="pmPassword" role="menuitem">Change password</button>
+          <button type="button" class="pm-item" id="pmTheme" role="menuitem">Toggle theme</button>
+          <button type="button" class="pm-item" id="pmTour" role="menuitem">Quick tour</button>
+          <button type="button" class="pm-item" id="pmAbout" role="menuitem">About</button>
+          <div class="pm-sep"></div>
+          <button type="button" class="pm-item danger" id="pmSignOut" role="menuitem">Sign out</button>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -267,7 +285,19 @@
   </section>
 
   <!-- DELIVERY MEN -->
-  <section class="view hidden" id="view-deliverymen" data-view="deliverymen" aria-hidden="true">
+    <!-- ROUTES -->
+  <section class="view hidden" id="view-routes" data-view="routes" aria-hidden="true">
+    <div class="toolbar">
+      <div class="toolbar-left"><div class="search-box"><input type="search" id="routeSearch" placeholder="Search route, region, salesmen…"></div></div>
+      <div class="toolbar-right"><button class="btn-outline" id="routeCleanup" hidden>Sync routes</button><button class="btn-primary" id="routeAdd" hidden>+ New Route</button></div>
+    </div>
+    <div class="audit-stats" id="routeStats"></div>
+    <div id="routeFilterBar" class="quality-panel"></div>
+    <div class="panel-body table-wrap" id="routesTable"></div>
+    <div id="routePagination" class="pagination"></div>
+  </section>
+
+<section class="view hidden" id="view-deliverymen" data-view="deliverymen" aria-hidden="true">
     <div class="toolbar">
       <div class="toolbar-left"><div class="search-box"><input type="search" id="deliSearch" placeholder="Search delivery men…"></div></div>
       <div class="toolbar-right"><button class="btn-primary" id="deliAdd">+ New Delivery Man</button></div>

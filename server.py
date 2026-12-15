@@ -41,12 +41,12 @@ COLLECTIONS = {"rcv", "cust", "sales", "deli", "assign", "pay", "audit", "short"
 SHORTAGE_CATEGORIES = {"not_delivered", "lost", "counting", "damaged_goods", "other"}
 SHORTAGE_STATUSES = {"open", "recovered", "written_off"}
 ROLES = {"super_admin", "admin", "sales_manager", "supervisor", "deliveryman", "salesman", "customer"}
-PAGE_KEYS = {"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements", "reports", "audit", "users", "settings"}
+PAGE_KEYS = {"dashboard", "receivables", "customers", "salesmen", "deliverymen", "routes", "aging", "payments", "statements", "reports", "audit", "users", "settings"}
 DEFAULT_ROLE_POLICIES = {
     "super_admin": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted(PAGE_KEYS)},
     "admin": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted(PAGE_KEYS)},
-    "sales_manager": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "deliverymen", "aging", "payments", "statements", "reports"})},
-    "supervisor": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "payments", "statements", "reports", "settings"})},
+    "sales_manager": {"editEnabled": True, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "customers", "salesmen", "deliverymen", "routes", "aging", "payments", "statements", "reports"})},
+    "supervisor": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "receivables", "payments", "statements", "reports", "routes", "settings"})},
     "deliveryman": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": False, "pages": sorted({"dashboard", "receivables", "payments", "statements", "settings"})},
     "salesman": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": False, "pages": sorted({"dashboard", "receivables", "payments", "statements", "settings"})},
     "customer": {"editEnabled": False, "editWindowDays": 0, "reportRangeDays": 0, "customerStatements": True, "pages": sorted({"dashboard", "statements", "settings"})},

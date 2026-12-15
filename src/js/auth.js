@@ -2,10 +2,10 @@ const Auth = (()=>{
   let user=null,csrf='',capabilities={},policySettings={},visiblePages=[],started=false,appStarted=false,backupHealth={};
   const $=s=>document.querySelector(s);
   const rolePages={
-    super_admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','reports','audit','users','settings'],
-    admin:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','reports','audit','users','settings'],
-    sales_manager:['dashboard','receivables','customers','salesmen','deliverymen','aging','payments','statements','reports'],
-    supervisor:['dashboard','receivables','payments','statements','reports','settings'],
+    super_admin:['dashboard','receivables','customers','salesmen','deliverymen','routes','aging','payments','statements','reports','audit','users','settings'],
+    admin:['dashboard','receivables','customers','salesmen','deliverymen','routes','aging','payments','statements','reports','audit','users','settings'],
+    sales_manager:['dashboard','receivables','customers','salesmen','deliverymen','routes','aging','payments','statements','reports'],
+    supervisor:['dashboard','receivables','payments','statements','reports','routes','settings'],
     deliveryman:['dashboard','receivables','payments','statements','settings'],
     salesman:['dashboard','receivables','payments','statements','settings'],
     customer:['dashboard','statements','settings']
@@ -99,6 +99,11 @@ const Auth = (()=>{
     const display=$('#sessionUser');if(display)display.textContent=full+' · '+label;
     const name=$('#chipCompany');if(name)name.textContent=full;
     const role=$('#chipTheme');if(role)role.textContent=label;
+    const initials=String(full).trim().split(/\s+/).map(part=>part[0]||'').join('').slice(0,2).toUpperCase()||'U';
+    const avatar=$('#avatarInitials');if(avatar)avatar.textContent=initials;
+    const pmAvatar=$('#pmAvatar');if(pmAvatar)pmAvatar.textContent=initials;
+    const pmName=$('#pmName');if(pmName)pmName.textContent=full;
+    const pmRole=$('#pmRole');if(pmRole)pmRole.textContent=label+(user?.username?' · @'+user.username:'');
   };
   const showSignIn=(initialized=true)=>{
     document.body.classList.add('auth-locked');
@@ -202,6 +207,7 @@ const Auth = (()=>{
       }catch(error){announce(error.message);}
     });
     const logoutButton=$('#logoutBtn');if(logoutButton)logoutButton.onclick=logout;
+    const pmSignOut=$('#pmSignOut');if(pmSignOut)pmSignOut.onclick=logout;
     const accountButton=$('#sessionUser');if(accountButton)accountButton.onclick=changeOwnPassword;
     window.setInterval(checkSession,60000);
     document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkSession();});

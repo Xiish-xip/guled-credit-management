@@ -8,7 +8,8 @@ const App=(()=>{
     receivables:['Receivables','Invoices and balances'],
     customers:['Customers','Who owes you'],
     salesmen:['Salesmen','Field sales team'],
-    deliverymen:['Routes','Routes, drivers and regions'],
+    deliverymen:['Delivery Men','Drivers on the road'],
+    routes:['Routes','Routes, regions and salesmen'],
     aging:['Aging Analysis','Outstanding by age'],
     payments:['Payments','Collections and shortages'],
     statements:['Statements','Balances and activity'],
@@ -305,6 +306,7 @@ const App=(()=>{
       else if(state.page==='customers')renderCustomers();
       else if(state.page==='salesmen')renderSalesmen();
       else if(state.page==='deliverymen')renderDeliveryMen();
+      else if(state.page==='routes')renderRoutes();
       else if(state.page==='aging')renderAging();
       else if(state.page==='payments')renderPayments();
       else if(state.page==='statements')renderStatements();
@@ -1838,37 +1840,120 @@ const App=(()=>{
 
   // ---------------- Delivery Men ----------------
   const renderDeliveryMen=()=>{
-    syncCustomerRoutes();
-    const deli=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),assign=Data.list(KEYS.assign),cust=Data.list(KEYS.cust);
-    const directory=routesDirectory();const dirById={};directory.forEach(entry=>{if(entry.id)dirById[entry.id]=entry;});
-    const regionsOf=id=>dirById[id]?.regions||[];
-    const customersCount=id=>dirById[id]?.customers||0;
-    const dsrOf=id=>dirById[id]?.dsr||[];
+    const deli=Data.list(KEYS.deli).filter(x=>!x.erpRoute),sales=Data.list(KEYS.sales),assign=Data.list(KEYS.assign),cust=Data.list(KEYS.cust);
+    const regionMap={};
+    cust.forEach(c=>{const rid=c.deliveryManId;if(!rid)return;const region=String(c.city||(c.erp&&c.erp.region)||'').trim();if(region){regionMap[rid]=regionMap[rid]||{};regionMap[rid][region]=(regionMap[rid][region]||0)+1;}});
+    const regionsOf=id=>Object.entries(regionMap[id]||{}).sort((a,b)=>b[1]-a[1]).map(([name])=>name);
+    const dsrOf=id=>assign.filter(a=>a.deliveryManId===id).map(a=>sales.find(x=>x.id===a.salesmanId)?.name).filter(Boolean);
     const search=($('#deliSearch').value||'').toLowerCase();
-    const needsDriver=deli.filter(x=>x.erpRoute).length;
-    const haystack=x=>`${x.name} ${x.routeName||''} ${routeDisplayName(x)} ${x.phone} ${x.zone} ${x.vehicleType} ${regionsOf(x.id).join(' ')} ${dsrOf(x.id).join(' ')}`.toLowerCase();
-    let filtered=deli.filter(x=>haystack(x).includes(search));
-    if(state.deliveryFilter==='needs-driver')filtered=filtered.filter(x=>x.erpRoute);
+    const filtered=deli.filter(x=>`${x.name} ${x.routeName||''} ${x.phone||''} ${x.zone||''} ${x.vehicleType||''} ${regionsOf(x.id).join(' ')} ${dsrOf(x.id).join(' ')}`.toLowerCase().includes(search));
     const per=Config.get('itemsPerPage')||10;const start=(state.pages.deliverymen-1)*per;const page=filtered.slice(start,start+per);
-    const filterBar=$('#deliFilterBar');
-    if(filterBar){
-      if(needsDriver){
-        filterBar.innerHTML=`<div class="quality-summary"><div><strong>${needsDriver} route${needsDriver===1?'':'s'} still need${needsDriver===1?'':' a'} driver</strong><span>Routes come from your customer data (route/region). Assign a driver to each route below, then assign your DSRs to it.</span></div><div class="quality-actions"><button class="filter-chip ${state.deliveryFilter!=='needs-driver'?'active':''}" data-dfilter="all">All ${deli.length}</button><button class="filter-chip attention-chip ${state.deliveryFilter==='needs-driver'?'active':''}" data-dfilter="needs-driver">Needs a driver ${needsDriver}</button></div></div>`;
-        $$('[data-dfilter]',filterBar).forEach(btn=>btn.onclick=()=>{state.deliveryFilter=btn.dataset.dfilter==='needs-driver'?'needs-driver':'all';state.pages.deliverymen=1;renderDeliveryMen();});
-      }else filterBar.innerHTML='';
-    }
+    const filterBar=$('#deliFilterBar');if(filterBar)filterBar.innerHTML='';
     UI.table($('#deliTable'),[
-      {key:'name',label:'Route / Driver',type:'html',render:x=>`<div class="customer-name-cell">${entityLink('deliveryman',x.id,routeDisplayName(x)||x.name)}${x.erpRoute?'<span class="needs-review">Route — needs a driver</span>':`<small class="cell-sub">Driver: ${UI.escapeHtml(x.name)}</small>`}</div>`},
+      {key:'name',label:'Delivery Man',type:'html',render:x=>`<div class="customer-name-cell">${entityLink('deliveryman',x.id,x.name)}${x.routeName?`<small class="cell-sub">Route: ${UI.escapeHtml(x.routeName)}</small>`:''}</div>`},
+      {key:'phone',label:'Phone'},
       {key:'regions',label:'Region(s)',type:'html',render:x=>{const regions=regionsOf(x.id);return regions.length?regions.slice(0,2).map(r=>`<span class="badge-soft">${UI.escapeHtml(r)}</span>`).join(' ')+(regions.length>2?`<span class="muted">+${regions.length-2}</span>`:''):'<span class="muted">—</span>';}},
-      {key:'customers',label:'Customers',type:'html',render:x=>customersCount(x.id)?`<span class="badge-soft">${customersCount(x.id)}</span>`:'<span class="muted">0</span>'},
-      {key:'dsr',label:'DSRs (Salesmen)',type:'html',render:x=>{const names=dsrOf(x.id);return names.length?names.map(n=>`<span class="badge-soft">${UI.escapeHtml(n)}</span>`).join(' '):'<span class="muted">None</span>';}},
+      {key:'zone',label:'Zone'},{key:'vehicleType',label:'Vehicle',type:'badge'},
+      {key:'covered',label:'Salesmen Covered',type:'html',render:(d)=>{const names=dsrOf(d.id);return names.length?names.map(n=>`<span class="badge-soft">${UI.escapeHtml(n)}</span>`).join(' '):'<span class="muted">None</span>';}},
       {key:'active',label:'Active',type:'active'}
     ],page,{
-      empty:{title:state.deliveryFilter==='needs-driver'?'No routes waiting for a driver':'No routes yet',text:state.deliveryFilter==='needs-driver'?'Every route has a driver.':'Routes appear from your customer data or when you add one.',action:Auth.can('manageRoutes')?{label:'+ New Route',onClick:()=>openDeliveryForm()}:null},
-      rowActions:(d)=>Auth.can('manageRoutes')?`<div class="row-actions">${d.erpRoute?`<button class="btn-outline btn-sm" onclick="App.assignDriver('${d.id}')">Set driver</button>`:''}<button class="btn-outline btn-sm" onclick="App.editDelivery('${d.id}')">Edit</button><button class="btn-outline btn-sm" onclick="App.assignDelivery('${d.id}')">Assign DSRs</button><button class="btn-danger btn-sm" onclick="App.deleteDelivery('${d.id}')">Del</button></div>`:''
+      empty:{title:'No delivery men yet',text:'Add the drivers who deliver your customers\' orders. Routes are managed on the Routes page.',action:Auth.can('manageRoutes')?{label:'+ New Delivery Man',onClick:()=>openDeliveryForm()}:null},
+      rowActions:(d)=>Auth.can('manageRoutes')?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.editDelivery('${d.id}')">Edit</button><button class="btn-outline btn-sm" onclick="App.assignDelivery('${d.id}')">Assign DSRs</button><button class="btn-danger btn-sm" onclick="App.deleteDelivery('${d.id}')">Del</button></div>`:''
     });
     UI.pagination($('#deliPagination'),filtered.length,state.pages.deliverymen,per,(p)=>{state.pages.deliverymen=p;renderDeliveryMen();});
   };
+
+  // ---------------- Routes (from customer data + recorded routes) ----------------
+  const renderRoutes=()=>{
+    syncCustomerRoutes();
+    const directory=routesDirectory();
+    const regionsAll=new Set();directory.forEach(r=>r.regions.forEach(region=>regionsAll.add(region)));
+    const withoutDriver=directory.filter(r=>!r.driver).length;
+    const withoutSalesmen=directory.filter(r=>!r.dsr.length).length;
+    const stats=$('#routeStats');
+    if(stats){
+      stats.innerHTML=[
+        `<span class="audit-stat"><span>Routes</span><b>${directory.length}</b></span>`,
+        `<span class="audit-stat"><span>Regions covered</span><b>${regionsAll.size}</b></span>`,
+        `<span class="audit-stat ${withoutDriver?'danger':''}"><span>Routes without driver</span><b>${withoutDriver}</b></span>`,
+        `<span class="audit-stat ${withoutSalesmen?'danger':''}"><span>Routes without salesmen</span><b>${withoutSalesmen}</b></span>`
+      ].join('');
+    }
+    const routeAddBtn=$('#routeAdd');if(routeAddBtn)routeAddBtn.hidden=!Auth.can('manageRoutes');
+    const routeSyncBtn=$('#routeCleanup');if(routeSyncBtn)routeSyncBtn.hidden=!Auth.can('manageRoutes');
+    const search=($('#routeSearch')?.value||'').toLowerCase();
+    let filtered=directory.filter(r=>`${r.name} ${r.driver||''} ${r.regions.join(' ')} ${r.dsr.join(' ')}`.toLowerCase().includes(search));
+    const filterMode=state.routeFilter||'all';
+    if(filterMode==='no-driver')filtered=filtered.filter(r=>!r.driver);
+    if(filterMode==='no-salesmen')filtered=filtered.filter(r=>!r.dsr.length);
+    const filterBar=$('#routeFilterBar');
+    if(filterBar){
+      filterBar.innerHTML=`<div class="quality-summary"><div><strong>Routes come from your customers (route names) and what you record here</strong><span>Each route belongs to a region — several routes can share one region. Assign salesmen to the routes they sell on; delivery men are separate and follow the route.</span></div><div class="quality-actions"><button class="filter-chip ${filterMode==='all'?'active':''}" data-rfilter="all">All ${directory.length}</button><button class="filter-chip attention-chip ${filterMode==='no-driver'?'active':''}" data-rfilter="no-driver">Needs a driver ${withoutDriver}</button><button class="filter-chip ${filterMode==='no-salesmen'?'active':''}" data-rfilter="no-salesmen">No salesmen ${withoutSalesmen}</button></div></div>`;
+      $$('[data-rfilter]',filterBar).forEach(btn=>btn.onclick=()=>{state.routeFilter=btn.dataset.rfilter;state.pages.routes=1;renderRoutes();});
+    }
+    const per=Config.get('itemsPerPage')||10;
+    const totalPages=Math.max(1,Math.ceil(filtered.length/per));
+    if((state.pages.routes||1)>totalPages)state.pages.routes=totalPages;
+    const start=((state.pages.routes||1)-1)*per;const page=filtered.slice(start,start+per);
+    UI.table($('#routesTable'),[
+      {key:'name',label:'Route',type:'html',render:r=>`<div class="customer-name-cell"><strong>${UI.escapeHtml(r.name)}</strong>${r.id?'':'<span class="needs-review">From customer data</span>'}</div>`},
+      {key:'regions',label:'Region(s)',type:'html',render:r=>r.regions.length?r.regions.slice(0,2).map(region=>`<span class="badge-soft">${UI.escapeHtml(region)}</span>`).join(' ')+(r.regions.length>2?`<span class="muted">+${r.regions.length-2}</span>`:''):'<span class="muted">—</span>'},
+      {key:'customers',label:'Customers',type:'html',render:r=>r.customers?`<span class="badge-soft">${r.customers}</span>`:'<span class="muted">0</span>'},
+      {key:'driver',label:'Driver',type:'html',render:r=>r.driver?`<span class="badge-soft">${UI.escapeHtml(r.driver)}</span>`:'<span class="needs-review">Needs a driver</span>'},
+      {key:'dsr',label:'Salesmen (DSRs)',type:'html',render:r=>r.dsr.length?r.dsr.map(name=>`<span class="badge-soft">${UI.escapeHtml(name)}</span>`).join(' '):'<span class="muted">None</span>'}
+    ],page,{
+      empty:{title:'No routes match',text:'Clear the search or filters — routes appear from customer data automatically.'},
+      onRowClick:r=>openRouteCustomers(r.name),
+      rowActions:r=>{
+        if(!Auth.can('manageRoutes'))return `<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.openRouteCustomers('${UI.escapeHtml(r.name).replace(/'/g,'&#39;')}')">Customers</button></div>`;
+        const id=r.id||'';
+        const nameAttr=UI.escapeHtml(r.name).replace(/'/g,'&#39;');
+        return `<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.openRouteCustomers('${nameAttr}')">Customers</button>${id?`<button class="btn-outline btn-sm" onclick="App.assignDelivery('${id}')">Assign salesmen</button>`:`<button class="btn-outline btn-sm" onclick="App.assignRouteSalesmen('${nameAttr}')">Assign salesmen</button>`}${r.driver?`<button class="btn-outline btn-sm" onclick="App.editRoute('${id}')">Edit</button>`:`<button class="btn-outline btn-sm" onclick="App.setRouteDriver('${id||nameAttr}')">Set driver</button><button class="btn-outline btn-sm" onclick="App.editRoute('${id||nameAttr}')">Edit</button>`}${id&&r.customers===0&&!r.dsr.length?`<button class="btn-danger btn-sm" onclick="App.deleteDelivery('${id}')">Del</button>`:''}</div>`;
+      }
+    });
+    UI.pagination($('#routePagination'),filtered.length,state.pages.routes||1,per,p=>{state.pages.routes=p;renderRoutes();});
+  };
+  const openRouteCustomers=routeName=>{
+    const name=String(routeName||'').trim();if(!name)return;
+    if(Auth.canPage('customers')){
+      go('customers');
+      setTimeout(()=>{const sel=$('#custFilterRoute');if(sel&&[...sel.options].some(option=>option.value===name)){sel.value=name;state.pages.customers=1;renderCustomers();}},80);
+    }else if(Auth.canPage('statements')){
+      state.pendingStatementRoute=name;state.statementTypeOverride='overview';go('statements');
+    }
+  };
+  const assignRouteSalesmen=routeName=>{const id=ensureRouteRecord(routeName);if(id)assignDelivery(id);};
+  const setRouteDriver=target=>{
+    const id=String(target||'').startsWith('virtual:')||!findById(KEYS.deli,target)?ensureRouteRecord(target):target;
+    if(id)assignDriver(id);
+  };
+  const openRouteForm=target=>{
+    if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can manage routes.','warn');return;}
+    const d=target?findById(KEYS.deli,target):null;
+    const currentName=d?routeDisplayName(d):(typeof target==='string'&&!target.startsWith('virtual:')?target:'');
+    const body=`
+      <div class="form-row">
+        <div class="form-group"><label>Route name *</label><input type="text" id="fRouteName" value="${UI.escapeHtml(currentName)}" placeholder="e.g. Bunju A Kibaha"></div>
+        <div class="form-group"><label>Region</label><input type="text" id="fRouteRegion" value="${d?UI.escapeHtml(d.region||''):''}" placeholder="From customer data when empty"></div>
+      </div>
+      ${d&&!d.erpRoute?`<p class="hint">This route is currently driven by ${UI.escapeHtml(d.name)} — renaming keeps the driver and reassigns the label.</p>`:'<p class="hint">A route is a selling/delivery area (e.g. Bunju A Kibaha, Mbezi Tangibovu). Regions group several routes and come from your customers when left empty.</p>'}`;
+    UI.openModal(d?'Edit route':'New route',body,()=>{
+      const name=Data.sanitizeName($('#fRouteName').value);
+      if(!name){UI.toast('Route name is required','error');return false;}
+      const region=Data.sanitizeName($('#fRouteRegion').value);
+      let item;
+      if(d){
+        item={...d,routeName:name,region,erpRoute:d.erpRoute?true:false,name:d.erpRoute?name:d.name};
+        if(d.erpRoute&&d.name!==name){ /* keep route record name aligned */ }
+      }else{
+        item={id:Data.uid(),name,routeName:name,phone:'',zone:region,vehicleType:'',region,active:true,commissionRate:0,created:Data.today(),erpRoute:true};
+      }
+      Data.upsert(KEYS.deli,item);
+      Data.audit(d?'update':'create','delivery_man',item.id,(d?'Updated':'Created')+' route '+name);
+      UI.toast(d?'Route updated':'Route created','success');render();return true;
+    },undefined,d?'Save changes':'Create route');
+  };
+
   const assignDriver=(id)=>{
     if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can assign drivers.','warn');return;}
     const d=findById(KEYS.deli,id);if(!d)return;
@@ -1893,18 +1978,19 @@ const App=(()=>{
     const d=id?findById(KEYS.deli,id):null;
     const body=`
       <div class="form-row">
-        <div class="form-group"><label>Route / driver name *</label><input type="text" id="fName" value="${d?UI.escapeHtml(d.erpRoute?d.name:(d.routeName||d.name)):''}"></div>
+        <div class="form-group"><label>Driver name *</label><input type="text" id="fName" value="${d?UI.escapeHtml(d.name):''}"></div>
         <div class="form-group"><label>Phone</label><input type="text" id="fPhone" value="${d?UI.escapeHtml(d.phone||''):''}"></div>
       </div>
       <div class="form-row">
         <div class="form-group"><label>Zone</label><input type="text" id="fZone" value="${d?UI.escapeHtml(d.zone||''):''}"></div>
         <div class="form-group"><label>Vehicle</label><select id="fVehicle">${listOptions(Config.getList('vehicleTypes'),d?d.vehicleType:'Van')}</select></div>
       </div>
-      <div class="form-group"><label class="toggle inline"><input type="checkbox" id="fActive" ${!d||d.active?'checked':''}><span>Active</span></label></div>`;
-    UI.openModal(d?'Edit Route':'New Route',body,()=>{
+      <div class="form-group"><label class="toggle inline"><input type="checkbox" id="fActive" ${!d||d.active?'checked':''}><span>Active</span></label></div>
+      <p class="hint">Delivery men are the drivers. Routes (e.g. Bunju A Kibaha) are managed on the Routes page — assign a driver to a route there.</p>`;
+    UI.openModal(d?'Edit Delivery Man':'New Delivery Man',body,()=>{
       const name=Data.sanitizeName($('#fName').value);
       if(!name){UI.toast('Name is required','error');return false;}
-      const item={...(d||{}),id:d?d.id:Data.uid(),name:(d&&!d.erpRoute)?d.name:name,routeName:(d&&!d.erpRoute)?(d.routeName||name):name,phone:Data.sanitizePhone($('#fPhone').value),zone:Data.sanitizeName($('#fZone').value),vehicleType:$('#fVehicle').value,region:d?(d.region||''):'',active:$('#fActive').checked,commissionRate:d?(d.commissionRate||0):0,created:d?d.created:Data.today(),erpRoute:d?!!d.erpRoute:true};
+      const item={...(d||{}),id:d?d.id:Data.uid(),name,phone:Data.sanitizePhone($('#fPhone').value),zone:Data.sanitizeName($('#fZone').value),vehicleType:$('#fVehicle').value,region:d?(d.region||''):'',active:$('#fActive').checked,commissionRate:d?(d.commissionRate||0):0,created:d?d.created:Data.today(),erpRoute:false,routeName:d?(d.routeName||''):''};
       Data.upsert(KEYS.deli,item);Data.audit(d?'update':'create','delivery_man',item.id,(d?'Updated ':'Created ')+name);
       UI.toast(d?'Delivery man updated':'Delivery man created','success');render();return true;
     },undefined,d?'Save Changes':'Create');
@@ -1917,6 +2003,17 @@ const App=(()=>{
       UX.confirmModal('Delete Delivery Man','Delete '+d.name+'?',()=>{Data.remove(KEYS.deli,id);Data.set(KEYS.assign,Data.list(KEYS.assign).filter(a=>a.deliveryManId!==id));Data.audit('delete','delivery_man',id,'Deleted '+d.name);UX.toastUndo('Delivery man deleted',()=>{Data.upsert(KEYS.deli,d);render();});render();},{confirmLabel:'Delete'});
     }).catch(error=>UI.toast(error.message,'error'));};
 
+  const withRequiredAssignments=assignList=>{
+    const seen=new Set(assignList.map(a=>`${a.salesmanId}|${a.deliveryManId}`));
+    Data.list(KEYS.rcv).forEach(r=>{
+      if(!r.salesmanId||!r.deliveryManId)return;
+      const key=`${r.salesmanId}|${r.deliveryManId}`;
+      if(seen.has(key))return;
+      seen.add(key);
+      assignList.push({id:Data.uid(),salesmanId:r.salesmanId,deliveryManId:r.deliveryManId});
+    });
+    return assignList;
+  };
   const assignSalesmanRoutes=(salesmanId)=>{
     if(!Auth.can('manageRoutes')){UI.toast('Only an administrator can change route assignments.','warn');return;}
     const s=findById(KEYS.sales,salesmanId);if(!s)return;
@@ -1939,6 +2036,7 @@ const App=(()=>{
         // 1) save the assignment pairs first so the new route links are valid
         let list=Data.list(KEYS.assign).filter(a=>a.salesmanId!==salesmanId);
         kept.forEach(rid=>list.push({id:Data.uid(),salesmanId,deliveryManId:rid}));
+        list=withRequiredAssignments(list);
         await Auth.request('/api/data/assign',{method:'PUT',body:JSON.stringify({records:list})});
         // 2) link this salesman's customers (and their invoices) that only carry a route name
         for(const c of Data.list(KEYS.cust)){
@@ -1978,16 +2076,16 @@ const App=(()=>{
       const checked=$$('#modalBody input[data-sid]').filter(c=>c.checked).map(c=>c.dataset.sid);
       let list=Data.list(KEYS.assign).filter(a=>a.deliveryManId!==deliId);
       checked.forEach(sid=>list.push({id:Data.uid(),deliveryManId:deliId,salesmanId:sid}));
+      list=withRequiredAssignments(list);
       Data.set(KEYS.assign,list);Data.audit('assign','delivery_man',deliId,'Updated salesman assignments');
-      // Customers follow their DSR: any of these salesmen's customers that are
-      // still on a waiting route (or unassigned) now belong to this delivery man.
-      const routes=new Set(Data.list(KEYS.deli).filter(x=>x.erpRoute).map(x=>x.id));
+      // Customers follow their DSR: these salesmen's customers that have no
+      // route yet are linked to this route. Customers already on any route
+      // keep their route — routes are never stolen by an assignment.
       let claimed=0;
       const custData=Data.list(KEYS.cust).map(c=>{
         if(!checked.includes(c.salesmanId))return c;
         const rid=String(c.deliveryManId||'');
-        if(rid&&!routes.has(rid))return c;               // already has a real delivery man — leave it
-        if(rid===deliId)return c;                          // already his
+        if(rid)return c;                                   // already has a route — leave it
         claimed++;return{...c,deliveryManId:deliId};
       });
       if(claimed){Data.set(KEYS.cust,custData);Data.audit('assign','customers',deliId,`Linked ${claimed} customer${claimed===1?'':'s'} of the assigned salesmen to ${d.name}`);}
@@ -2215,8 +2313,12 @@ const App=(()=>{
       // customers here, a supervisor their group, an admin everything.
       const routes=Data.list(KEYS.deli),sales=Data.list(KEYS.sales);
       const routeDir=routesDirectory();
+      const customerRoute=c=>{const d=c.deliveryManId?routes.find(x=>x.id===c.deliveryManId):null;return d?routeDisplayName(d):String(c.routeName||'').trim();};
+      const customerRegion=c=>String(c.city||((c.erp||{}).region)||'').trim();
+      // Cascading filters: route narrows regions & DSRs; region narrows DSRs. Every list keeps an "All" option.
       if(routeSelect){
         let prev=routeSelect.value;
+        if(state.pendingStatementRoute){prev=state.pendingStatementRoute;state.pendingStatementRoute=null;}
         if(!prev&&current?.role==='deliveryman'&&current.profileId){
           const own=routes.find(r=>r.id===current.profileId);
           if(own&&routeDisplayName(own))prev=routeDisplayName(own);
@@ -2224,19 +2326,24 @@ const App=(()=>{
         routeSelect.innerHTML='<option value="">All routes</option>'+routeDir.map(r=>`<option value="${UI.escapeHtml(r.name)}">${UI.escapeHtml(r.name)}${r.driver?` · ${UI.escapeHtml(r.driver)}`:''}</option>`).join('');
         routeSelect.value=[...routeSelect.options].some(o=>o.value===prev)?prev:'';
       }
+      const routeFilter=routeSelect?.value||'';
+      const matchesRoute=c=>!routeFilter||customerRoute(c)===routeFilter;
+      if(regionSelect){
+        const prev=regionSelect.value;
+        const regions=[...new Set(customers.filter(matchesRoute).map(customerRegion).filter(Boolean))].sort();
+        regionSelect.innerHTML='<option value="">All regions</option>'+regions.map(r=>`<option value="${UI.escapeHtml(r)}">${UI.escapeHtml(r)}</option>`).join('');
+        regionSelect.value=regions.includes(prev)?prev:'';
+      }
+      const regionFilter=regionSelect?.value||'';
+      const matchesRegion=c=>!regionFilter||customerRegion(c)===regionFilter;
       if(salesmanSelect){
         const prev=salesmanSelect.value||'all';
-        salesmanSelect.innerHTML='<option value="all">All DSRs</option>'+sales.map(s2=>`<option value="${s2.id}">${UI.escapeHtml(s2.name)}</option>`).join('');
+        const availableIds=new Set(customers.filter(c=>matchesRoute(c)&&matchesRegion(c)).map(c=>c.salesmanId).filter(Boolean));
+        const available=sales.filter(s2=>availableIds.has(s2.id));
+        salesmanSelect.innerHTML='<option value="all">All DSRs</option>'+available.map(s2=>`<option value="${s2.id}">${UI.escapeHtml(s2.name)}</option>`).join('');
         salesmanSelect.value=[...salesmanSelect.options].some(o=>o.value===prev)?prev:'all';
       }
-      if(regionSelect){
-        const regions=[...new Set(customers.flatMap(c=>[c.city,((c.erp||{}).region)]).filter(Boolean))].sort();
-        const prev=regionSelect.value;
-        regionSelect.innerHTML='<option value="">All regions</option>'+regions.map(r=>`<option value="${UI.escapeHtml(r)}">${UI.escapeHtml(r)}</option>`).join('');
-        regionSelect.value=[...regionSelect.options].some(o=>o.value===prev)?prev:'';
-      }
-      const routeFilter=routeSelect?.value||'',regionFilter=regionSelect?.value||'',statusFilter=statusSelect?.value||'all',salesmanFilter=salesmanSelect?.value||'all',overviewSearch=(searchInput?.value||'').trim().toLowerCase();
-      const customerRoute=c=>{const d=c.deliveryManId?routes.find(x=>x.id===c.deliveryManId):null;return d?routeDisplayName(d):String(c.routeName||'').trim();};
+      const statusFilter=statusSelect?.value||'all',salesmanFilter=salesmanSelect?.value||'all',overviewSearch=(searchInput?.value||'').trim().toLowerCase();
       const rangeStart=fromInput?.value||'',rangeEnd=toInput?.value||'';
       const days=parseInt(rangeSelect?.value||'all',10)||0;
       let autoStart='';
@@ -3352,9 +3459,15 @@ ${bodyRows}
     if(pdf)pdf.onclick=()=>{UI.closeModal();UX.printTable(title,columns,rows,opts);};
   };
 
-  const openGlobalSearch=()=>{
+  const openGlobalSearch=(prefill='')=>{
     const currentModal=$('#modal');
-    if(currentModal?.open){const currentSearch=$('#globalSearchInput');if(currentSearch)currentSearch.focus();return;}
+    if(currentModal?.open){
+      const existingSearch=$('#globalSearchInput');
+      if(existingSearch){
+        if(typeof prefill==='string'&&prefill&&existingSearch.value!==prefill){existingSearch.value=prefill;existingSearch.dispatchEvent(new Event('input'));}
+        existingSearch.focus();return;
+      }
+    }
     const body='<div class="global-search"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="globalSearchInput" type="search" placeholder="Customer, invoice, phone, DSR…" autocomplete="off"></div><div id="globalSearchResults" class="global-search-results"><div class="search-empty">Start typing to search customers, receivables and routes.</div></div></div>';
     UI.openModal('Search all records',body,()=>true,'Close','Open',{hideSave:true});
     const input=$('#globalSearchInput'),results=$('#globalSearchResults');if(!input||!results)return;
@@ -3383,6 +3496,9 @@ ${bodyRows}
       });
     };
     input.oninput=UX.debounce(findResults,100);
+    const seed=typeof prefill==='string'&&prefill?prefill:($('#globalSearchBar')?.value||'');
+    if(seed){input.value=seed;findResults();}
+    input.addEventListener('keydown',event=>{if(event.key==='Enter'){const first=results.querySelector('.search-result');if(first)first.click();}});
     requestAnimationFrame(()=>input.focus());
   };
 
@@ -3590,7 +3706,38 @@ ${bodyRows}
     const nb=$('#navBack');if(nb)nb.onclick=()=>goBack();
     const nf=$('#navForward');if(nf)nf.onclick=()=>goForward();
     const nr=$('#navReload');if(nr)nr.onclick=()=>reloadApp();
-    const sb=$('#searchBtn');if(sb)sb.onclick=openGlobalSearch;
+    const gbar=$('#globalSearchBar');
+    if(gbar){
+      gbar.addEventListener('focus',()=>{openGlobalSearch(gbar.value||'');});
+      gbar.addEventListener('input',UX.debounce(()=>{
+        const palette=$('#globalSearchInput');
+        if($('#modal')?.open&&palette){palette.value=gbar.value;palette.dispatchEvent(new Event('input'));}
+        else if(gbar.value.trim().length>=2){openGlobalSearch(gbar.value);}
+      },180));
+    }
+    const profileBtn=$('#profileBtn'),profileMenu=$('#profileMenu'),profileWrap=$('#profileWrap');
+    const setProfileMenu=open=>{
+      if(!profileMenu)return;
+      profileMenu.hidden=!open;
+      if(profileBtn)profileBtn.setAttribute('aria-expanded',open?'true':'false');
+    };
+    if(profileBtn&&profileMenu){
+      profileBtn.onclick=event=>{event.stopPropagation();setProfileMenu(profileMenu.hidden);};
+      let hoverTimer=null;
+      if(profileWrap){
+        profileWrap.addEventListener('mouseenter',()=>{if(matchMedia('(hover:hover)').matches){clearTimeout(hoverTimer);setProfileMenu(true);}});
+        profileWrap.addEventListener('mouseleave',()=>{clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>setProfileMenu(false),260);});
+      }
+      document.addEventListener('click',event=>{if(profileWrap&&!profileWrap.contains(event.target))setProfileMenu(false);});
+      document.addEventListener('keydown',event=>{if(event.key==='Escape')setProfileMenu(false);});
+    }
+    const pmClose=()=>setProfileMenu(false);
+    const pmProfile=$('#pmProfile');
+    if(pmProfile)pmProfile.onclick=()=>{pmClose();if(Auth.canPage('settings'))go('settings');else UI.toast('Settings are not available for your account.','info');};
+    const pmPassword=$('#pmPassword');if(pmPassword)pmPassword.onclick=()=>{pmClose();Auth.changeOwnPassword();};
+    const pmTheme=$('#pmTheme');if(pmTheme)pmTheme.onclick=()=>{pmClose();const t=Config.get('theme');Config.set('theme',t==='light'?'dark':t==='dark'?'system':'light');applyTheme();renderSettings();UI.toast('Theme: '+Config.get('theme'));};
+    const pmTour=$('#pmTour');if(pmTour)pmTour.onclick=()=>{pmClose();openTour(0);};
+    const pmAbout=$('#pmAbout');if(pmAbout)pmAbout.onclick=()=>{pmClose();openAbout();};
     const ab=$('#addBtn');if(ab)ab.onclick=()=>{if(state.page==='receivables')openReceivableForm();else if(state.page==='customers')openCustomerForm();else if(state.page==='salesmen')openSalesmanForm();else if(state.page==='deliverymen')openDeliveryForm();};
 
     const on=(sel,ev,fn)=>{const el=$(sel);if(el)el[ev]=fn;};
@@ -3639,6 +3786,9 @@ ${bodyRows}
     on('#salesAdd','onclick',()=>openSalesmanForm());
     on('#deliSearch','oninput',UX.debounce(()=>{state.pages.deliverymen=1;renderDeliveryMen();},250));
     on('#deliAdd','onclick',()=>openDeliveryForm());
+    on('#routeSearch','oninput',UX.debounce(()=>{state.pages.routes=1;renderRoutes();},250));
+    on('#routeAdd','onclick',()=>openRouteForm());
+    on('#routeCleanup','onclick',()=>{state.customerRoutesSynced=false;renderRoutes();UI.toast('Routes re-synced from customer data','success');});
     on('#userAdd','onclick',()=>openUserForm());
     on('#usersRefresh','onclick',()=>renderUserManagement(true));
     on('#userSearch','oninput',UX.debounce(()=>renderUserManagement(false),200));
@@ -3729,7 +3879,7 @@ ${bodyRows}
       const tag=(e.target.tagName||'').toUpperCase();
       const typing=['INPUT','TEXTAREA','SELECT'].includes(tag);
       if(e.key==='Escape'){UI.closeModal();if(state.bulk)toggleBulk();return;}
-      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openGlobalSearch();return;}
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();const gb=$('#globalSearchBar');if(gb){gb.focus();gb.select();}else openGlobalSearch();return;}
       if((e.ctrlKey||e.metaKey)&&e.key==='n'){if($('#modal')?.open)return;e.preventDefault();const ab2=$('#addBtn');if(ab2&&ab2.style.display!=='none')ab2.click();}
       if((e.ctrlKey||e.metaKey)&&e.key==='s'){e.preventDefault();const m=$('#modal');if(m&&m.open)$('#modalSave').click();}
       if(e.key==='/'&&!typing){e.preventDefault();const map={receivables:'#rcvSearch',customers:'#custSearch',salesmen:'#salesSearch',deliverymen:'#deliSearch',payments:'#paySearch',audit:'#auditSearch'};const el=$(map[state.page]);if(el)el.focus();}
@@ -3760,7 +3910,7 @@ ${bodyRows}
 
   const api={
     start,go,render,clearSessionData,
-    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,signOutUser,viewUserActivity,viewUserSessions,reviewMerge,openNotifications,openTour,goBack,goForward,reloadApp,assignSalesmanRoutes,
+    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,signOutUser,viewUserActivity,viewUserSessions,reviewMerge,openNotifications,openTour,goBack,goForward,reloadApp,assignSalesmanRoutes,openRouteCustomers,assignRouteSalesmen,setRouteDriver,editRoute:openRouteForm,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,assignDriver,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
