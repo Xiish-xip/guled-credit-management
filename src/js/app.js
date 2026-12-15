@@ -3468,9 +3468,11 @@ ${bodyRows}
         if(typeof prefill==='string'&&prefill&&existingSearch.value!==prefill){existingSearch.value=prefill;existingSearch.dispatchEvent(new Event('input'));}
         existingSearch.focus();return;
       }
+      return;
     }
-    const body='<div class="global-search"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input id="globalSearchInput" type="search" placeholder="Customer, invoice, phone, DSR…" autocomplete="off"></div><div id="globalSearchResults" class="global-search-results"><div class="search-empty">Start typing to search customers, receivables and routes.</div></div></div>';
+    const body='<div class="global-search"><div class="search-box"><input id="globalSearchInput" type="search" placeholder="Customer, invoice, phone, DSR…" autocomplete="off"></div><div id="globalSearchResults" class="global-search-results"><div class="search-empty">Start typing to search customers, receivables and routes.</div></div></div>';
     UI.openModal('Search all records',body,()=>true,'Close','Open',{hideSave:true});
+    window.__paletteOpen=true;
     const input=$('#globalSearchInput'),results=$('#globalSearchResults');if(!input||!results)return;
     const findResults=()=>{
       const q=input.value.trim().toLowerCase();
@@ -3699,6 +3701,7 @@ ${bodyRows}
 
   // ---------------- Bind ----------------
   const bind=()=>{
+    if(bind.__bound)return;bind.__bound=true;
     $$('.nav-item').forEach(n=>n.onclick=e=>{e.preventDefault();go(n.dataset.view);UI.setSidebarOpen(false);});
     const menu=$('#menuBtn');if(menu)menu.onclick=()=>UI.setSidebarOpen(!$('#sidebar').classList.contains('open'));
     const ov=$('#overlay');if(ov)ov.onclick=()=>UI.setSidebarOpen(false);
@@ -3707,9 +3710,25 @@ ${bodyRows}
     const nb=$('#navBack');if(nb)nb.onclick=()=>goBack();
     const nf=$('#navForward');if(nf)nf.onclick=()=>goForward();
     const nr=$('#navReload');if(nr)nr.onclick=()=>reloadApp();
+    let lastPaletteClose=0;
+    const paletteModal=$('#modal');
+    if(paletteModal){
+      paletteModal.addEventListener('close',()=>{
+        const wasPalette=!!window.__paletteOpen;
+        window.__paletteOpen=false;
+        window.__paletteClosedAt=Date.now();
+        if(!wasPalette)return;
+        const gb=$('#globalSearchBar');
+        if(gb)gb.value='';
+        try{window.applyI18n&&window.applyI18n();}catch(e){}
+      });
+    }
     const gbar=$('#globalSearchBar');
     if(gbar){
-      gbar.addEventListener('focus',()=>{openGlobalSearch(gbar.value||'');});
+      gbar.addEventListener('focus',()=>{
+        if(Date.now()-(window.__paletteClosedAt||0)<450){try{gbar.blur();}catch(e){}return;}
+        openGlobalSearch(gbar.value||'');
+      });
       gbar.addEventListener('input',UX.debounce(()=>{
         const palette=$('#globalSearchInput');
         if($('#modal')?.open&&palette){palette.value=gbar.value;palette.dispatchEvent(new Event('input'));}
