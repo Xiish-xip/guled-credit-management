@@ -2235,6 +2235,7 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
                               for row in incoming_by_id.values()}
             required_pairs = {(str(row.get("salesmanId") or ""), str(row.get("deliveryManId") or ""))
                               for row in get_records(db, "rcv")}
+            required_pairs = {(sales_id, delivery_id) for (sales_id, delivery_id) in required_pairs if delivery_id}
             if not required_pairs.issubset(incoming_pairs):
                 raise ValueError("A DSR-route assignment is used by receivables. Reassign those receivables first.")
         if collection in {"sales", "deli"}:

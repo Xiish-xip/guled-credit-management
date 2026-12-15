@@ -49,7 +49,7 @@
     <a class="nav-item" data-view="receivables" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="13" y1="8" x2="13" y2="21"/><line x1="5" y1="4" x2="19" y2="4"/><line x1="5" y1="10" x2="19" y2="10"/><line x1="5" y1="16" x2="19" y2="16"/></svg><span>Receivables</span></a>
     <a class="nav-item" data-view="customers" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg><span>Customers</span></a>
     <a class="nav-item" data-view="salesmen" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Salesmen</span></a>
-    <a class="nav-item" data-view="deliverymen" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Delivery Men</span></a>
+    <a class="nav-item" data-view="deliverymen" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg><span>Routes</span></a>
     <a class="nav-item" data-view="aging" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v16"/></svg><span>Aging Analysis</span></a>
     <a class="nav-item" data-view="payments" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg><span>Payments</span></a>
     <a class="nav-item" data-view="statements" href="#"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg><span>Statements</span></a>
@@ -72,6 +72,11 @@
 <main class="app" id="app">
   <header class="appbar">
     <button class="icon-btn" id="menuBtn" aria-label="Open menu" title="Open menu · or swipe right from the left edge"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
+    <div class="appbar-nav" role="group" aria-label="History and reload">
+      <button class="icon-btn" id="navBack" aria-label="Back" title="Back" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
+      <button class="icon-btn" id="navForward" aria-label="Forward" title="Forward" disabled><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
+      <button class="icon-btn" id="navReload" aria-label="Reload page" title="Reload page"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+    </div>
     <div class="appbar-title"><span id="pageTitle">Dashboard</span><span class="divider">&#8226;</span><span id="pageSub" class="page-sub">Live overview</span></div>
     <div class="appbar-actions">
       <div class="status-indicator" id="onlineStatus"><div class="dot"></div><span>Online</span></div>
@@ -157,7 +162,7 @@
         <svg class="chev-down" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
       <div class="panel-collapse-body" id="dashTeamBodyWrap" hidden>
-        <div class="team-toolbar"><div class="search-box"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="dashTeamSearch" placeholder="Search routes…"></div><span class="desc" id="dashTeamCount"></span></div>
+        <div class="team-toolbar"><div class="search-box"><input type="search" id="dashTeamSearch" placeholder="Search routes…"></div><span class="desc" id="dashTeamCount"></span></div>
         <div class="panel-body table-wrap" id="dashTeamBody"></div>
         <div id="dashTeamPagination" class="pagination"></div>
       </div>
@@ -207,7 +212,7 @@
   <section class="view hidden" id="view-receivables" data-view="receivables" aria-hidden="true">
     <div class="toolbar">
       <div class="toolbar-left">
-        <div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="rcvSearch" placeholder="Search invoices, customers…"></div>
+        <div class="search-box"><input type="search" id="rcvSearch" placeholder="Search invoices, customers…"></div>
         <div class="filters">
           <select id="rcvFilterStatus"><option value="">All Status</option><option value="paid">Paid</option><option value="pending">Pending</option><option value="partial">Partial</option><option value="overdue">Overdue</option></select>
           <select id="rcvFilterDeli"><option value="">All Delivery Men</option></select>
@@ -242,7 +247,7 @@
   <!-- CUSTOMERS -->
   <section class="view hidden" id="view-customers" data-view="customers" aria-hidden="true">
     <div class="toolbar">
-      <div class="toolbar-left"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="custSearch" placeholder="Search customers…"></div></div>
+      <div class="toolbar-left"><div class="search-box"><input type="search" id="custSearch" placeholder="Search name, phone, city…"></div><select id="custFilterRoute" aria-label="Filter by route"><option value="">All routes</option></select><select id="custFilterRegion" aria-label="Filter by region"><option value="">All regions</option></select></div>
       <div class="toolbar-right"><button class="btn-outline" id="custCleanup">Cleanup</button><button class="btn-outline" id="custExport">Export Customers</button><button class="btn-outline" id="custImportErp">Import ERP</button><button class="btn-primary" id="custAdd">+ New Customer</button></div>
     </div>
     <div id="customerQuality" class="quality-panel"></div>
@@ -254,7 +259,7 @@
   <!-- SALESMEN -->
   <section class="view hidden" id="view-salesmen" data-view="salesmen" aria-hidden="true">
     <div class="toolbar">
-      <div class="toolbar-left"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="salesSearch" placeholder="Search salesmen…"></div></div>
+      <div class="toolbar-left"><div class="search-box"><input type="search" id="salesSearch" placeholder="Search salesmen…"></div></div>
       <div class="toolbar-right"><button class="btn-primary" id="salesAdd">+ New Salesman</button></div>
     </div>
     <div class="panel-body table-wrap" id="salesTable"></div>
@@ -264,7 +269,7 @@
   <!-- DELIVERY MEN -->
   <section class="view hidden" id="view-deliverymen" data-view="deliverymen" aria-hidden="true">
     <div class="toolbar">
-      <div class="toolbar-left"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="deliSearch" placeholder="Search delivery men…"></div></div>
+      <div class="toolbar-left"><div class="search-box"><input type="search" id="deliSearch" placeholder="Search delivery men…"></div></div>
       <div class="toolbar-right"><button class="btn-primary" id="deliAdd">+ New Delivery Man</button></div>
      </div>
     <div id="deliFilterBar" class="quality-panel"></div>
@@ -293,7 +298,7 @@
   <!-- PAYMENTS -->
   <section class="view hidden" id="view-payments" data-view="payments" aria-hidden="true">
     <div class="toolbar">
-      <div class="toolbar-left"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="paySearch" placeholder="Search payments…"></div></div>
+      <div class="toolbar-left"><div class="search-box"><input type="search" id="paySearch" placeholder="Search payments…"></div></div>
       <div class="toolbar-right"><button class="btn-primary" id="payAdd">+ Record Payment</button><button class="btn-outline" id="shortAdd">Record Shortage</button><button class="btn-outline" id="payExport">Export</button></div>
     </div>
     <div class="panel full payments-panel">
@@ -313,10 +318,12 @@
     <div class="toolbar statement-toolbar">
       <div class="toolbar-left"><div><strong id="statementHeading">Account statement</strong><div class="desc" id="statementHint">Orders, payments, returned goods and running balance.</div></div></div>
       <div class="toolbar-right" id="statementControls">
-        <select id="statementType" aria-label="Statement type"><option value="customer">Customer</option><option value="salesman">DSR Salesman</option><option value="deliveryman">Delivery Man</option><option value="overview">Route / Region report</option></select>
+        <select id="statementType" aria-label="Statement type"><option value="customer">Customer</option><option value="salesman">DSR Salesman</option><option value="deliveryman">Route</option><option value="overview">Route / Region report</option></select>
         <select id="statementProfile" aria-label="Statement profile"></select>
         <select id="statementRoute" aria-label="Filter by route" hidden></select>
         <select id="statementRegion" aria-label="Filter by region" hidden></select>
+        <select id="statementSalesman" aria-label="Filter by DSR" hidden><option value="all">All DSRs</option></select>
+        <div class="search-box" id="statementSearchWrap" hidden><input type="search" id="statementSearch" placeholder="Search customer…" aria-label="Search customer"></div>
         <select id="statementStatus" aria-label="Filter by balance" hidden><option value="all">All balances</option><option value="owing">Owing something</option><option value="overdue">Overdue</option><option value="credit">Credit (overpaid)</option><option value="clear">Fully settled</option></select>
         <select id="statementRange" aria-label="Statement date range"><option value="all">All available history</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 3 months</option><option value="custom">Custom dates…</option></select><input type="date" id="statementFrom" aria-label="From date" hidden><input type="date" id="statementTo" aria-label="To date" hidden>
         <button class="btn-outline" id="statementExport">Export Excel</button><button class="btn-primary" id="statementPrint">Print / Save PDF</button>
@@ -350,7 +357,7 @@
     <div class="audit-trend" id="auditTrend"></div>
     <div class="toolbar">
       <div class="toolbar-left">
-        <div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="auditSearch" placeholder="Search audit log…"></div>
+        <div class="search-box"><input type="search" id="auditSearch" placeholder="Search audit log…"></div>
         <select id="auditUser" aria-label="Filter by user"><option value="all">All users</option></select>
         <select id="auditAction" aria-label="Filter by action"><option value="all">All actions</option></select>
         <select id="auditEntity" aria-label="Filter by record type"><option value="all">All record types</option></select>
@@ -369,7 +376,7 @@
 
   <!-- USER MANAGEMENT -->
   <section class="view hidden" id="view-users" data-view="users" aria-hidden="true">
-    <div class="toolbar"><div class="toolbar-left"><div><strong>Accounts, roles and team scope</strong><div class="desc">Roles control data and pages. <span id="userPresence"></span> <span class="live-badge" id="userLive"><i></i>Live</span></div></div><div class="users-filters"><div class="search-box"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><input type="search" id="userSearch" placeholder="Search name, username, profile…"></div><select id="userRoleFilter" aria-label="Filter by role"><option value="all">All roles</option><option value="super_admin">Super Admin</option><option value="admin">Admin</option><option value="sales_manager">Sales Manager</option><option value="supervisor">Supervisor</option><option value="deliveryman">Delivery Man</option><option value="salesman">DSR Salesman</option><option value="customer">Customer</option></select><select id="userStatusFilter" aria-label="Filter by status"><option value="all">All statuses</option><option value="online">Online now</option><option value="active">Enabled</option><option value="disabled">Disabled</option><option value="password">Password reset pending</option></select><select id="userSort" aria-label="Sort accounts"><option value="name">Name A–Z</option><option value="role">Role</option><option value="lastSeen">Recently active</option><option value="created">Newest accounts</option></select></div></div><div class="toolbar-right"><button class="btn-outline" id="usersRefresh">Refresh</button><button class="btn-primary" id="userAdd">+ New User</button></div></div>
+    <div class="toolbar"><div class="toolbar-left"><div><strong>Accounts, roles and team scope</strong><div class="desc">Roles control data and pages. <span id="userPresence"></span> <span class="live-badge" id="userLive"><i></i>Live</span></div></div><div class="users-filters"><div class="search-box"><input type="search" id="userSearch" placeholder="Search name, username, profile…"></div><select id="userRoleFilter" aria-label="Filter by role"><option value="all">All roles</option><option value="super_admin">Super Admin</option><option value="admin">Admin</option><option value="sales_manager">Sales Manager</option><option value="supervisor">Supervisor</option><option value="deliveryman">Delivery Man</option><option value="salesman">DSR Salesman</option><option value="customer">Customer</option></select><select id="userStatusFilter" aria-label="Filter by status"><option value="all">All statuses</option><option value="online">Online now</option><option value="active">Enabled</option><option value="disabled">Disabled</option><option value="password">Password reset pending</option></select><select id="userSort" aria-label="Sort accounts"><option value="name">Name A–Z</option><option value="role">Role</option><option value="lastSeen">Recently active</option><option value="created">Newest accounts</option></select></div></div><div class="toolbar-right"><button class="btn-outline" id="usersRefresh">Refresh</button><button class="btn-primary" id="userAdd">+ New User</button></div></div>
     <div class="audit-stats" id="userStats"></div>
     <div class="role-overview" id="roleOverview"></div>
     <div class="panel-body table-wrap" id="usersTable"></div>
