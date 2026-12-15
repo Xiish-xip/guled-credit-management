@@ -2647,18 +2647,27 @@ const App=(()=>{
           const goods=p.type==='goods_return';
           allRows.push({receivableId:r.id,paymentId:p.id,date:p.date||p.createdAt||'',kind:goods?'Goods returned':'Cash collected',reference:invoice,customer:customerName(r.customerId),debit:0,cash:goods?0:(p.amount||0),returned:goods?(p.amount||0):0,collector:p.collectorName||'—',details:goods?`${p.returnQuantity||''} × ${p.returnItem||'item'} — ${p.returnReason||''}`:(p.method||'Cash')+(p.reference?' · '+p.reference:'')});
         });
+        // Some imported opening-balance rows carry an explicit sheet BALANCE that
+        // differs from DENI - MALIPO (e.g. DENI 97,000, MALIPO 97,000, BALANCE 97,000).
+        // Add a clearly-labelled adjustment so the ledger closes at the real balance.
+        const returnsAll=payments.filter(p=>p.receivableId===r.id&&p.type==='goods_return').reduce((sum,p)=>sum+(p.amount||0),0);
+        const expectedBalance=Number(r.amount||0)-Number(r.paid||0)-returnsAll;
+        const drift=Math.round((Number(r.balance||0)-expectedBalance)*100)/100;
+        if(Math.abs(drift)>=0.5){
+          allRows.push({receivableId:r.id,date:r.created||r.sourceDate||Data.today(),kind:drift>0?'Adjustment · opening sheet balance':'Adjustment · opening sheet credit',reference:invoice,customer:customerName(r.customerId),debit:0,cash:0,returned:0,adjust:drift,collector:'',details:`${UI.formatMoney(Math.abs(drift))} · Opening sheet balance differs from DENI − MALIPO; adjusted to match the sheet`});
+        }
       });
       if(type==='salesman')workerShortages.forEach(s=>allRows.push(shortageRow(s)));
     }
     allRows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.reference||'').localeCompare(String(b.reference||'')));
     const visible=allRows.filter(row=>inPeriod(row.date));
     const beforeStart=row=>rangeStart&&String(row.date||'').slice(0,10)<rangeStart;
-    const openingBalance=type==='deliveryman'?0:(rangeStart?allRows.filter(beforeStart):[]).reduce((sum,row)=>sum+(row.debit||0)-(row.cash||0)-(row.returned||0),0);
+    const openingBalance=type==='deliveryman'?0:(rangeStart?allRows.filter(beforeStart):[]).reduce((sum,row)=>sum+(row.debit||0)-(row.cash||0)-(row.returned||0)+(row.adjust||0),0);
     let balance=openingBalance;
-    const rows=visible.map(row=>{balance+=(row.debit||0)-(row.cash||0)-(row.returned||0);return {...row,balance};});
+    const rows=visible.map(row=>{balance+=(row.debit||0)-(row.cash||0)-(row.returned||0)+(row.adjust||0);return {...row,balance};});
     if(rangeStart&&type!=='deliveryman'&&openingBalance!==0)rows.unshift({date:rangeStart,kind:'Opening balance',reference:'',customer:'',debit:0,cash:0,returned:0,collector:'',balance:openingBalance,details:'Balance brought forward'});
     state.statementRows=rows;
-    const debit=visible.reduce((sum,row)=>sum+(row.debit||0),0),cash=visible.reduce((sum,row)=>sum+(row.cash||0),0),returned=visible.reduce((sum,row)=>sum+(row.returned||0),0);
+    const debit=visible.reduce((sum,row)=>sum+(row.debit||0),0),cash=visible.reduce((sum,row)=>sum+(row.cash||0),0),returned=visible.reduce((sum,row)=>sum+(row.returned||0),0),adjustTotal=visible.reduce((sum,row)=>sum+(row.adjust||0),0);
     const outstanding=scoped.reduce((sum,r)=>sum+(r.balance||0),0);
     if(heading)heading.textContent=(type==='customer'?'Customer':type==='salesman'?'DSR Salesman':'Route')+' statement · '+(profile?(type==='deliveryman'?profileLabel(profile):profile.name):'');
     if(hint)hint.textContent=customerOnly?`${Config.get('companyName')||'Guled Credit Management'} · Your private account activity and balances.`:'Orders, cash collections, returned goods and balance activity. Server access rules limit the history available to this account.';
@@ -2666,15 +2675,16 @@ const App=(()=>{
     const shortOpenAmount=shortOpen.reduce((sum,s)=>sum+(s.amount||0),0);
     const shortageChip=workerShortages.length?{label:'Open shortages',value:shortOpen.length?UI.formatMoney(shortOpenAmount):'None',danger:shortOpen.length>0&&shortOpenAmount>0}:null;
     let summaryItems;
-    const periodClosing=openingBalance+debit-cash-returned;
+    const periodClosing=openingBalance+debit-cash-returned+adjustTotal;
     if(type==='deliveryman'){
       summaryItems=[{label:'Assigned orders',value:String(scoped.length)},{label:'Awaiting delivery',value:String(scoped.filter(r=>(r.deliveryStatus||'pending')==='pending').length)},{label:'Cash collected',value:UI.formatMoney(cash)},{label:'Returned goods credit',value:UI.formatMoney(returned)},...(shortageChip?[shortageChip]:[]),{label:'Route balance outstanding',value:UI.formatMoney(outstanding),accent:true}];
     }else{
-      summaryItems=[{label:'Opening balance',value:UI.formatMoney(openingBalance)},{label:type==='customer'?'Total invoiced':'Orders / opening debits',value:UI.formatMoney(debit)},{label:type==='customer'?'Payments made':'Cash collected',value:UI.formatMoney(cash)},{label:'Goods returned',value:UI.formatMoney(returned)},{label:shortageChip&&type==='salesman'?'Open shortages':'Outstanding now',value:shortageChip&&type==='salesman'?shortageChip.value:UI.formatMoney(outstanding),danger:!!(shortageChip&&type==='salesman'&&shortageChip.danger)},...(type==='salesman'&&shortageChip?[]:[]),{label:'Closing balance',value:UI.formatMoney(periodClosing),accent:true}];
+      summaryItems=[{label:'Opening balance',value:UI.formatMoney(openingBalance)},{label:type==='customer'?'Total invoiced':'Orders / opening debits',value:UI.formatMoney(debit)},{label:type==='customer'?'Payments made':'Cash collected',value:UI.formatMoney(cash)},{label:'Goods returned',value:UI.formatMoney(returned)},...(adjustTotal?[{label:'Balance adjustments',value:UI.formatMoney(adjustTotal)}]:[]),{label:shortageChip&&type==='salesman'?'Open shortages':'Outstanding now',value:shortageChip&&type==='salesman'?shortageChip.value:UI.formatMoney(outstanding),danger:!!(shortageChip&&type==='salesman'&&shortageChip.danger)},...(type==='salesman'&&shortageChip?[{label:'Outstanding now',value:UI.formatMoney(outstanding)}]:[]),{label:'Closing balance',value:UI.formatMoney(periodClosing),accent:true}];
     }
     const summary=$('#statementSummary');
     if(summary){
       summary.innerHTML=summaryItems.map(item=>`<div class="statement-metric${item.accent?' outstanding':''}${item.danger?' metric-danger':''}"><span>${UI.escapeHtml(item.label)}</span><strong>${UI.escapeHtml(item.value)}</strong></div>`).join('');
+      summary.innerHTML+='<div class="stmt-closing-note">Closing balance = opening + debits − cash − returns (+ any opening-sheet adjustments) for the selected period · Outstanding now = current total of every open invoice.</div>';
       if(customerOnly&&profile){const companyPhone=Config.get('companyPhone'),companyEmail=Config.get('companyEmail'),companyAddress=Config.get('companyAddress');summary.innerHTML+=`<div class="statement-profile"><strong>Your account:</strong> ${UI.escapeHtml(profile.phone||'Phone not recorded')} · ${UI.escapeHtml(profile.email||'Email not recorded')} · ${UI.escapeHtml([profile.address,profile.city].filter(Boolean).join(', ')||'Address not recorded')} · ${UI.escapeHtml(profile.group||'Customer')} · Credit terms ${Number(profile.termsDays||0)} days${profile.creditLimit?` · Credit limit ${UI.formatMoney(profile.creditLimit)}`:''}<br><strong>${UI.escapeHtml(Config.get('companyName')||'Guled Credit Management')}:</strong> ${UI.escapeHtml(Config.get('companyTagline')||'')} · ${UI.escapeHtml(companyPhone||'')} · ${UI.escapeHtml(companyEmail||'')} · ${UI.escapeHtml(companyAddress||'')}</div>`;}
     }
     const columns=type==='deliveryman'?

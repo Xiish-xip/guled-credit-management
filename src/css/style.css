@@ -758,6 +758,7 @@ body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after{sc
 .statement-metric.metric-danger span{color:var(--dangerText)}
 .payments-panel .list-summary{margin:calc(.625rem * var(--density)) calc(1.125rem * var(--density)) 0}
 .panel-foot-row{display:flex;justify-content:flex-end;padding:calc(.5rem * var(--density)) calc(1.125rem * var(--density));border-top:1px solid var(--border)}
+.stmt-closing-note{grid-column:1/-1;font-size:0.65rem;color:var(--muted);padding:0 2px;line-height:1.5}
 .statement-profile{grid-column:1/-1;padding:calc(0.5625rem * var(--density)) calc(0.75rem * var(--density));color:var(--muted);font-size:0.75rem}
 .customer-welcome{margin:calc(1.125rem * var(--density)) calc(1.375rem * var(--density)) 0;padding:calc(1.25rem * var(--density)) calc(1.375rem * var(--density));border:1px solid color-mix(in srgb,var(--accent) 28%,var(--border));border-radius:var(--radiusLg);background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 11%,var(--surface)),var(--surface));display:flex;justify-content:space-between;align-items:center;gap:calc(1rem * var(--density))}
 .customer-welcome span{color:var(--accent);font-size:0.625rem;font-weight:900;text-transform:uppercase;letter-spacing:.8px}
