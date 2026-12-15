@@ -359,27 +359,41 @@
   </section>
 
   <section class="view hidden" id="view-statements" data-view="statements" aria-hidden="true">
-    <div class="toolbar statement-toolbar">
-      <div class="toolbar-left"><div><strong id="statementHeading">Account statement</strong><div class="desc" id="statementHint">Orders, payments, returned goods and running balance.</div></div></div>
-      <div class="toolbar-right" id="statementControls">
-        <select id="statementType" aria-label="Statement type"><option value="customer">Customer</option><option value="salesman">DSR Salesman</option><option value="deliveryman">Route</option><option value="overview">Route / Region report</option></select>
-        <select id="statementProfile" aria-label="Statement profile"></select>
-        <button class="btn-outline" id="statementExport">Export Excel</button><button class="btn-primary" id="statementPrint">Print / Save PDF</button>
+    <div class="stmt-builder">
+      <div class="stmt-builder-head">
+        <div class="stmt-title"><strong id="statementHeading">Account statement</strong><div class="desc" id="statementHint">Orders, payments, returned goods and running balance.</div></div>
+        <div class="stmt-actions">
+          <button class="btn-outline" id="statementExport">Export Excel</button>
+          <button class="btn-primary" id="statementPrint">Print / Save PDF</button>
+        </div>
       </div>
-    </div>
-    <div class="statement-filter-grid" id="statementFilterGrid" hidden>
-      <div class="sf-field"><label for="statementDriver">Delivery Man</label><select id="statementDriver" aria-label="Filter by delivery man"><option value="">All delivery men</option></select></div>
-      <div class="sf-field"><label for="statementSalesman">DSR Salesman</label><select id="statementSalesman" aria-label="Filter by DSR"><option value="all">All DSRs</option></select></div>
-      <div class="sf-field"><label for="statementRoute">Route</label><select id="statementRoute" aria-label="Filter by route"><option value="">All routes</option></select></div>
-      <div class="sf-field"><label for="statementRegion">Region</label><select id="statementRegion" aria-label="Filter by region"><option value="">All regions</option></select></div>
-      <div class="sf-field"><label for="statementCustomer">Customer</label><select id="statementCustomer" aria-label="Filter by customer"><option value="">All customers</option></select></div>
-      <div class="sf-field"><label for="statementStatus">Balance</label><select id="statementStatus" aria-label="Filter by balance"><option value="all">All balances</option><option value="owing">Owing something</option><option value="overdue">Overdue</option><option value="credit">Credit (overpaid)</option><option value="clear">Fully settled</option></select></div>
-      <div class="sf-field"><label for="statementRange">Period</label><select id="statementRange" aria-label="Statement date range"><option value="all">All available history</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 3 months</option><option value="custom">Custom dates…</option></select></div>
-      <div class="sf-field" id="statementFromField" hidden><label for="statementFrom">From date</label><input type="date" id="statementFrom" aria-label="From date"></div>
-      <div class="sf-field" id="statementToField" hidden><label for="statementTo">To date</label><input type="date" id="statementTo" aria-label="To date"></div>
-      <div class="sf-field"><label for="statementSearch">Search</label><div class="search-box"><input type="search" id="statementSearch" placeholder="Search customer…" aria-label="Search customer"></div></div>
+      <div class="stmt-primary-row" id="statementControls">
+        <div class="sf-field"><label for="statementType">Statement type</label><select id="statementType" aria-label="Statement type"><option value="customer">Customer</option><option value="salesman">DSR Salesman</option><option value="deliveryman">Route</option><option value="overview">Route / Region report</option></select></div>
+        <div class="sf-field" id="statementProfileField"><label for="statementProfile">Profile</label><select id="statementProfile" aria-label="Statement profile"></select></div>
+        <div class="sf-field"><label for="statementRange">Period</label><select id="statementRange" aria-label="Statement date range"><option value="all">All available history</option><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 3 months</option><option value="custom">Custom dates…</option></select></div>
+        <div class="sf-field" id="statementFromField" hidden><label for="statementFrom">From date</label><input type="date" id="statementFrom" aria-label="From date"></div>
+        <div class="sf-field" id="statementToField" hidden><label for="statementTo">To date</label><input type="date" id="statementTo" aria-label="To date"></div>
+      </div>
+      <div class="statement-filter-grid" id="statementFilterGrid" hidden>
+        <div class="sf-field"><label for="statementDriver">Delivery Man</label><select id="statementDriver" aria-label="Filter by delivery man"><option value="">All delivery men</option></select></div>
+        <div class="sf-field"><label for="statementSalesman">DSR Salesman</label><select id="statementSalesman" aria-label="Filter by DSR"><option value="all">All DSRs</option></select></div>
+        <div class="sf-field"><label for="statementRoute">Route</label><select id="statementRoute" aria-label="Filter by route"><option value="">All routes</option></select></div>
+        <div class="sf-field"><label for="statementRegion">Region</label><select id="statementRegion" aria-label="Filter by region"><option value="">All regions</option></select></div>
+        <div class="sf-field"><label for="statementCustomer">Customer</label><select id="statementCustomer" aria-label="Filter by customer"><option value="">All customers</option></select></div>
+        <div class="sf-field"><label for="statementStatus">Balance</label><select id="statementStatus" aria-label="Filter by balance"><option value="all">All balances</option><option value="owing">Owing something</option><option value="overdue">Overdue</option><option value="credit">Credit (overpaid)</option><option value="clear">Fully settled</option></select></div>
+        <div class="sf-field"><label for="statementSearch">Search</label><div class="search-box"><input type="search" id="statementSearch" placeholder="Search customer…" aria-label="Search customer"></div></div>
+        <div class="sf-field sf-reset"><label>&nbsp;</label><button type="button" class="btn-outline btn-sm" id="statementResetFilters">Reset filters</button></div>
+      </div>
+      <div class="stmt-active-filters" id="statementActiveFilters" hidden></div>
     </div>
     <div class="statement-summary" id="statementSummary"></div>
+    <div class="stmt-caption-bar">
+      <div class="stmt-caption-main"><strong id="statementCaption">Activity</strong><span class="desc" id="statementCaptionSub"></span></div>
+      <div class="stmt-caption-tools">
+        <span class="stmt-period-chip" id="statementPeriodChip"></span>
+        <span class="stmt-sort-wrap"><label for="statementSort">Sort</label><select id="statementSort" aria-label="Sort order"></select></span>
+      </div>
+    </div>
     <div class="panel-body table-wrap" id="statementTable"></div>
     <div id="statementPagination" class="pagination"></div>
   </section>

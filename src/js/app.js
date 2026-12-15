@@ -2337,10 +2337,22 @@ const App=(()=>{
   };
 
   // ---------------- Customer, salesman and delivery statements ----------------
+  const openCustomerStatement=customerId=>{
+    if(!customerId)return;
+    state.statementTypeOverride='customer';state.statementTypeChosen=true;state.statementProfileId=customerId;state.statementTypeOverride='customer';
+    state.pendingStatementOpen=customerId;
+    go('statements');
+  };
+  const resetStatementFilters=()=>{
+    const setVal=(id,val)=>{const el=$('#'+id);if(el)el.value=val;};
+    setVal('statementDriver','');setVal('statementSalesman','all');setVal('statementRoute','');setVal('statementRegion','');
+    setVal('statementCustomer','');setVal('statementStatus','all');setVal('statementSearch','');
+    setVal('statementSort','owes-desc');setVal('statementRange','all');setVal('statementFrom','');setVal('statementTo','');
+    state.pendingStatementRoute=null;state.pages.statements=1;renderStatements();UI.toast('Statement filters cleared','info');
+  };
   const renderStatements=()=>{
     const current=Auth.currentUser(),customerOnly=current?.role==='customer';
-    const typeSelect=$('#statementType'),profileSelect=$('#statementProfile'),rangeSelect=$('#statementRange');
-    const controls=$('#statementControls');if(controls)controls.classList.toggle('customer-portal',customerOnly);
+    const typeSelect=$('#statementType'),profileSelect=$('#statementProfile'),profileField=$('#statementProfileField'),rangeSelect=$('#statementRange');
     const canCustomer=customerOnly||Auth.can('viewCustomerStatements');
     if(typeSelect){
       const prevType=typeSelect.value;
@@ -2360,31 +2372,63 @@ const App=(()=>{
     const key=type==='customer'?KEYS.cust:type==='salesman'?KEYS.sales:KEYS.deli;
     const profileRows=Data.list(key);
     const profileLabel=item=>type==='deliveryman'?`${routeDisplayName(item)}${item.erpRoute?'':` · ${item.name}`}`:item.name;
-    if(profileSelect){profileSelect.hidden=customerOnly;profileSelect.innerHTML=profileRows.map(item=>`<option value="${UI.escapeHtml(item.id)}">${UI.escapeHtml(profileLabel(item))}</option>`).join('');
-      const desired=customerOnly?current.profileId:(state.statementProfileId||profileSelect.value||profileRows[0]?.id||'');
+    if(profileSelect){
+      profileSelect.innerHTML=profileRows.map(item=>`<option value="${UI.escapeHtml(item.id)}">${UI.escapeHtml(profileLabel(item))}</option>`).join('');
+      const desired=customerOnly?current.profileId:((state.pendingStatementOpen&&type==='customer'?state.pendingStatementOpen:'')||state.statementProfileId||profileSelect.value||profileRows[0]?.id||'');
       profileSelect.value=profileRows.some(item=>item.id===desired)?desired:(profileRows[0]?.id||'');
       state.statementProfileId=profileSelect.value;
     }
+    if(state.pendingStatementOpen&&type==='customer')state.pendingStatementOpen=null;
     if(rangeSelect&&!rangeSelect.value)rangeSelect.value='all';
     const fromInput=$('#statementFrom'),toInput=$('#statementTo');
     const fromField=$('#statementFromField'),toField=$('#statementToField');
     const isCustom=rangeSelect?.value==='custom';
     if(fromField)fromField.hidden=!isCustom;
     if(toField)toField.hidden=!isCustom;
+    const rangeVal=rangeSelect?.value||'all';
+    let rangeStart='',rangeEnd='';
+    if(isCustom){rangeStart=fromInput?.value||'';rangeEnd=toInput?.value||'';}
+    else{
+      const days=parseInt(rangeVal,10)||0;
+      if(days){const cutoff=new Date(Data.today()+'T00:00:00Z');cutoff.setUTCDate(cutoff.getUTCDate()-days);rangeStart=cutoff.toISOString().slice(0,10);}
+    }
+    const rangeLabel=isCustom
+      ?(rangeStart&&rangeEnd?UI.formatDate(rangeStart)+' → '+UI.formatDate(rangeEnd):rangeStart?UI.formatDate(rangeStart)+' → '+UI.formatDate(Data.today()):rangeEnd?'Up to '+UI.formatDate(rangeEnd):'Choose dates')
+      :(rangeSelect?.selectedOptions?.[0]?.textContent||'All available history');
+    const inPeriod=date=>{const d=String(date||'').slice(0,10);return (!rangeStart||d>=rangeStart)&&(!rangeEnd||d<=rangeEnd);};
     const profileId=customerOnly?current.profileId:profileSelect?.value;
     const profile=profileRows.find(item=>item.id===profileId);
     const records=Data.list(KEYS.rcv),payments=Data.list(KEYS.pay),customers=Data.list(KEYS.cust);
     const routeSelect=$('#statementRoute'),regionSelect=$('#statementRegion'),statusSelect=$('#statementStatus'),printBtn=$('#statementPrint');
     const salesmanSelect=$('#statementSalesman'),searchInput=$('#statementSearch');
     const driverSelect=$('#statementDriver'),customerSelect=$('#statementCustomer'),filterGrid=$('#statementFilterGrid');
+    const sortSelect=$('#statementSort');
+    const exportBtn=$('#statementExport');
+    const heading=$('#statementHeading'),hint=$('#statementHint');
+    const caption=$('#statementCaption'),captionSub=$('#statementCaptionSub'),periodChip=$('#statementPeriodChip');
+    const activeBox=$('#statementActiveFilters');
     const isOverview=type==='overview';
-    if(profileSelect)profileSelect.hidden=customerOnly||isOverview;
+    if(profileField)profileField.hidden=customerOnly||isOverview;
+    else if(profileSelect)profileSelect.hidden=customerOnly||isOverview;
     if(filterGrid)filterGrid.hidden=!isOverview;
     if(printBtn)printBtn.hidden=isOverview;
+    if(exportBtn)exportBtn.textContent=isOverview?'Export':'Export Excel';
+    if(activeBox)activeBox.hidden=!isOverview;
+    if(periodChip)periodChip.textContent=rangeLabel;
+    if(sortSelect){
+      const prevSort=sortSelect.value;
+      if(isOverview){
+        const options=[['owes-desc','Highest owing'],['owes-asc','Lowest owing'],['name','Name A–Z'],['billed-desc','Billed high→low'],['collected-desc','Collected high→low'],['overdue-desc','Overdue high→low'],['activity-desc','Latest activity']];
+        sortSelect.innerHTML=options.map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
+        sortSelect.value=options.some(o=>o[0]===prevSort)?prevSort:'owes-desc';
+        sortSelect.closest('.stmt-sort-wrap').hidden=false;
+      }else{
+        sortSelect.innerHTML='';
+        sortSelect.closest('.stmt-sort-wrap').hidden=true;
+      }
+    }
     if(isOverview){
-      // ---- Route / Region report with a cascading filter matrix:
-      // Delivery Man → DSR Salesman → Route → Region → Customer. Each
-      // selection narrows the options below it; stale choices reset safely.
+      // ================= Route / Region report — cascading filters =================
       const routes=Data.list(KEYS.deli),sales=Data.list(KEYS.sales),assignAll=Data.list(KEYS.assign);
       const drivers=routes.filter(r=>!r.erpRoute);
       const routeDir=routesDirectory();
@@ -2410,8 +2454,9 @@ const App=(()=>{
         driverSelect.value=drivers.some(d=>d.id===target)?target:'';
       }
       const driverId=driverSelect?.value||'';
+      const driverRec=driverId?routes.find(r=>r.id===driverId):null;
       const afterDriver=driverId?customers.filter(c=>customerDriver(c)===driverId):customers;
-      // 2. DSR Salesman — narrowed to salesmen serving the chosen delivery man
+      // 2. DSR Salesman — narrowed to salesmen serving the chosen driver
       if(salesmanSelect){
         const prev=salesmanSelect.value||'all';
         let available;
@@ -2425,15 +2470,16 @@ const App=(()=>{
         salesmanSelect.value=[...salesmanSelect.options].some(o=>o.value===prev)?prev:'all';
       }
       const salesmanFilter=salesmanSelect?.value||'all';
+      const dsrRec=sales.find(s2=>s2.id===salesmanFilter);
       const afterDsr=salesmanFilter!=='all'?afterDriver.filter(c=>c.salesmanId===salesmanFilter):afterDriver;
-      // 3. Route — narrowed to the routes this DSR interacted with / driver routes
+      // 3. Route — narrowed to routes this DSR interacted with / driver routes
       if(routeSelect){
         const prevPending=state.pendingStatementRoute||'';
         if(state.pendingStatementRoute)state.pendingStatementRoute=null;
         let names;
         if(driverId){
           names=new Set();afterDsr.forEach(c=>{const r=customerRoute(c);if(r)names.add(r);});
-          const drv=routes.find(r=>r.id===driverId);const rl=drv?routeDisplayName(drv):'';if(rl)names.add(rl);
+          const rl=driverRec?routeDisplayName(driverRec):'';if(rl)names.add(rl);
         }else if(salesmanFilter!=='all'){
           names=new Set();afterDsr.forEach(c=>{const r=customerRoute(c);if(r)names.add(r);});
           assignAll.filter(a=>a.salesmanId===salesmanFilter).forEach(a=>{const rl=routeLabelById(a.deliveryManId);if(rl)names.add(rl);});
@@ -2472,12 +2518,7 @@ const App=(()=>{
         customerSelect.value=list.some(c=>c.id===prev)?prev:'';
       }
       const customerFilter=customerSelect?.value||'';
-      const rangeStart=fromInput?.value||'',rangeEnd=toInput?.value||'';
-      const days=parseInt(rangeSelect?.value||'all',10)||0;
-      let autoStart='';
-      if(days){const cutoff=new Date(Data.today()+'T00:00:00Z');cutoff.setUTCDate(cutoff.getUTCDate()-days);autoStart=cutoff.toISOString().slice(0,10);}
-      const inPeriod=date=>{const d=String(date||'').slice(0,10);const start=rangeStart||autoStart;return (!start||d>=start)&&(!rangeEnd||d<=rangeEnd);};
-      const routeName=routeLabelById;
+      const customerRec=customerFilter?customers.find(c=>c.id===customerFilter):null;
       const dsrName=sid=>sales.find(x=>x.id===sid)?.name||'—';
       const byCustomer={};
       records.forEach(r=>{const id=r.customerId;if(!id)return;(byCustomer[id]=byCustomer[id]||{rows:[]}).rows.push(r);});
@@ -2488,53 +2529,98 @@ const App=(()=>{
       const report=[];
       base.forEach(c=>{
         const group=byCustomer[c.id]||{rows:[]};
-        if(routeFilter&&customerRoute(c)!==routeFilter)return;
-        if(regionFilter&&String(c.city||'')!==regionFilter&&String((c.erp||{}).region||'')!==regionFilter)return;
-        if(salesmanFilter!=='all'&&String(group.rows[0]?.salesmanId||c.salesmanId||'')!==salesmanFilter)return;
-        if(overviewSearch&&!`${c.name} ${(c.aliases||[]).join(' ')} ${c.phone||''} ${c.code||''} ${c.tin||''}`.toLowerCase().includes(overviewSearch))return;
+        if(statusFilter==='owing'&&group.rows.reduce((sum,r)=>sum+(r.balance||0),0)<=0)return;
         const billed=group.rows.filter(r=>inPeriod(r.created||r.sourceDate)).reduce((sum,r)=>sum+(r.amount||0),0);
         const rcvIds=new Set(group.rows.map(r=>r.id));
-        const collected=payments.filter(p=>rcvIds.has(p.receivableId)&&inPeriod(p.date||p.createdAt)).reduce((sum,p)=>sum+(p.amount||0),0);
+        const periodPays=payments.filter(p=>rcvIds.has(p.receivableId)&&inPeriod(p.date||p.createdAt));
+        const collected=periodPays.filter(p=>p.type!=='goods_return').reduce((sum,p)=>sum+(p.amount||0),0);
+        const returnAmount=periodPays.filter(p=>p.type==='goods_return').reduce((sum,p)=>sum+(p.amount||0),0);
         const owes=group.rows.reduce((sum,r)=>sum+(r.balance||0),0);
         const overdue=group.rows.reduce((sum,r)=>sum+overdueAmount(r),0);
         const lastActivity=[...group.rows.map(r=>r.created||r.sourceDate||''),...payments.filter(p=>rcvIds.has(p.receivableId)).map(p=>p.date||p.createdAt||'')].filter(Boolean).sort().pop()||'';
-        if(statusFilter==='owing'&&owes<=0)return;
         if(statusFilter==='clear'&&(owes!==0||!group.rows.length))return;
         if(statusFilter==='credit'&&owes>=0)return;
         if(statusFilter==='overdue'&&overdue<=0)return;
-        report.push({c,billed,collected,owes,overdue,lastActivity,dsr:dsrName(group.rows[0]?.salesmanId||c.salesmanId),route:customerRoute(c)||'—'});
+        const region=customerRegion(c)||'—';
+        report.push({c,name:c.name,invoices:group.rows.length,region,dsr:dsrName(group.rows[0]?.salesmanId||c.salesmanId),route:customerRoute(c)||'—',billed,collected,returnAmount,owes,overdue,lastActivity});
       });
-      report.sort((a,b)=>b.owes-a.owes||String(a.c.name).localeCompare(String(b.c.name)));
-      const totals=report.reduce((acc,r)=>{acc.owed+=Math.max(0,r.owes);acc.overdue+=r.overdue;acc.billed+=r.billed;acc.collected+=r.collected;return acc;},{owed:0,overdue:0,billed:0,collected:0});
-      const heading=$('#statementHeading'),hint=$('#statementHint');
+      const sortMode=sortSelect?.value||'owes-desc';
+      const cmp={
+        'owes-desc':(a,b)=>b.owes-a.owes||String(a.name).localeCompare(String(b.name)),
+        'owes-asc':(a,b)=>a.owes-b.owes||String(a.name).localeCompare(String(b.name)),
+        'name':(a,b)=>String(a.name).localeCompare(String(b.name)),
+        'billed-desc':(a,b)=>b.billed-a.billed||b.owes-a.owes,
+        'collected-desc':(a,b)=>b.collected-a.collected||b.owes-a.owes,
+        'overdue-desc':(a,b)=>b.overdue-a.overdue||b.owes-a.owes,
+        'activity-desc':(a,b)=>String(b.lastActivity||'').localeCompare(String(a.lastActivity||''))||b.owes-a.owes
+      }[sortMode]||((a,b)=>b.owes-a.owes);
+      report.sort(cmp);
+      const totals=report.reduce((acc,r)=>{acc.invoices+=r.invoices;acc.billed+=r.billed;acc.collected+=r.collected;acc.returnAmount+=r.returnAmount;acc.owes+=r.owes;acc.overdue+=r.overdue;return acc;},{invoices:0,billed:0,collected:0,returnAmount:0,owes:0,overdue:0});
+      const rate=totals.billed>0?Math.round(totals.collected/totals.billed*100)+'%':'—';
+      const overdueCount=report.filter(r=>r.overdue>0).length;
+      const creditTotal=report.filter(r=>r.owes<0).reduce((sum,r)=>sum+Math.abs(r.owes),0);
       if(heading)heading.textContent='Route / Region report';
       if(hint)hint.textContent=current?.role==='salesman'?'Your customers, what each owes and recent activity.':current?.role==='deliveryman'?'Your route\'s customers, what each owes and recent activity.':current?.role==='supervisor'?'Your group\'s customers, what each owes and recent activity.':'Every customer, filtered by route and region — balances respect this account\'s access rules.';
       const summary=$('#statementSummary');
-      if(summary)summary.innerHTML=[
-        {label:'Customers',value:String(report.length)},
-        {label:'Billed in period',value:UI.formatMoney(totals.billed)},
-        {label:'Collected in period',value:UI.formatMoney(totals.collected)},
-        {label:'Owing now',value:UI.formatMoney(totals.owed),accent:true},
-        ...(totals.overdue?[{label:'Overdue',value:UI.formatMoney(totals.overdue),danger:true}]:[])
-      ].map(item=>`<div class="statement-metric${item.accent?' outstanding':''}${item.danger?' metric-danger':''}"><span>${UI.escapeHtml(item.label)}</span><strong>${item.value}</strong></div>`).join('');
-      const per=Config.get('itemsPerPage')||10;const startIdx=(state.pages.statements-1)*per;const page=report.slice(startIdx,startIdx+per);
+      if(summary){
+        const items=[
+          {label:'Customers',value:String(report.length)},
+          {label:'Billed in period',value:UI.formatMoney(totals.billed)},
+          {label:'Collected in period',value:UI.formatMoney(totals.collected)},
+          {label:'Goods returned (credit)',value:UI.formatMoney(totals.returnAmount)},
+          {label:'Owing now',value:UI.formatMoney(totals.owes),accent:true},
+          {label:'Overdue',value:UI.formatMoney(totals.overdue),danger:totals.overdue>0},
+          {label:'Collection rate',value:rate},
+          {label:'Overdue customers',value:String(overdueCount),danger:overdueCount>0}
+        ];
+        if(creditTotal>0)items.push({label:'Credit balances',value:UI.formatMoney(creditTotal)});
+        summary.innerHTML=items.map(item=>`<div class="statement-metric${item.accent?' outstanding':''}${item.danger?' metric-danger':''}"><span>${UI.escapeHtml(item.label)}</span><strong>${UI.escapeHtml(item.value)}</strong></div>`).join('');
+      }
+      const filterBits=[];
+      if(driverId&&driverRec)filterBits.push('Delivery Man: '+driverRec.name);
+      if(salesmanFilter!=='all'&&dsrRec)filterBits.push('DSR: '+dsrRec.name);
+      if(routeFilter)filterBits.push('Route: '+routeFilter);
+      if(regionFilter)filterBits.push('Region: '+regionFilter);
+      if(customerRec)filterBits.push('Customer: '+customerRec.name);
+      if(statusFilter!=='all')filterBits.push('Balance: '+({owing:'Owing',overdue:'Overdue',credit:'Credit',clear:'Settled'}[statusFilter]||statusFilter));
+      if(overviewSearch)filterBits.push('Search: '+overviewSearch);
+      if(isCustom&&(rangeStart||rangeEnd))filterBits.push('Dates: '+rangeLabel);
+      if(activeBox){
+        activeBox.hidden=!filterBits.length;
+        activeBox.innerHTML=filterBits.length?`<span class="stmt-chips-label">Active filters</span>${filterBits.map(bit=>`<span class="stmt-chip">${UI.escapeHtml(bit)}</span>`).join('')}<button type="button" class="stmt-chip-clear" onclick="App.resetStatementFilters()">Clear all</button>`:'';
+      }
+      if(caption)caption.textContent='Customer report';
+      if(captionSub)captionSub.textContent=`${report.length} customer${report.length===1?'':'s'} · ${filterBits.length?filterBits.join(' · '):'All customers'}`;
+      const per=Config.get('itemsPerPage')||10;
+      const totalPages=Math.max(1,Math.ceil(report.length/per));
+      if((state.pages.statements||1)>totalPages)state.pages.statements=totalPages;
+      const startIdx=((state.pages.statements||1)-1)*per;const page=report.slice(startIdx,startIdx+per);
       UI.table($('#statementTable'),[
-        {key:'name',label:'Customer',type:'html',render:r=>`${entityLink('customer',r.c.id,r.c.name)}`},
-        {key:'dsr',label:'DSR'},{key:'route',label:'Route',type:'html',render:r=>UI.escapeHtml(r.route)},
-        {key:'city',label:'Region',render:r=>UI.escapeHtml(r.c.city||((r.c.erp||{}).region)||'—')},
-        {key:'billed',label:'Billed',type:'money',align:'right'},{key:'collected',label:'Collected',type:'money',align:'right'},
-        {key:'owes',label:'What they owe',type:'html',render:r=>`<strong class="${r.owes>0?(r.overdue>0?'danger-text':''):(r.owes<0?'muted':'muted')}">${UI.formatMoney(r.owes)}</strong>${r.overdue>0?`<small class="needs-review">${UI.formatMoney(r.overdue)} overdue</small>`:''}`},
-        {key:'lastActivity',label:'Last activity',render:r=>UI.formatDate(r.lastActivity)}
-      ],page.map(r=>({...r,name:r.c.name,city:r.c.city})),{
+        {key:'name',label:'Customer',type:'html',render:r=>entityLink('customer',r.c.id,r.c.name)},
+        {key:'dsr',label:'DSR'},
+        {key:'route',label:'Route'},
+        {key:'region',label:'Region'},
+        {key:'invoices',label:'Invoices',type:'html',render:r=>`<span class="num">${r.invoices}</span>`},
+        {key:'billed',label:'Billed',type:'money',align:'right'},
+        {key:'collected',label:'Collected',type:'money',align:'right'},
+        {key:'returnAmount',label:'Returns',type:'money',align:'right'},
+        {key:'owes',label:'Owes',type:'html',render:r=>`<span class="num ${r.owes>0?(r.overdue>0?'danger-text':''):'muted'}">${UI.formatMoney(r.owes)}</span>`},
+        {key:'overdue',label:'Overdue',type:'html',render:r=>r.overdue>0?`<span class="num danger-text">${UI.formatMoney(r.overdue)}</span>`:'<span class="muted">—</span>'},
+        {key:'lastActivity',label:'Last activity',type:'date'}
+      ],page,{
         onRowClick:r=>openEntity('customer',r.c.id),
-        empty:{title:'No customers match these filters',text:'Try All routes and All regions, or clear the balance filter.'}
+        totals:{invoices:totals.invoices,billed:totals.billed,collected:totals.collected,returnAmount:totals.returnAmount,owes:UI.formatMoney(totals.owes),overdue:totals.overdue?UI.formatMoney(totals.overdue):'—'},
+        rowActions:r=>`<div class="row-actions"><button class="btn-outline btn-sm" onclick="event.stopPropagation();App.openCustomerStatement('${r.c.id}')">Statement</button><button class="btn-outline btn-sm" onclick="event.stopPropagation();App.openEntity('customer','${r.c.id}')">Profile</button></div>`,
+        empty:{title:'No customers match these filters',text:'Use the filters above — each choice narrows the next — or press Reset filters.'}
       });
-      UI.pagination($('#statementPagination'),report.length,state.pages.statements,per,p=>{state.pages.statements=p;renderStatements();});
-      state.statementExportRows=report.map(r=>({name:r.c.name,dsr:r.dsr,route:r.route,region:r.c.city||((r.c.erp||{}).region)||'',billed:r.billed,collected:r.collected,owes:r.owes,overdue:r.overdue,lastActivity:r.lastActivity}));
+      UI.pagination($('#statementPagination'),report.length,state.pages.statements||1,per,p=>{state.pages.statements=p;renderStatements();});
+      state.statementExportRows=report.map(r=>({name:r.name,dsr:r.dsr,route:r.route,region:r.region,invoices:r.invoices,billed:r.billed,collected:r.collected,returnAmount:r.returnAmount,owes:r.owes,overdue:r.overdue,lastActivity:r.lastActivity}));
       state.statementView=null;
       try{UI.enhanceAllSelects();}catch(e){}
+      try{if(window.applyI18n)window.applyI18n(document.querySelector('#view-statements'));}catch(e){}
       return;
     }
+    // ================= Single profile statement (Customer / DSR / Route) =================
     state.statementExportRows=null;
     const scoped=type==='customer'?records.filter(r=>r.customerId===profileId):type==='salesman'?records.filter(r=>r.salesmanId===profileId):records.filter(r=>r.deliveryManId===profileId);
     const scopedIds=new Set(scoped.map(r=>r.id));
@@ -2565,22 +2651,7 @@ const App=(()=>{
       if(type==='salesman')workerShortages.forEach(s=>allRows.push(shortageRow(s)));
     }
     allRows.sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.reference||'').localeCompare(String(b.reference||'')));
-    const rangeVal=rangeSelect?.value||'all';
-    let rangeStart='',rangeEnd='';
-    if(rangeVal==='custom'){
-      rangeStart=fromInput?.value||'';
-      rangeEnd=toInput?.value||'';
-    }else{
-      const days=parseInt(rangeVal,10)||0;
-      if(days){const cutoff=new Date(Data.today()+'T00:00:00Z');cutoff.setUTCDate(cutoff.getUTCDate()-days);rangeStart=cutoff.toISOString().slice(0,10);}
-    }
-    const inRange=row=>{
-      const d=String(row.date||'').slice(0,10);
-      if(rangeStart&&d<rangeStart)return false;
-      if(rangeEnd&&d>rangeEnd)return false;
-      return true;
-    };
-    const visible=allRows.filter(inRange);
+    const visible=allRows.filter(row=>inPeriod(row.date));
     const beforeStart=row=>rangeStart&&String(row.date||'').slice(0,10)<rangeStart;
     const openingBalance=type==='deliveryman'?0:(rangeStart?allRows.filter(beforeStart):[]).reduce((sum,row)=>sum+(row.debit||0)-(row.cash||0)-(row.returned||0),0);
     let balance=openingBalance;
@@ -2589,15 +2660,18 @@ const App=(()=>{
     state.statementRows=rows;
     const debit=visible.reduce((sum,row)=>sum+(row.debit||0),0),cash=visible.reduce((sum,row)=>sum+(row.cash||0),0),returned=visible.reduce((sum,row)=>sum+(row.returned||0),0);
     const outstanding=scoped.reduce((sum,r)=>sum+(r.balance||0),0);
-    const heading=$('#statementHeading'),hint=$('#statementHint');
     if(heading)heading.textContent=(type==='customer'?'Customer':type==='salesman'?'DSR Salesman':'Route')+' statement · '+(profile?(type==='deliveryman'?profileLabel(profile):profile.name):'');
     if(hint)hint.textContent=customerOnly?`${Config.get('companyName')||'Guled Credit Management'} · Your private account activity and balances.`:'Orders, cash collections, returned goods and balance activity. Server access rules limit the history available to this account.';
     const shortOpen=workerShortages.filter(s=>(s.status||'open')==='open');
     const shortOpenAmount=shortOpen.reduce((sum,s)=>sum+(s.amount||0),0);
-    const shortageChip=workerShortages.length?{label:'Open shortages',value:shortOpen.length?UI.formatMoney(shortOpenAmount):'None',danger:!shortOpen.length?false:shortOpenAmount>0}:null;
-    const summaryItems=type==='deliveryman'
-      ?[{label:'Assigned orders',value:String(scoped.length)},{label:'Awaiting delivery',value:String(scoped.filter(r=>(r.deliveryStatus||'pending')==='pending').length)},{label:'Cash collected',value:UI.formatMoney(cash)},{label:'Returned goods credit',value:UI.formatMoney(returned)},...(shortageChip?[shortageChip]:[]),{label:'Route balance outstanding',value:UI.formatMoney(outstanding),accent:true}]
-      :[{label:type==='customer'?'Total invoiced':'Orders / opening debits',value:UI.formatMoney(debit)},{label:type==='customer'?'Payments made':'Cash collected',value:UI.formatMoney(cash)},{label:'Goods returned',value:UI.formatMoney(returned)},...(shortageChip&&type==='salesman'?[shortageChip]:[]),{label:'Current outstanding',value:UI.formatMoney(outstanding),accent:true}];
+    const shortageChip=workerShortages.length?{label:'Open shortages',value:shortOpen.length?UI.formatMoney(shortOpenAmount):'None',danger:shortOpen.length>0&&shortOpenAmount>0}:null;
+    let summaryItems;
+    const periodClosing=openingBalance+debit-cash-returned;
+    if(type==='deliveryman'){
+      summaryItems=[{label:'Assigned orders',value:String(scoped.length)},{label:'Awaiting delivery',value:String(scoped.filter(r=>(r.deliveryStatus||'pending')==='pending').length)},{label:'Cash collected',value:UI.formatMoney(cash)},{label:'Returned goods credit',value:UI.formatMoney(returned)},...(shortageChip?[shortageChip]:[]),{label:'Route balance outstanding',value:UI.formatMoney(outstanding),accent:true}];
+    }else{
+      summaryItems=[{label:'Opening balance',value:UI.formatMoney(openingBalance)},{label:type==='customer'?'Total invoiced':'Orders / opening debits',value:UI.formatMoney(debit)},{label:type==='customer'?'Payments made':'Cash collected',value:UI.formatMoney(cash)},{label:'Goods returned',value:UI.formatMoney(returned)},{label:shortageChip&&type==='salesman'?'Open shortages':'Outstanding now',value:shortageChip&&type==='salesman'?shortageChip.value:UI.formatMoney(outstanding),danger:!!(shortageChip&&type==='salesman'&&shortageChip.danger)},...(type==='salesman'&&shortageChip?[]:[]),{label:'Closing balance',value:UI.formatMoney(periodClosing),accent:true}];
+    }
     const summary=$('#statementSummary');
     if(summary){
       summary.innerHTML=summaryItems.map(item=>`<div class="statement-metric${item.accent?' outstanding':''}${item.danger?' metric-danger':''}"><span>${UI.escapeHtml(item.label)}</span><strong>${UI.escapeHtml(item.value)}</strong></div>`).join('');
@@ -2607,22 +2681,23 @@ const App=(()=>{
       [{key:'date',label:'Date',type:'date'},{key:'kind',label:'Activity',type:'badge'},{key:'customer',label:'Customer'},{key:'reference',label:'Invoice'},{key:'orderAmount',label:'Order value',type:'money',align:'right'},{key:'cash',label:'Money collected',type:'money',align:'right'},{key:'returned',label:'Goods credit',type:'money',align:'right'},{key:'details',label:'Details'}]:
       [{key:'date',label:'Date',type:'date'},{key:'kind',label:'Activity',type:'badge'},{key:'reference',label:'Invoice / Ref'},{key:'debit',label:type==='customer'?'Invoice amount':'Debit',type:'money',align:'right'},{key:'cash',label:type==='customer'?'Payments made':'Cash collected',type:'money',align:'right'},{key:'returned',label:'Goods returned',type:'money',align:'right'},{key:'balance',label:'Balance',type:'money',align:'right'},{key:'collector',label:'Collected by'},{key:'details',label:'Details'}];
     const profileMeta=profile?[profile.phone?`Phone ${profile.phone}`:'',profile.email?`Email ${profile.email}`:'',[profile.address,profile.city].filter(Boolean).join(', '),profile.group?`Group ${profile.group}`:'',profile.termsDays?`Terms ${profile.termsDays} days`:'',profile.creditLimit?`Credit limit ${UI.formatMoney(profile.creditLimit)}`:''].filter(Boolean).join(' · '):'';
-    const rangeLabel=rangeVal==='custom'
-      ?(rangeStart&&rangeEnd?UI.formatDate(rangeStart)+' → '+UI.formatDate(rangeEnd):rangeStart?'From '+UI.formatDate(rangeStart):rangeEnd?'Up to '+UI.formatDate(rangeEnd):'Choose dates')
-      :(rangeSelect?.selectedOptions?.[0]?.textContent||'All available history');
-    state.statementView={type,title:(type==='customer'?'Customer':type==='salesman'?'DSR Salesman':'Delivery Man')+' statement',profileName:profile?.name||'—',profileMeta,rangeLabel,summary:summaryItems,columns,rows};
+    if(caption)caption.textContent='Transactions';
+    if(captionSub)captionSub.textContent=`${rows.length} row${rows.length===1?'':'s'} · ${rangeLabel}`;
+    state.statementView={type,title:(type==='customer'?'Customer':type==='salesman'?'DSR Salesman':'Route')+' statement',profileName:profile?(type==='deliveryman'?profileLabel(profile):profile.name):'—',profileMeta,rangeLabel,summary:summaryItems,columns,rows};
     UI.table($('#statementTable'),columns,rows,{empty:{title:'No activity in this period',text:'Try a wider range or another profile.'},
       onRowClick:row=>row.paymentId?viewPayment(row.paymentId):(row.receivableId?viewReceivable(row.receivableId):null),
       rowActions:row=>row.paymentId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${row.paymentId}')">Info</button>${canEditPayment(findById(KEYS.pay,row.paymentId))?`<button class="btn-success btn-sm" onclick="App.editPayment('${row.paymentId}')">Edit</button>`:''}</div>`:(row.receivableId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewReceivable('${row.receivableId}')">Open</button>${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${row.receivableId}')">Edit</button>`:''}</div>`:'')
     });
+    UI.pagination($('#statementPagination'),0,1,10,()=>{});
     try{UI.enhanceAllSelects();}catch(e){}
+    try{if(window.applyI18n)window.applyI18n(document.querySelector('#view-statements'));}catch(e){}
   };
 
   const exportStatement=()=>{
     if(state.statementExportRows){
       const rows=state.statementExportRows;if(!rows.length){UI.toast('No customers match the current filters.','info');return;}
       Data.audit('export','statement','route_report',`Exported a Route / Region report with ${rows.length} customers`);
-      exportChooser('Route / Region report','guled_route_report_'+Data.today(),[['name','Customer'],['dsr','DSR'],['route','Route'],['region','Region'],['billed','Billed'],['collected','Collected'],['owes','Owes'],['overdue','Overdue'],['lastActivity','Last activity']],rows,{moneyKeys:['billed','collected','owes','overdue'],dateKeys:['lastActivity']});
+      exportChooser('Route / Region report','guled_route_report_'+Data.today(),[['name','Customer'],['dsr','DSR'],['route','Route'],['region','Region'],['invoices','Invoices'],['billed','Billed'],['collected','Collected'],['returnAmount','Returns'],['owes','Owes'],['overdue','Overdue'],['lastActivity','Last activity']],rows,{moneyKeys:['billed','collected','returnAmount','owes','overdue'],numbers:['invoices'],dateKeys:['lastActivity']});
       return;
     }
     const view=state.statementView;
@@ -3991,6 +4066,8 @@ ${bodyRows}
     on('#statementRoute','onchange',()=>{state.pages.statements=1;renderStatements();});
     on('#statementDriver','onchange',()=>{state.pages.statements=1;renderStatements();});
     on('#statementCustomer','onchange',()=>{state.pages.statements=1;renderStatements();});
+    on('#statementResetFilters','onclick',resetStatementFilters);
+    on('#statementSort','onchange',()=>{state.pages.statements=1;renderStatements();});
     on('#statementSalesman','onchange',()=>{state.pages.statements=1;renderStatements();});
     on('#statementSearch','oninput',UX.debounce(()=>{state.pages.statements=1;renderStatements();},250));
     on('#statementRegion','onchange',()=>{state.pages.statements=1;renderStatements();});
@@ -4072,7 +4149,7 @@ ${bodyRows}
 
   const api={
     start,go,render,clearSessionData,
-    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,signOutUser,viewUserActivity,viewUserSessions,reviewMerge,openNotifications,openTour,goBack,goForward,reloadApp,assignSalesmanRoutes,openRouteCustomers,assignRouteSalesmen,setRouteDriver,editRoute:openRouteForm,
+    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,signOutUser,viewUserActivity,viewUserSessions,reviewMerge,openNotifications,openTour,goBack,goForward,reloadApp,assignSalesmanRoutes,openRouteCustomers,assignRouteSalesmen,setRouteDriver,editRoute:openRouteForm,openCustomerStatement,resetStatementFilters,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,assignDriver,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
