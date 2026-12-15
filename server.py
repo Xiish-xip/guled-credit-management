@@ -1577,6 +1577,12 @@ def import_debt_workbook(user: dict, sheet_url: str) -> dict:
 
             def create_account(username: str, full_name: str, role: str, profile_id: str,
                                supervisor_team: list[str] | None = None) -> dict | None:
+                if profile_id:
+                    already_linked = db.execute(
+                        "SELECT username FROM users WHERE role=? AND profile_id=? AND active=1 LIMIT 1",
+                        (role, profile_id)).fetchone()
+                    if already_linked:
+                        return None  # this profile already has its login account
                 base = re.sub(r"[^a-z0-9.]", "", username.lower())[:40]
                 if not base:
                     return None
