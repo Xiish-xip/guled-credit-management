@@ -1,7 +1,7 @@
 const App=(()=>{
   const $=UI.$, $$=UI.$$;
   const KEYS=Data.KEYS;
-  const state={page:'dashboard',pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1,statements:1,teamPanel:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',deliveryFilter:'all',showAllMatches:false,teamPanelOpen:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false,pendingRcvStatus:null,statementTypeOverride:null};
+  const state={page:'dashboard',notifyPendingUsers:[],notifyUsersLoading:false,pages:{receivables:1,customers:1,salesmen:1,deliverymen:1,payments:1,aging:1,audit:1,statements:1,teamPanel:1},selected:new Set(),bulk:false,rcvSort:'newest',rcvFilterKey:null,customerFilter:'all',deliveryFilter:'all',showAllMatches:false,teamPanelOpen:false,managedUsers:[],statementView:null,statementRows:[],dashRange:'all',dashAnimated:false,pendingRcvStatus:null,statementTypeOverride:null};
 
   const PAGE_META={
     dashboard:['Dashboard','Live overview'],
@@ -449,8 +449,7 @@ const App=(()=>{
     $('#panelTop')&&($('#panelTop').hidden=!dashHas('topCustomers'));
     $('#panelRecent')&&($('#panelRecent').hidden=!dashHas('recent'));
     state.dashAnimated=true;
-    const securityAlerts=Data.list(KEYS.audit).filter(item=>item.severity==='alert').length;
-    UI.setBadge('#notifyBadge',a.overdue+securityAlerts);
+    renderNotifyBadge();
 
     const health=customerHealth(),healthEl=$('#dashDataHealth');
     if(healthEl){
@@ -1270,18 +1269,102 @@ const App=(()=>{
     coachRender(step);
   };
 
-  const openNotifications=async()=>{
-    const current=Auth.currentUser();
-    const agg=Data.aggregate();
+  const notifySnapshot=()=>{
+    const current=Auth.currentUser()||{};
     const overdue=Data.list(KEYS.rcv).filter(r=>(r.balance||0)>0&&r.dueDate&&r.dueDate<Data.today()).sort((a,b)=>String(a.dueDate||'').localeCompare(String(b.dueDate||'')));
     const security=Data.list(KEYS.audit).filter(a=>a.severity==='alert').slice(0,6);
     const shortages=(Data.list(KEYS.short)||[]).filter(s=>(s.status||'open')==='open');
-    let pendingUsers=[];
-    if(Auth.can('manageUsers')){
-      try{const result=await Auth.users();pendingUsers=(result.users||[]).filter(u=>u.active&&u.mustChangePassword);}catch(e){}
-    }
+    const pendingUsers=(state.notifyPendingUsers||[]).slice(0,6);
     const health=Auth.backupHealth?Auth.backupHealth():null;
-    const backupIssue=health&&(health.restoreFailed||health.backupStatus==='failed'||health.backupStatus==='error');
+    const backupIssue=!!(health&&(health.restoreFailed||health.backupStatus==='failed'||health.backupStatus==='error'));
+    const pendingDeliveries=(current.role==='deliveryman'||current.role==='supervisor')?Data.list(KEYS.rcv).filter(r=>(r.deliveryStatus||'pending')==='pending').length:0;
+    const counts={
+      overdue:overdue.length,
+      overdueAmount:overdue.reduce((sum,r)=>sum+(r.balance||0),0),
+      security:security.length,
+      shortages:shortages.length,
+      pendingUsers:(state.notifyPendingUsers||[]).length,
+      backupIssue:backupIssue?1:0,
+      pendingDeliveries
+    };
+    counts.total=counts.overdue+counts.security+counts.shortages+counts.pendingUsers+counts.backupIssue+counts.pendingDeliveries;
+    return {current,overdue,security,shortages,pendingUsers,backupIssue,pendingDeliveries,counts};
+  };
+  const renderNotifyBadge=()=>{
+    try{
+      const snap=notifySnapshot();
+      UI.setBadge('#notifyBadge',snap.counts.total);
+      const wrap=$('#notifyWrap');if(wrap)wrap.classList.toggle('has-alerts',snap.counts.total>0);
+    }catch(e){}
+  };
+  const navigateNotif=target=>{
+    if(target==='overdue'){if(Auth.canPage('receivables')){go('receivables');const f=$('#rcvFilterStatus');if(f){f.value='overdue';}state.pages.receivables=1;renderReceivables();}else go('statements');}
+    else if(target==='settings'){if(Auth.canPage('settings'))go('settings');}
+    else if(target==='users'){if(Auth.canPage('users')){go('users');setTimeout(()=>{const f=$('#userStatusFilter');if(f)f.value='password';renderUserManagement(false);},200);}}
+    else if(target==='shortages'){if(Auth.canPage('payments'))go('payments');}
+    else if(target==='security'){if(Auth.canPage('audit')){go('audit');setTimeout(()=>{const f=$('#auditSeverity');if(f)f.value='alert';state.pages.audit=1;renderAudit();},200);}}
+    else if(target==='receivables'){if(Auth.canPage('receivables'))go('receivables');}
+  };
+  const refreshNotifyUsers=async()=>{
+    if(!Auth.can('manageUsers'))return;
+    if(state.notifyUsersLoading)return;
+    state.notifyUsersLoading=true;
+    try{
+      const result=await Auth.users();
+      state.notifyPendingUsers=(result.users||[]).filter(u=>u.active&&u.mustChangePassword);
+    }catch(e){}
+    state.notifyUsersLoading=false;
+    renderNotifyBadge();
+    const menu=$('#notifyMenu');if(menu&&!menu.hidden)renderNotifyMenu();
+  };
+  const renderNotifyMenu=()=>{
+    const menu=$('#notifyMenu');if(!menu)return;
+    const snap=notifySnapshot();
+    const countEl=$('#nmCount');if(countEl){countEl.textContent=String(snap.counts.total);countEl.dataset.zero=snap.counts.total?'0':'1';}
+    const listEl=$('#nmList');if(!listEl)return;
+    const row=(icon,title,sub,action,cls='')=>`<button type="button" class="nm-item ${cls}" ${action?`data-notif="${action}"`:''}><span class="nm-icon">${icon}</span><span class="nm-copy"><strong>${UI.escapeHtml(title)}</strong><small>${UI.escapeHtml(sub)}</small></span></button>`;
+    const groups=[];
+    if(snap.overdue.length){
+      groups.push(`<div class="nm-group"><div class="nm-group-title"><span>Overdue invoices</span><b>${snap.overdue.length} · ${UI.formatMoney(snap.counts.overdueAmount)}</b></div>${snap.overdue.slice(0,3).map(r=>{const c=findById(KEYS.cust,r.customerId);return row('!',`${c?c.name:r.invoice} — ${UI.formatMoney(r.balance)}`,`Due ${UI.formatDate(r.dueDate)} · ${r.invoice||''}`,'overdue','danger');}).join('')}${snap.overdue.length>3?`<div class="nm-more">+${snap.overdue.length-3} more overdue</div>`:''}</div>`);
+    }
+    if(snap.backupIssue){
+      groups.push(`<div class="nm-group"><div class="nm-group-title"><span>Backup health</span><b>Attention</b></div>${row('!','Automatic backup needs attention','Open Settings → Data Management to review or retry','settings','danger')}</div>`);
+    }
+    if(snap.pendingUsers.length){
+      groups.push(`<div class="nm-group"><div class="nm-group-title"><span>Password resets pending</span><b>${snap.counts.pendingUsers}</b></div>${snap.pendingUsers.slice(0,3).map(u=>row('i',u.fullName||u.username,`@${u.username} · temporary password not changed yet`,'users')).join('')}</div>`);
+    }
+    if(snap.shortages.length){
+      groups.push(`<div class="nm-group"><div class="nm-group-title"><span>Open worker shortages</span><b>${snap.shortages.length}</b></div>${snap.shortages.slice(0,2).map(s2=>row('i',s2.workerName||'Worker',`${UI.formatMoney(s2.amount||0)} · ${s2.category||'shortage'}`,'shortages')).join('')}</div>`);
+    }
+    if(snap.security.length){
+      groups.push(`<div class="nm-group"><div class="nm-group-title"><span>Recent security events</span><b>${snap.security.length}</b></div>${snap.security.slice(0,2).map(a2=>row('!',String(a2.action||'').replace(/_/g,' '),`${a2.user||''} · ${timeAgo(a2.timestamp)}`,'security','warn')).join('')}</div>`);
+    }
+    if(snap.pendingDeliveries){
+      groups.push(`<div class="nm-group"><div class="nm-group-title"><span>Awaiting delivery</span><b>${snap.pendingDeliveries}</b></div>${row('i','Orders still to deliver',`${snap.pendingDeliveries} order${snap.pendingDeliveries===1?'':'s'} on your route${snap.current?.role==='supervisor'?'s':''}`,'receivables')}</div>`);
+    }
+    listEl.innerHTML=groups.length?groups.join(''):'<div class="nm-empty"><strong>All caught up</strong><span>No overdue invoices, backups healthy, nothing pending.</span></div>';
+    const stamp=$('#nmStamp');if(stamp)stamp.textContent='Updated '+new Date().toLocaleTimeString(undefined,{hour:'2-digit',minute:'2-digit'});
+    $$('#nmList [data-notif]').forEach(btn=>btn.onclick=()=>{closeNotifyMenu();navigateNotif(btn.dataset.notif);});
+    try{window.applyI18n&&window.applyI18n(menu);}catch(e){}
+  };
+  const closeNotifyMenu=()=>{
+    const menu=$('#notifyMenu'),btn=$('#notifyBtn');
+    if(menu)menu.hidden=true;
+    if(btn)btn.setAttribute('aria-expanded','false');
+  };
+  const openNotifyMenu=()=>{
+    const menu=$('#notifyMenu'),btn=$('#notifyBtn');
+    if(!menu)return;
+    renderNotifyMenu();
+    menu.hidden=false;
+    if(btn)btn.setAttribute('aria-expanded','true');
+    refreshNotifyUsers();
+  };
+  const openNotifications=async()=>{
+    closeNotifyMenu();
+    await refreshNotifyUsers();
+    const snap=notifySnapshot();
+    const {current,overdue,security,shortages,pendingUsers,backupIssue,pendingDeliveries}=snap;
     const item=(title,sub,action,cls='')=>`<button type="button" class="notif-row ${cls}" ${action?`data-notif="${action}"`:''}><div><strong>${UI.escapeHtml(title)}</strong><small>${UI.escapeHtml(sub)}</small></div><span class="notif-go">Open</span></button>`;
     const sections=[];
     if(overdue.length){
@@ -1291,7 +1374,7 @@ const App=(()=>{
       sections.push(`<div class="notif-section"><div class="notif-head danger">Backup health</div>${item('Automatic backup needs attention','Open Settings → Data Management to review or retry','settings','danger')}</div>`);
     }
     if(pendingUsers.length){
-      sections.push(`<div class="notif-section"><div class="notif-head">Password resets pending <b>${pendingUsers.length}</b></div>${pendingUsers.slice(0,6).map(u=>item(u.fullName||u.username, `@${u.username} · temporary password not changed yet`,'users')).join('')}${pendingUsers.length>6?`<div class="notif-more">+${pendingUsers.length-6} more</div>`:''}</div>`);
+      sections.push(`<div class="notif-section"><div class="notif-head">Password resets pending <b>${snap.counts.pendingUsers}</b></div>${pendingUsers.slice(0,6).map(u=>item(u.fullName||u.username, `@${u.username} · temporary password not changed yet`,'users')).join('')}${snap.counts.pendingUsers>6?`<div class="notif-more">+${snap.counts.pendingUsers-6} more</div>`:''}</div>`);
     }
     if(shortages.length){
       sections.push(`<div class="notif-section"><div class="notif-head">Open worker shortages <b>${shortages.length}</b></div>${shortages.slice(0,6).map(s2=>item(s2.workerName||'Worker',`${UI.formatMoney(s2.amount||0)} · ${s2.category||'shortage'}`,'shortages')).join('')}</div>`);
@@ -1299,21 +1382,13 @@ const App=(()=>{
     if(security.length){
       sections.push(`<div class="notif-section"><div class="notif-head">Recent security events <b>${security.length}</b></div>${security.map(a2=>item(String(a2.action||'').replace(/_/g,' '),`${a2.user||''} · ${timeAgo(a2.timestamp)}`,'security')).join('')}</div>`);
     }
-    const pendingDeliveries=Data.list(KEYS.rcv).filter(r=>(r.deliveryStatus||'pending')==='pending').length;
-    if((current?.role==='deliveryman'||current?.role==='supervisor')&&pendingDeliveries){
+    if(pendingDeliveries){
       sections.push(`<div class="notif-section"><div class="notif-head">Awaiting delivery <b>${pendingDeliveries}</b></div>${item('Orders still to deliver',`${pendingDeliveries} order${pendingDeliveries===1?'':'s'} on your route${current?.role==='supervisor'?'s':''}`,'receivables')}</div>`);
     }
     const body=sections.length?`<div class="notif-list">${sections.join('')}</div>`:`<div class="empty small"><h3>All clear</h3><p>No overdue invoices, backups healthy, nothing pending for you.</p></div>`;
     UI.openModal('Notifications',body,()=>true,'Close','',{hideSave:true});
     $$('#modalBody [data-notif]').forEach(btn=>btn.onclick=()=>{
-      const target=btn.dataset.notif;
-      UI.closeModal();
-      if(target==='overdue'){if(Auth.canPage('receivables')){go('receivables');const f=$('#rcvFilterStatus');if(f){f.value='overdue';}state.pages.receivables=1;renderReceivables();}else go('statements');}
-      else if(target==='settings'){if(Auth.canPage('settings'))go('settings');}
-      else if(target==='users'){if(Auth.canPage('users')){go('users');setTimeout(()=>{const f=$('#userStatusFilter');if(f)f.value='password';renderUserManagement(false);},200);}}
-      else if(target==='shortages'){if(Auth.canPage('payments'))go('payments');}
-      else if(target==='security'){if(Auth.canPage('audit')){go('audit');setTimeout(()=>{const f=$('#auditSeverity');if(f)f.value='alert';state.pages.audit=1;renderAudit();},200);}}
-      else if(target==='receivables'){if(Auth.canPage('receivables'))go('receivables');}
+      UI.closeModal();navigateNotif(btn.dataset.notif);
     });
   };
 
@@ -3706,7 +3781,20 @@ ${bodyRows}
     const menu=$('#menuBtn');if(menu)menu.onclick=()=>UI.setSidebarOpen(!$('#sidebar').classList.contains('open'));
     const ov=$('#overlay');if(ov)ov.onclick=()=>UI.setSidebarOpen(false);
     const tb=$('#themeBtn');if(tb)tb.onclick=()=>{const t=Config.get('theme');Config.set('theme',t==='light'?'dark':t==='dark'?'system':'light');applyTheme();UI.toast('Theme: '+Config.get('theme'));};
-    const nt=$('#notifyBtn');if(nt)nt.onclick=()=>openNotifications();
+    const nt=$('#notifyBtn'),notifyWrap=$('#notifyWrap'),notifyMenu=$('#notifyMenu');
+    if(nt){
+      nt.onclick=event=>{event.stopPropagation();openNotifications();};
+      if(notifyWrap){
+        let notifyLeaveTimer=null;
+        notifyWrap.addEventListener('mouseenter',()=>{if(window.matchMedia('(hover:hover)').matches){clearTimeout(notifyLeaveTimer);openNotifyMenu();}});
+        notifyWrap.addEventListener('mouseleave',()=>{clearTimeout(notifyLeaveTimer);notifyLeaveTimer=setTimeout(closeNotifyMenu,280);});
+      }
+      const openAll=$('#nmOpenAll');if(openAll)openAll.onclick=()=>openNotifications();
+      document.addEventListener('click',event=>{if(notifyWrap&&!notifyWrap.contains(event.target))closeNotifyMenu();});
+      document.addEventListener('keydown',event=>{if(event.key==='Escape')closeNotifyMenu();});
+    }
+    setTimeout(()=>{try{refreshNotifyUsers();}catch(e){}},1400);
+    window.setInterval(()=>{try{refreshNotifyUsers();renderNotifyBadge();}catch(e){}},90000);
     const nb=$('#navBack');if(nb)nb.onclick=()=>goBack();
     const nf=$('#navForward');if(nf)nf.onclick=()=>goForward();
     const nr=$('#navReload');if(nr)nr.onclick=()=>reloadApp();

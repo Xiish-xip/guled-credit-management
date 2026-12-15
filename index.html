@@ -15,8 +15,8 @@
 <section class="auth-screen" id="authScreen" aria-label="Sign in">
   <div class="auth-nav" role="group" aria-label="Navigation and display">
     <button type="button" class="icon-btn" id="authBack" aria-label="Back" title="Back"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
-    <button type="button" class="icon-btn" id="authForward" aria-label="Forward" title="Forward"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
     <button type="button" class="icon-btn" id="authReload" aria-label="Reload page" title="Reload page"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+    <button type="button" class="icon-btn" id="authForward" aria-label="Forward" title="Forward"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
     <button type="button" class="icon-btn" id="authTheme" aria-label="Toggle theme" title="Toggle theme"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg></button>
     <button type="button" class="icon-btn auth-lang-btn" id="authLang" aria-label="Language" title="Switch language">SW</button>
   </div>
@@ -83,8 +83,8 @@
       <button class="icon-btn" id="menuBtn" aria-label="Open menu" title="Open menu · or swipe right from the left edge"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="18" x2="21" y2="18"/></svg></button>
       <div class="appbar-nav" role="group" aria-label="History and reload">
         <button class="icon-btn" id="navBack" aria-label="Back" title="Back" disabled><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg></button>
-        <button class="icon-btn" id="navForward" aria-label="Forward" title="Forward" disabled><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
         <button class="icon-btn" id="navReload" aria-label="Reload page" title="Reload page"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg></button>
+        <button class="icon-btn" id="navForward" aria-label="Forward" title="Forward" disabled><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></svg></button>
       </div>
       <div class="appbar-title"><span id="pageTitle">Dashboard</span><span class="divider">&#8226;</span><span id="pageSub" class="page-sub">Live overview</span></div>
     </div>
@@ -92,7 +92,14 @@
       <input type="search" id="globalSearchBar" class="global-search-bar" placeholder="Search all records…  (Ctrl K)" aria-label="Search all records" autocomplete="off">
     </div>
     <div class="appbar-right">
-      <button class="icon-btn" id="notifyBtn" aria-label="Notifications" title="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="badge" id="notifyBadge" style="display:none">0</span></button>
+      <div class="notify-wrap" id="notifyWrap">
+        <button class="icon-btn" id="notifyBtn" aria-label="Notifications" aria-haspopup="menu" aria-expanded="false" title="Notifications"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg><span class="badge" id="notifyBadge" style="display:none">0</span></button>
+        <div class="notify-menu" id="notifyMenu" hidden role="menu">
+          <div class="nm-head"><strong>Notifications</strong><span class="nm-stamp" id="nmStamp"></span><span class="nm-count" id="nmCount">0</span></div>
+          <div class="nm-list" id="nmList"></div>
+          <div class="nm-foot"><button type="button" class="btn-outline btn-sm" id="nmOpenAll">Open notifications</button></div>
+        </div>
+      </div>
       <div class="profile-wrap" id="profileWrap">
         <button class="profile-avatar" id="profileBtn" aria-haspopup="menu" aria-expanded="false" title="Account and controls"><span id="avatarInitials">U</span></button>
         <div class="profile-menu" id="profileMenu" hidden role="menu">
