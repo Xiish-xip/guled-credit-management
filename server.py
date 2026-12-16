@@ -132,6 +132,26 @@ def json_dump(value) -> str:
     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
 
 
+def payment_age_hours(payment: dict) -> float:
+    """Hours since the payment entry was recorded (createdAt, else its date)."""
+    raw = str(payment.get("createdAt") or payment.get("date") or "").strip()
+    if not raw:
+        return 0.0
+    try:
+        if len(raw) <= 10:
+            stamp = datetime.strptime(raw[:10], "%Y-%m-%d").replace(tzinfo=timezone.utc)
+        else:
+            stamp = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=timezone.utc)
+        return max(0.0, (datetime.now(timezone.utc) - stamp).total_seconds() / 3600.0)
+    except (ValueError, TypeError):
+        return 0.0
+
+
+PAYMENT_FIELD_WINDOW_HOURS = 48
+
+
 def canonical_fields(value):
     """Normalize numbers (45000.0 == 45000) so JS round-trips compare equal."""
     if isinstance(value, bool):
@@ -2288,7 +2308,10 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
     role = user["role"]
     page_for_collection = {"rcv": "receivables", "cust": "customers", "sales": "salesmen", "deli": "deliverymen", "assign": "deliverymen", "pay": "payments"}
     if not page_allowed(db, user, page_for_collection.get(collection, "")):
-        raise PermissionError("This section is disabled for your role.")
+        # Field staff can add a brand-new customer inline while recording a
+        # receivable even though the Customers page itself is not in their menu.
+        if not (collection == "cust" and role in {"supervisor", "salesman", "deliveryman"} and page_allowed(db, user, "receivables")):
+            raise PermissionError("This section is disabled for your role.")
     existing = get_records(db, collection)
     existing_by_id = {str(row.get("id")): row for row in existing}
     incoming_by_id = {}
@@ -2383,7 +2406,8 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
             current = existing_by_id.get(rid)
             if current:
                 public_current = {k: v for k, v in current.items() if not k.startswith("_")}
-                if rid not in visible_ids or canonical_fields(public_current) != canonical_fields(row):
+                public_row = {k: v for k, v in row.items() if not k.startswith("_")}
+                if rid not in visible_ids or canonical_fields(public_current) != canonical_fields(public_row):
                     raise PermissionError("You may add new customers on your team routes, but only an administrator can edit existing customer profiles.")
             else:
                 if db.execute("SELECT 1 FROM records WHERE collection='cust' AND id=?", (rid,)).fetchone():
@@ -2402,7 +2426,7 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
         db.executemany("INSERT INTO records(collection,id,payload) VALUES(?,?,?)", new_rows)
         return
 
-    if role == "salesman" and collection == "cust":
+    if role in {"salesman", "deliveryman"} and collection == "cust":
         scope = records_for_user(db, user)
         visible_ids = {str(row.get("id")) for row in scope["cust"]}
         new_rows = []
@@ -2410,7 +2434,8 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
             current = existing_by_id.get(rid)
             if current:
                 public_current = {k: v for k, v in current.items() if not k.startswith("_")}
-                if rid not in visible_ids or canonical_fields(public_current) != canonical_fields(row):
+                public_row = {k: v for k, v in row.items() if not k.startswith("_")}
+                if rid not in visible_ids or canonical_fields(public_current) != canonical_fields(public_row):
                     raise PermissionError("You may add customer records, but only an administrator can edit existing customer profiles.")
             else:
                 if db.execute("SELECT 1 FROM records WHERE collection='cust' AND id=?", (rid,)).fetchone():
@@ -2420,7 +2445,10 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
                 if len(str(row.get("name", "")).strip()) > 160:
                     raise ValueError("Customer names may contain up to 160 characters.")
                 owned = dict(row)
-                owned["_ownerSalesmanId"] = user["profileId"]
+                if role == "salesman":
+                    owned["_ownerSalesmanId"] = user["profileId"]
+                else:
+                    owned["_ownerDeliveryManId"] = user["profileId"]
                 owned["_createdBy"] = user["id"]
                 new_rows.append((collection, rid, json_dump(owned)))
         if any(rid not in incoming_by_id for rid in visible_ids):
@@ -2436,21 +2464,24 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
         for rid, row in incoming_by_id.items():
             current = existing_by_id.get(rid)
             if current:
+                if canonical_fields(current) == canonical_fields(row):
+                    continue
                 if rid not in scope_ids:
                     raise PermissionError("That receivable is outside your DSR profile.")
-                if canonical_fields(current) != canonical_fields(row):
-                    changed = {key for key in set(current) | set(row) if current.get(key) != row.get(key)}
-                    editable = {"notes", "dueDate", "reference", "agingBucket", "status"}
-                    if not editable.intersection(changed) or changed - editable:
-                        raise PermissionError("DSR accounts can only update notes, due date and reference within the permitted edit window.")
-                    if not in_edit_window(db, user, current):
-                        raise PermissionError("This receivable is outside your account's allowed edit window.")
-                    safe = dict(current)
-                    for key in ("notes", "dueDate", "reference"):
-                        if key in row: safe[key] = row[key]
-                    safe["status"] = "paid" if float(safe.get("balance", 0) or 0) <= 0 else "overdue" if safe.get("dueDate") and str(safe["dueDate"]) < datetime.now(timezone.utc).date().isoformat() else "partial" if float(safe.get("paid", 0) or 0) > 0 else "pending"
-                    if "agingBucket" in row: safe["agingBucket"] = row["agingBucket"]
-                    db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(safe), rid))
+                editable = {"notes", "dueDate", "reference"}
+                derived = {"agingBucket", "status"}
+                protected_diff = {key for key in current if key in row and key not in editable and key not in derived and current.get(key) != row.get(key)}
+                editable_diff = {key for key in editable if key in row and current.get(key) != row.get(key)}
+                if not protected_diff and not editable_diff:
+                    continue
+                if protected_diff or not editable_diff or not in_edit_window(db, user, current):
+                    raise PermissionError("DSR accounts can only update notes, due date and reference within the permitted edit window.")
+                safe = dict(current)
+                for key in ("notes", "dueDate", "reference"):
+                    if key in row: safe[key] = row[key]
+                safe["status"] = "paid" if float(safe.get("balance", 0) or 0) <= 0 else "overdue" if safe.get("dueDate") and str(safe["dueDate"]) < datetime.now(timezone.utc).date().isoformat() else "partial" if float(safe.get("paid", 0) or 0) > 0 else "pending"
+                if "agingBucket" in row: safe["agingBucket"] = row["agingBucket"]
+                db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(safe), rid))
                 continue
             if db.execute("SELECT 1 FROM records WHERE collection='rcv' AND id=?", (rid,)).fetchone():
                 raise PermissionError("That receivable is outside your account.")
@@ -2486,12 +2517,16 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
         for rid, row in incoming_by_id.items():
             current = existing_by_id.get(rid)
             if current:
-                if rid not in visible_ids:
-                    raise PermissionError("That receivable is outside your route.")
                 if canonical_fields(current) == canonical_fields(row):
                     continue
-                changed = {key for key in set(current) | set(row) if current.get(key) != row.get(key)}
-                if changed - allowed or not in_edit_window(db, user, current):
+                if rid not in visible_ids:
+                    raise PermissionError("That receivable is outside your route.")
+                editable = {"notes", "dueDate", "reference"}
+                protected_diff = {key for key in current if key in row and key not in allowed and current.get(key) != row.get(key)}
+                editable_diff = {key for key in editable if key in row and current.get(key) != row.get(key)}
+                if not protected_diff and not editable_diff:
+                    continue
+                if protected_diff or not in_edit_window(db, user, current):
                     raise PermissionError("This receivable is outside the permitted edit fields or edit window.")
                 safe = dict(current)
                 for key in ("notes", "dueDate", "reference"):
@@ -2532,12 +2567,16 @@ def replace_collection(db: sqlite3.Connection, user: dict, collection: str, rows
         for rid, row in incoming_by_id.items():
             current = existing_by_id.get(rid)
             if current:
-                if rid not in visible_ids:
-                    raise PermissionError("That receivable is outside your team routes.")
                 if canonical_fields(current) == canonical_fields(row):
                     continue
-                changed = {key for key in set(current) | set(row) if current.get(key) != row.get(key)}
-                if changed - allowed or not in_edit_window(db, user, current):
+                if rid not in visible_ids:
+                    raise PermissionError("That receivable is outside your team routes.")
+                editable = {"notes", "dueDate", "reference"}
+                protected_diff = {key for key in current if key in row and key not in allowed and current.get(key) != row.get(key)}
+                editable_diff = {key for key in editable if key in row and current.get(key) != row.get(key)}
+                if not protected_diff and not editable_diff:
+                    continue
+                if protected_diff or not in_edit_window(db, user, current):
                     raise PermissionError("This receivable is outside the permitted edit fields or edit window.")
                 safe = dict(current)
                 for key in ("notes", "dueDate", "reference"):
@@ -3180,6 +3219,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.record_payment(user, self.read_json())
         if path == "/api/payments/update":
             return self.update_payment(user, self.read_json())
+        if path == "/api/payments/delete":
+            return self.delete_payment(user, self.read_json())
         if path == "/api/shortages":
             return self.record_shortage(user, self.read_json())
         if path == "/api/shortages/status":
@@ -3257,6 +3298,8 @@ class Handler(BaseHTTPRequestHandler):
                 row["status"] = "paid" if row["balance"] <= 0 else "partial"
                 collector_id, collector_name, collector_profile, collector_role = user["id"], (user.get("fullName") or ""), user.get("profileId", ""), user["role"]
                 attributed = str(body.get("collectorProfileId", "") or "")
+                if attributed and attributed == str(user.get("profileId") or ""):
+                    attributed = ""  # the caller's own profile — a normal self-recorded collection
                 if attributed:
                     if user["role"] not in {"super_admin", "admin"}:
                         raise PermissionError("Only an administrator can attribute a collection to another worker.")
@@ -3315,8 +3358,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not page_allowed(db, user, "payments"):
                     raise PermissionError("Payments are disabled for your role.")
                 is_admin = user["role"] in {"super_admin", "admin"}
-                if not is_admin and payment.get("collectorUserId") != user["id"]:
-                    raise PermissionError("You can only modify payments you recorded yourself.")
+                if not is_admin:
+                    if payment_age_hours(payment) > PAYMENT_FIELD_WINDOW_HOURS:
+                        raise PermissionError("Payments can only be edited within 2 days of recording. Ask an administrator.")
                 event_type = str(body.get("type") or payment.get("type") or "cash")
                 if event_type not in {"cash", "goods_return"}:
                     raise ValueError("Choose cash collection or goods returned.")
@@ -3365,6 +3409,51 @@ class Handler(BaseHTTPRequestHandler):
                 db.execute("ROLLBACK")
                 raise
         return self.send_json(200, {"receivable": row, "payment": payment})
+
+    def delete_payment(self, user: dict, body: dict):
+        """Delete one payment entry entirely and reverse its effect on the
+        invoice (cash restores paid + balance; goods returns restore balance).
+        Field staff (DSR, delivery man, supervisor) may edit or delete payments
+        on invoices in their scope within 2 days of recording; administrators
+        may edit or delete any payment at any time."""
+        if user["role"] not in {"super_admin", "admin", "deliveryman", "salesman", "supervisor"}:
+            raise PermissionError("Only field staff or an administrator can delete payments.")
+        payment_id = str(body.get("id", ""))
+        if not payment_id:
+            raise ValueError("Choose the payment to delete.")
+        with db_connection() as db:
+            db.execute("BEGIN IMMEDIATE")
+            try:
+                payment = get_record(db, "pay", payment_id)
+                if not payment:
+                    raise ValueError("That payment was not found.")
+                parent = get_record(db, "rcv", str(payment.get("receivableId", "")))
+                if not parent or not can_access_receivable(db, user, parent):
+                    raise PermissionError("That payment is outside your assigned data.")
+                is_admin = user["role"] in {"super_admin", "admin"}
+                if not is_admin:
+                    if not page_allowed(db, user, "payments"):
+                        raise PermissionError("Payments are disabled for your role.")
+                    if payment_age_hours(payment) > PAYMENT_FIELD_WINDOW_HOURS:
+                        raise PermissionError("Payments can only be deleted within 2 days of recording. Ask an administrator.")
+                amount = float(payment.get("amount", 0) or 0)
+                is_return = payment.get("type") == "goods_return"
+                paid = float(parent.get("paid", 0) or 0)
+                balance = float(parent.get("balance", 0) or 0)
+                if not is_return:
+                    parent["paid"] = max(0.0, round(paid - amount, 2))
+                parent["balance"] = round(balance + amount, 2)
+                parent["status"] = "paid" if parent["balance"] <= 0 else ("partial" if parent.get("paid", 0) > 0 else "pending")
+                db.execute("UPDATE records SET payload=? WHERE collection='rcv' AND id=?", (json_dump(parent), parent["id"]))
+                db.execute("DELETE FROM records WHERE collection='pay' AND id=?", (payment_id,))
+                verb = "goods return" if is_return else "payment"
+                audit(db, user, "delete", "pay", payment_id,
+                      f"Deleted {verb} {_label_text(amount)} on {parent.get('invoice') or 'opening row'} — invoice balance restored to {_label_text(parent['balance'])}")
+                db.execute("COMMIT")
+            except Exception:
+                db.execute("ROLLBACK")
+                raise
+        return self.send_json(200, {"ok": True, "deleted": payment_id, "receivable": parent})
 
     def record_shortage(self, user: dict, body: dict):
         if user["role"] not in {"super_admin", "admin"}:

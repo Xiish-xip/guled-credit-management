@@ -757,7 +757,7 @@ const App=(()=>{
     const page=prepared.slice(start,start+per);
     const addRcv=$('#rcvAdd'),bulkRcv=$('#rcvBulk'),importRcv=$('#rcvImport');
     if(addRcv)addRcv.hidden=!Auth.can('createReceivable');
-    if(bulkRcv)bulkRcv.hidden=!Auth.can('editReceivable');
+    if(bulkRcv)bulkRcv.hidden=!Auth.can('admin');
     if(importRcv)importRcv.hidden=!Auth.can('manageRoutes');
 
     const cols=[];
@@ -771,24 +771,24 @@ const App=(()=>{
       empty:{title:'No receivables',text:nothingMatches?'No records match your filters.':'Start by creating your first receivable.',action:nothingMatches?{label:'Clear filters',onClick:clearReceivableFilters}:Auth.can('createReceivable')?{label:'+ New Receivable',onClick:()=>openReceivableForm()}:null},
       totals:filtered.length?{invoice:filtered.length+' shown',amount:t.amount,balance:t.balance,status:t.overdueCount?t.overdueCount+' overdue':''}:null,
       onRowClick:(r)=>viewReceivable(r._id),
-      rowActions:(r)=>`<div class="row-actions">${Auth.can('collectPayment')?`<button class="btn-success btn-sm" onclick="App.collectPayment('${r._id}')">Collect</button>`:''}${Auth.can('updateDeliveryStatus')?`<button class="btn-outline btn-sm" onclick="App.updateDelivery('${r._id}')">Delivery</button>`:''}${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${r._id}')">Edit</button>`:''}<button class="btn-outline btn-sm" onclick="App.printReceipt('${r._id}')">Print</button>${Auth.can('editReceivable')?`<button class="btn-danger btn-sm" onclick="App.deleteReceivable('${r._id}')">Del</button>`:''}</div>`
+      rowActions:(r)=>`<div class="row-actions">${Auth.can('collectPayment')?`<button class="btn-success btn-sm" onclick="App.collectPayment('${r._id}')">Collect</button>`:''}${Auth.can('updateDeliveryStatus')?`<button class="btn-outline btn-sm" onclick="App.updateDelivery('${r._id}')">Delivery</button>`:''}${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${r._id}')">Edit</button>`:''}<button class="btn-outline btn-sm" onclick="App.printReceipt('${r._id}')">Print</button>${Auth.can('admin')?`<button class="btn-danger btn-sm" onclick="App.deleteReceivable('${r._id}')">Del</button>`:''}</div>`
     });
     UI.pagination($('#rcvPagination'),filtered.length,state.pages.receivables,per,(p)=>{state.pages.receivables=p;renderReceivables();});
 
-    const bulkBar=$('#bulkBar');if(bulkBar)bulkBar.classList.toggle('visible',state.bulk&&Auth.can('editReceivable'));
+    const bulkBar=$('#bulkBar');if(bulkBar)bulkBar.classList.toggle('visible',state.bulk&&Auth.can('admin'));
     const bi=$('#bulkInfo');if(bi){const selected=[...state.selected].map(id=>findById(KEYS.rcv,id)).filter(Boolean);bi.textContent=state.selected.size+' selected'+(selected.length?' · '+UI.formatMoney(selected.reduce((a,x)=>a+(x.balance||0),0))+' balance':'');}
-    const sb=$('#rcvBulk');if(sb){sb.hidden=!Auth.can('editReceivable');sb.textContent=state.bulk?'Done':'Select';}
+    const sb=$('#rcvBulk');if(sb){sb.hidden=!Auth.can('admin');sb.textContent=state.bulk?'Done':'Select';}
   };
 
-  const toggleBulk=()=>{if(!Auth.can('editReceivable'))return;state.bulk=!state.bulk;if(!state.bulk)state.selected.clear();renderReceivables();};
-  const toggleSelect=(id,checked)=>{if(!Auth.can('editReceivable'))return;if(checked)state.selected.add(id);else state.selected.delete(id);renderReceivables();};
-  const selectAllPage=()=>{if(!Auth.can('editReceivable'))return;const per=Config.get('itemsPerPage')||10;const start=(state.pages.receivables-1)*per;
+  const toggleBulk=()=>{if(!Auth.can('admin'))return;state.bulk=!state.bulk;if(!state.bulk)state.selected.clear();renderReceivables();};
+  const toggleSelect=(id,checked)=>{if(!Auth.can('admin'))return;if(checked)state.selected.add(id);else state.selected.delete(id);renderReceivables();};
+  const selectAllPage=()=>{if(!Auth.can('admin'))return;const per=Config.get('itemsPerPage')||10;const start=(state.pages.receivables-1)*per;
     const arr=Data.list(KEYS.rcv),cust=Data.list(KEYS.cust),sales=Data.list(KEYS.sales),deli=Data.list(KEYS.deli);
     const{prepared}=receivableData(arr,cust,sales,deli);
     prepared.slice(start,start+per).forEach(x=>state.selected.add(x._id));renderReceivables();};
   const clearSelection=()=>{state.selected.clear();renderReceivables();};
   const bulkDelete=()=>{
-    if(!Auth.can('editReceivable')){UI.toast('Only an administrator can delete receivables.','warn');return;}
+    if(!Auth.can('admin')){UI.toast('Only an administrator can delete receivables.','warn');return;}
     if(!state.selected.size){UI.toast('Nothing selected','warn');return;}
     const ids=[...state.selected];const removed=ids.map(id=>findById(KEYS.rcv,id)).filter(Boolean);
     UX.confirmModal('Delete '+ids.length+' receivable'+(ids.length===1?'':'s'),'This permanently removes the selected records and their payments. You can undo right after.',()=>{
@@ -908,18 +908,18 @@ const App=(()=>{
         return String(a.name||'').localeCompare(String(b.name||''));
       });
     };
-    const restrictedSalesEdit=!!(r&&salesperson);
+    const restrictedSalesEdit=!!(r&&(salesperson||deliveryperson||supervisor));
     const assignedRoutes=Data.list(KEYS.assign).filter(a=>a.salesmanId===current?.profileId).map(a=>a.deliveryManId);
     const routeList=salesperson?deli.filter(d=>assignedRoutes.includes(d.id)):deli;
-    const salesmanField=Auth.can('manageRoutes')?`<div class="form-group"><label>DSR *</label><select id="fSales">${options(KEYS.sales,r?r.salesmanId:suggestedSales,'Select DSR…')}</select></div>`:supervisor?`<div class="form-group"><label>DSR *</label><select id="fSales"><option value="">${teamSales.length?'Select DSR…':'No DSRs on your team routes yet'}</option>${teamSales.map(x=>`<option value="${x.id}" ${(r?r.salesmanId:suggestedSales)===x.id?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('')}</select><p class="hint">DSRs assigned to your team routes${smart?' — suggested automatically':''}.</p></div>`:deliveryperson?`<div class="form-group"><label>DSR *</label><select id="fSales"><option value="">${routeSales.length?'Select DSR…':'No DSR assigned to your route yet'}</option>${routeSales.map(x=>`<option value="${x.id}" ${(r?r.salesmanId:suggestedSales)===x.id?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('')}</select>${smart?'<p class="hint">Only DSRs on your route — suggested automatically.</p>':''}</div>`:`<div class="form-group"><label>Your DSR profile</label><div class="readonly-profile">${UI.escapeHtml(sales.find(s=>s.id===current?.profileId)?.name||current?.fullName||'Assigned profile')}</div><input type="hidden" id="fSales" value="${UI.escapeHtml(current?.profileId||'')}"></div>`;
-    const deliveryField=Auth.can('manageRoutes')?`<div class="form-group"><label>Delivery Man *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}>${options(KEYS.deli,r?r.deliveryManId:suggestedDelivery,'Select delivery route…')}</select></div>`:supervisor?`<div class="form-group"><label>Team delivery route *</label><select id="fDeli"><option value="">${teamRoutes.length?'Select delivery route…':'No routes in your team'}</option>${teamRoutes.map(d=>`<option value="${d.id}" ${(r?r.deliveryManId:suggestedDelivery)===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>`:deliveryperson?`<div class="form-group"><label>Your delivery route</label><div class="readonly-profile">${UI.escapeHtml(deli.find(d=>d.id===current?.profileId)?.name||current?.fullName||'Your route')}</div><input type="hidden" id="fDeli" value="${UI.escapeHtml(current?.profileId||'')}"></div>`:`<div class="form-group"><label>Assigned Delivery Route *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}><option value="">Select delivery route…</option>${routeList.map(d=>`<option value="${d.id}" ${(r?r.deliveryManId:suggestedDelivery)===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>`;
+    const salesmanField=Auth.can('manageRoutes')?`<div class="form-group"><label>DSR *</label><select id="fSales">${options(KEYS.sales,r?r.salesmanId:suggestedSales,'Select DSR…')}</select></div>`:supervisor?`<div class="form-group"><label>DSR *</label><select id="fSales" ${restrictedSalesEdit?'disabled':''}><option value="">${teamSales.length?'Select DSR…':'No DSRs on your team routes yet'}</option>${teamSales.map(x=>`<option value="${x.id}" ${(r?r.salesmanId:suggestedSales)===x.id?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('')}</select><p class="hint">DSRs assigned to your team routes${smart?' — suggested automatically':''}.</p></div>`:deliveryperson?`<div class="form-group"><label>DSR *</label><select id="fSales" ${restrictedSalesEdit?'disabled':''}><option value="">${routeSales.length?'Select DSR…':'No DSR assigned to your route yet'}</option>${routeSales.map(x=>`<option value="${x.id}" ${(r?r.salesmanId:suggestedSales)===x.id?'selected':''}>${UI.escapeHtml(x.name)}</option>`).join('')}</select>${smart?'<p class="hint">Only DSRs on your route — suggested automatically.</p>':''}</div>`:`<div class="form-group"><label>Your DSR profile</label><div class="readonly-profile">${UI.escapeHtml(sales.find(s=>s.id===current?.profileId)?.name||current?.fullName||'Assigned profile')}</div><input type="hidden" id="fSales" value="${UI.escapeHtml(current?.profileId||'')}"></div>`;
+    const deliveryField=Auth.can('manageRoutes')?`<div class="form-group"><label>Delivery Man *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}>${options(KEYS.deli,r?r.deliveryManId:suggestedDelivery,'Select delivery route…')}</select></div>`:supervisor?`<div class="form-group"><label>Team delivery route *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}><option value="">${teamRoutes.length?'Select delivery route…':'No routes in your team'}</option>${teamRoutes.map(d=>`<option value="${d.id}" ${(r?r.deliveryManId:suggestedDelivery)===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>`:deliveryperson?`<div class="form-group"><label>Your delivery route</label><div class="readonly-profile">${UI.escapeHtml(deli.find(d=>d.id===current?.profileId)?.name||current?.fullName||'Your route')}</div><input type="hidden" id="fDeli" value="${UI.escapeHtml(current?.profileId||'')}"></div>`:`<div class="form-group"><label>Assigned Delivery Route *</label><select id="fDeli" ${restrictedSalesEdit?'disabled':''}><option value="">Select delivery route…</option>${routeList.map(d=>`<option value="${d.id}" ${(r?r.deliveryManId:suggestedDelivery)===d.id?'selected':''}>${UI.escapeHtml(d.name)}</option>`).join('')}</select></div>`;
     const paidByField=!r&&!salesperson&&!deliveryperson&&!supervisor&&Auth.can('collectPayment')
       ?`<div class="form-group"><label>Initial cash received by</label><select id="fPaidBy"><option value="delivery">Delivery man (selected route)</option><option value="salesman">DSR salesman (selected)</option><option value="office">Office / admin</option></select></div>`
       :`<div class="form-group"><label>Payment recording</label><div class="readonly-profile">${r?'Use Collect or Record Payment.':'Delivery staff record collections.'}</div><input type="hidden" id="fPaidBy" value="office"></div>`;
     const today=Data.today();
     const body=`
       <div class="form-row">
-        <div class="form-group"><label>Customer *</label><select id="fCust" ${restrictedSalesEdit?'disabled':''}><option value="">${cust.length?'Select customer…':'No customers yet'}</option>${orderedCustomers().map(x=>{const due=openBalances[x.id];return `<option value="${x.id}" ${x.id===(r?r.customerId:(smart?memory.customerId:''))?'selected':''}>${UI.escapeHtml(x.name)}${UI.escapeHtml(customerTag(x))}${due?` · ${UI.formatMoney(due.due)} due`:''}</option>`;}).join('')}</select><input type="text" id="fCustNew" class="mt-8" placeholder="Or type a new customer name" ${(restrictedSalesEdit||deliveryperson||supervisor)?'hidden':''}><p class="hint" id="custOwedHint">${custOwedLine(r?r.customerId:(smart?memory.customerId:''))}</p>${smart?(deliveryperson?'<p class="hint">Suggested from your route — ask your supervisor to add new customers.</p>':'<p class="hint">Suggestions follow your recent work — change anything freely.</p>'):''}</div>
+        <div class="form-group"><label>Customer *</label><select id="fCust" ${restrictedSalesEdit?'disabled':''}><option value="">${cust.length?'Select customer…':'No customers yet'}</option>${orderedCustomers().map(x=>{const due=openBalances[x.id];return `<option value="${x.id}" ${x.id===(r?r.customerId:(smart?memory.customerId:''))?'selected':''}>${UI.escapeHtml(x.name)}${UI.escapeHtml(customerTag(x))}${due?` · ${UI.formatMoney(due.due)} due`:''}</option>`;}).join('')}</select><input type="text" id="fCustNew" class="mt-8" placeholder="Or type a new customer name" ${(restrictedSalesEdit||supervisor)?'hidden':''}><p class="hint" id="custOwedHint">${custOwedLine(r?r.customerId:(smart?memory.customerId:''))}</p>${smart?(deliveryperson?'<p class="hint">Suggested from your route — pick a customer or type a new name to add one.</p>':'<p class="hint">Suggestions follow your recent work — change anything freely.</p>'):''}</div>
         ${salesmanField}
       </div>
       <div class="form-row">
@@ -1088,13 +1088,13 @@ const App=(()=>{
     const trail=(Data.list(KEYS.audit)||[]).filter(a=>String(a.entityId)===r.id).sort((a,b)=>String(b.timestamp).localeCompare(String(a.timestamp))).slice(0,6);
     const trailHtml=trail.length?`<div class="activity-trail"><div class="ol-label">Activity</div>${trail.map(a=>`<div class="trail-row"><span class="trail-action">${UI.escapeHtml(a.action)}</span><span class="trail-user">${UI.escapeHtml(a.user||'—')}</span><span class="trail-time">${UI.escapeHtml(UI.formatDate(a.timestamp))}</span>${a.details?`<small>${UI.escapeHtml(a.details)}</small>`:''}</div>`).join('')}</div>`:'';
     const minePays=(Data.list(KEYS.pay)||[]).filter(p=>String(p.receivableId)===String(r.id)).sort((a,b)=>String(b.date||b.createdAt||'').localeCompare(String(a.date||a.createdAt||'')));
-    const payHtml=minePays.length?`<div class="pay-trail"><div class="ol-label">Payments & goods credits on this invoice (${minePays.length})</div>${minePays.map(p=>{const isRet=p.type==='goods_return';return `<div class="pay-trail-row"><span class="ptr-when">${p.date?UI.formatDate(p.date):'—'}</span><span class="ptr-what">${isRet?`Goods return · ${UI.escapeHtml(p.returnItem||'item')}${p.returnQuantity?` × ${UI.escapeHtml(String(p.returnQuantity))}`:''}`:UI.escapeHtml(p.method||'Cash')}${p.reference?` · ${UI.escapeHtml(p.reference)}`:''}</span><span class="ptr-who">${UI.escapeHtml(p.collectorName||'—')}</span><b class="ptr-amt">${UI.formatMoney(p.amount)}</b><span class="ptr-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${p.id}')">Info</button>${canEditPayment(p)?`<button class="btn-success btn-sm" onclick="App.editPayment('${p.id}')">Edit</button>`:''}</span></div>`;}).join('')}</div>`:'';
+    const payHtml=minePays.length?`<div class="pay-trail"><div class="ol-label">Payments & goods credits on this invoice (${minePays.length})</div>${minePays.map(p=>{const isRet=p.type==='goods_return';return `<div class="pay-trail-row"><span class="ptr-when">${p.date?UI.formatDate(p.date):'—'}</span><span class="ptr-what">${isRet?`Goods return · ${UI.escapeHtml(p.returnItem||'item')}${p.returnQuantity?` × ${UI.escapeHtml(String(p.returnQuantity))}`:''}`:UI.escapeHtml(p.method||'Cash')}${p.reference?` · ${UI.escapeHtml(p.reference)}`:''}</span><span class="ptr-who">${UI.escapeHtml(p.collectorName||'—')}</span><b class="ptr-amt">${UI.formatMoney(p.amount)}</b><span class="ptr-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${p.id}')">Info</button>${canEditPayment(p)?`<button class="btn-success btn-sm" onclick="App.editPayment('${p.id}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deletePayment('${p.id}')">Del</button>`:''}</span></div>`;}).join('')}</div>`:'';
     const body=`<div class="pay-summary"><div><div class="ps-label">Invoice</div><div class="ps-val">${UI.escapeHtml(r.invoice)}</div></div><div><div class="ps-label">Status</div><div class="ps-val">${UI.escapeHtml(Data.effectiveStatus(r))}</div></div><div><div class="ps-label">Balance</div><div class="ps-val accent">${UI.formatMoney(r.balance)}</div></div></div><div class="record-detail-grid"><div><span>Customer</span><strong>${UI.escapeHtml(customer?.name||'Unknown Customer')}</strong></div><div><span>DSR</span><strong>${UI.escapeHtml(salesman?.name||'—')}</strong></div><div><span>Delivery route</span><strong>${UI.escapeHtml(delivery?.name||'—')}</strong></div><div><span>${r.isOpeningBalance?'Opening date':'Date'}</span><strong>${r.created?UI.formatDate(r.created):'—'}</strong></div>${r.sourceDate?`<div><span>Source sheet date</span><strong>${UI.formatDate(r.sourceDate)}</strong></div>`:''}<div><span>Original amount</span><strong>${UI.formatMoney(r.amount)}</strong></div><div><span>Paid</span><strong>${UI.formatMoney(r.paid)}</strong></div><div><span>Due date</span><strong>${r.dueDate?UI.formatDate(r.dueDate):'—'}</strong></div><div><span>Reference</span><strong>${UI.escapeHtml(r.reference||'—')}</strong></div><div><span>Notes</span><strong>${UI.escapeHtml(r.notes||'—')}</strong></div></div>${payHtml}${trailHtml}`;
     UI.openModal('Receivable Details',body,()=>true,'Close','',{hideSave:true});
   };
 
   const deleteReceivable=(id)=>{
-    if(!Auth.can('editReceivable')){UI.toast('Only an administrator can delete receivables.','warn');return;}
+    if(!Auth.can('admin')){UI.toast('Only an administrator can delete receivables.','warn');return;}
     const r=findById(KEYS.rcv,id);if(!r)return;
     UX.confirmModal('Delete Receivable','Delete '+r.invoice+' and its payments? You can undo right after.',()=>{
       if(Data.serverMode){
@@ -1518,12 +1518,51 @@ const App=(()=>{
     UX.printReceipt({...r,customer:c?c.name:'—',salesman:s?s.name:'—',delivery:d?d.name:'—'});
   };
 
+  const isAdminRole=()=>['super_admin','admin'].includes((Auth.currentUser()||{}).role);
+  const paymentAgeHours=p=>{
+    const raw=String((p&&(p.createdAt||p.date))||'').trim();
+    if(!raw)return 0;
+    const t=Date.parse(raw.length<=10?raw+'T00:00:00Z':raw);
+    if(isNaN(t))return 0;
+    return Math.max(0,(Date.now()-t)/3600000);
+  };
+  const paymentWindowOpen=p=>paymentAgeHours(p)<=48;
   const canEditPayment=(p)=>{
     const u=Auth.currentUser();if(!u||!p)return false;
     if(['super_admin','admin'].includes(u.role))return true;
-    return p.collectorUserId===u.id&&Auth.can('collectPayment');
+    return Auth.can('collectPayment')&&paymentWindowOpen(p);
   };
+  const canDeletePayment=p=>canEditPayment(p);
   const paymentTypeLabel=p=>p&&p.type==='goods_return'?'Goods return':'Cash / payment';
+
+  const deletePayment=(id)=>{
+    const p=findById(KEYS.pay,id);if(!p){UI.toast('Payment not found — it may already be deleted.','error');return;}
+    if(!canEditPayment(p)){UI.toast('Payments can only be deleted within 2 days of recording. Ask an administrator.','warn');return;}
+    const r=findById(KEYS.rcv,p.receivableId);
+    const isReturn=p.type==='goods_return';
+    const effect=r?` and restores the balance of invoice ${r.invoice||'(opening row)'} by ${UI.formatMoney(p.amount)}${isReturn?' (goods return)':''}`:'';
+    UX.confirmModal('Delete this payment?','This permanently removes the payment entry of '+UI.formatMoney(p.amount)+effect+'. It cannot be undone.',async()=>{
+      if(Data.serverMode){
+        try{
+          await Auth.request('/api/payments/delete',{method:'POST',body:JSON.stringify({id})});
+          await Data.refreshServerData();
+          UI.toast('Payment deleted — invoice balance restored','success');
+          render();
+        }catch(error){UI.toast(error.message,'error');}
+        return;
+      }
+      if(r){
+        if(!isReturn)r.paid=Math.max(0,(r.paid||0)-(p.amount||0));
+        r.balance=Math.max(0,Math.round(((r.balance||0)+(p.amount||0))*100)/100);
+        r.status=r.balance<=0?'paid':(r.paid>0?'partial':'pending');
+        Data.upsert(KEYS.rcv,r);
+      }
+      Data.remove(KEYS.pay,id);
+      Data.audit('delete','pay',id,`Deleted payment ${UI.formatMoney(p.amount)}`+(r?` — invoice balance restored to ${UI.formatMoney(r.balance)}`:''));
+      UI.toast('Payment deleted — invoice balance restored','success');
+      render();
+    },{confirmLabel:'Delete payment',danger:true});
+  };
 
   const viewPayment=(id)=>{
     const p=findById(KEYS.pay,id);if(!p){UI.toast('Payment not found — it may have been deleted.','error');return;}
@@ -1551,8 +1590,9 @@ const App=(()=>{
       </div>
       <div class="record-detail-actions">
         ${r?`<button class="btn-outline btn-sm" onclick="App.viewReceivable('${r.id}')">Open invoice</button>`:''}
-        ${canEditPayment(p)?`<button class="btn-success btn-sm" onclick="App.editPayment('${p.id}')">Modify payment</button>`:''}
-      </div>`;
+        ${canEditPayment(p)?`<button class="btn-success btn-sm" onclick="App.editPayment('${p.id}')">Modify payment</button><button class="btn-danger btn-sm" onclick="App.deletePayment('${p.id}')">Delete payment</button>`:''}
+      </div>
+      ${!isAdminRole()&&!paymentWindowOpen(p)?'<p class="hint">This payment is older than 2 days — only an administrator can edit or delete it now.</p>':''}`;
     UI.openModal('Payment — original record',body,()=>true,'Close','',{hideSave:true});
   };
 
@@ -2279,7 +2319,7 @@ const App=(()=>{
       empty:{title:'No payments recorded',text:'Use + Record Payment to collect cash or record returned goods.'},
       totals:filtered.length?{invoice:filtered.length+' shown',amount:filtered.reduce((a,p)=>a+(p.amount||0),0)}:null,
       onRowClick:(p)=>p.payId?viewPayment(p.payId):(p._id?viewReceivable(p._id):null),
-      rowActions:(r)=>r.payId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${r.payId}')">Info</button>${canEditPayment(findById(KEYS.pay,r.payId))?`<button class="btn-success btn-sm" onclick="App.editPayment('${r.payId}')">Edit</button>`:''}<button class="btn-outline btn-sm" onclick="App.viewReceivable('${r._id}')">Invoice</button></div>`:''
+      rowActions:(r)=>r.payId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${r.payId}')">Info</button>${canEditPayment(findById(KEYS.pay,r.payId))?`<button class="btn-success btn-sm" onclick="App.editPayment('${r.payId}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deletePayment('${r.payId}')">Delete</button>`:''}<button class="btn-outline btn-sm" onclick="App.viewReceivable('${r._id}')">Invoice</button></div>`:''
     });
     UI.pagination($('#payPagination'),filtered.length,state.pages.payments,per,(p)=>{state.pages.payments=p;renderPayments();});
     renderShortages();
@@ -2761,7 +2801,7 @@ const App=(()=>{
     state.statementView={type,title:(type==='customer'?'Customer':type==='salesman'?'DSR Salesman':'Route')+' statement',profileName:profile?(type==='deliveryman'?profileLabel(profile):profile.name):'—',profileMeta,rangeLabel,summary:summaryItems,columns,rows};
     UI.table($('#statementTable'),columns,rows,{empty:{title:'No activity in this period',text:'Try a wider range or another profile.'},
       onRowClick:row=>row.paymentId?viewPayment(row.paymentId):(row.receivableId?viewReceivable(row.receivableId):null),
-      rowActions:row=>row.paymentId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${row.paymentId}')">Info</button>${canEditPayment(findById(KEYS.pay,row.paymentId))?`<button class="btn-success btn-sm" onclick="App.editPayment('${row.paymentId}')">Edit</button>`:''}</div>`:(row.receivableId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewReceivable('${row.receivableId}')">Open</button>${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${row.receivableId}')">Edit</button>`:''}</div>`:'')
+      rowActions:row=>row.paymentId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewPayment('${row.paymentId}')">Info</button>${canEditPayment(findById(KEYS.pay,row.paymentId))?`<button class="btn-success btn-sm" onclick="App.editPayment('${row.paymentId}')">Edit</button><button class="btn-danger btn-sm" onclick="App.deletePayment('${row.paymentId}')">Delete</button>`:''}</div>`:(row.receivableId?`<div class="row-actions"><button class="btn-outline btn-sm" onclick="App.viewReceivable('${row.receivableId}')">Open</button>${Auth.can('editReceivable')?`<button class="btn-outline btn-sm" onclick="App.editReceivable('${row.receivableId}')">Edit</button>`:''}</div>`:'')
     });
     UI.pagination($('#statementPagination'),0,1,10,()=>{});
     try{UI.enhanceAllSelects();}catch(e){}
@@ -4261,7 +4301,7 @@ ${bodyRows}
 
   const api={
     start,go,render,clearSessionData,
-    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,openAbout,openContact,openHelp,viewAuditEntry,signOutUser,viewUserActivity,viewUserSessions,reviewMerge,openNotifications,openTour,goBack,goForward,reloadApp,assignSalesmanRoutes,openRouteCustomers,assignRouteSalesmen,setRouteDriver,editRoute:openRouteForm,openCustomerStatement,resetStatementFilters,
+    openReceivable:openReceivableForm,editReceivable:openReceivableForm,viewReceivable,deleteReceivable,collectPayment,printReceipt,viewPayment,editPayment:openPaymentForm,deletePayment,openAbout,openContact,openHelp,viewAuditEntry,signOutUser,viewUserActivity,viewUserSessions,reviewMerge,openNotifications,openTour,goBack,goForward,reloadApp,assignSalesmanRoutes,openRouteCustomers,assignRouteSalesmen,setRouteDriver,editRoute:openRouteForm,openCustomerStatement,resetStatementFilters,
     editCustomer:openCustomerForm,deleteCustomer,mergeCustomers:openMergeReview,editSalesman:openSalesmanForm,deleteSalesman,editUser:openUserForm,
     editDelivery:openDeliveryForm,deleteDelivery,assignDelivery,assignDriver,updateDelivery,
     resetUserPassword,toggleUserActive,openImportDialog,downloadImportTemplate,downloadMasterTemplate,runExcelImport,
